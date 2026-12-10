@@ -2,12 +2,16 @@ import Fastify, { type FastifyInstance } from "fastify";
 import {
   ConversationDetail,
   ConversationList,
+  CreateBranchBody,
   CreatedConversation,
   HealthResponse,
+  RenameThreadBody,
   SendMessageBody,
+  ThreadDetail,
+  ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
-import { buildMainContext } from "./context.ts";
+import { buildBranchContext, buildMainContext } from "./context.ts";
 import { ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
 
@@ -33,7 +37,42 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     const found = await store.getConversation(req.params.id);
     if (!found) return reply.code(404).send({ error: "Conversation not found" });
     const messages = await store.listMessages(found.mainThread.id);
-    return ConversationDetail.parse({ ...found, messages });
+    const branches = await store.listBranches(found.conversation.id);
+    return ConversationDetail.parse({ ...found, messages, branches });
+  });
+
+  /** Highlight to ask (F2): a branch anchored to text in one main-chat message. */
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/branches", async (req, reply) => {
+    const parsed = CreateBranchBody.safeParse(req.body);
+    if (!parsed.success || parsed.data.end <= parsed.data.start) {
+      return reply.code(400).send({ error: "A branch needs the highlighted text and its position." });
+    }
+    const main = await store.getThread(req.params.threadId);
+    if (!main) return reply.code(404).send({ error: "Thread not found" });
+    if (main.kind !== "main") return reply.code(400).send({ error: "Branches start from the main chat only (v0)." });
+    const message = await store.getMessage(parsed.data.messageId);
+    if (!message || message.threadId !== main.id) {
+      return reply.code(400).send({ error: "That message is not in this chat." });
+    }
+    const thread = await store.createBranch(main, parsed.data);
+    return reply.code(201).send(ThreadResponse.parse({ thread }));
+  });
+
+  app.get<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
+    const thread = await store.getThread(req.params.threadId);
+    if (!thread) return reply.code(404).send({ error: "Thread not found" });
+    return ThreadDetail.parse({ thread, messages: await store.listMessages(thread.id) });
+  });
+
+  /** Branch titles are editable (F3). */
+  app.patch<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
+    const parsed = RenameThreadBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters." });
+    const thread = await store.getThread(req.params.threadId);
+    if (!thread) return reply.code(404).send({ error: "Thread not found" });
+    if (thread.kind !== "branch") return reply.code(400).send({ error: "Only branch titles can be edited." });
+    const renamed = await store.renameThread(thread.id, parsed.data.title);
+    return ThreadResponse.parse({ thread: renamed });
   });
 
   /**
@@ -49,11 +88,24 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
 
     const question = parsed.data.content;
     const history = await store.listMessages(thread.id);
-    const isFirst = history.length === 0;
-    const context = buildMainContext(history, question);
+    // Only the main chat's first question names the chat; a branch's first question names the branch.
+    const isFirst = thread.kind === "main" && history.length === 0;
+    let context;
+    if (thread.kind === "branch" && thread.anchor && thread.parentThreadId) {
+      context = buildBranchContext({
+        mainMessages: await store.listMessages(thread.parentThreadId),
+        anchorMessageId: thread.anchor.messageId,
+        quote: thread.anchor.quote,
+        branchMessages: history,
+        newQuestion: question,
+      });
+    } else {
+      context = buildMainContext(history, question);
+    }
     const userMessage = await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
+    const namedThread = await store.nameBranchIfNew(thread, question);
 
     reply.hijack();
     const res = reply.raw;
@@ -71,7 +123,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
       if (!res.writableEnded) abort.abort();
     });
 
-    send({ type: "user", message: userMessage });
+    send({ type: "user", message: userMessage, thread: namedThread });
 
     let text = "";
     try {

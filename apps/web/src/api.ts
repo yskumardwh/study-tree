@@ -4,21 +4,38 @@ import {
   CreatedConversation,
   HealthResponse,
   StreamEvent,
+  ThreadDetail,
+  ThreadResponse,
+  type Anchor,
 } from "@study-tree/contracts";
 
 /** Every call to the local server goes through here, checked against the shared contracts. */
 
 async function getJson<T>(url: string, schema: { parse(v: unknown): T }, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const reason = await res.json().catch(() => null) as { error?: string } | null;
+    throw new Error(reason?.error ?? `HTTP ${res.status}`);
+  }
   return schema.parse(await res.json());
 }
+
+const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 export const api = {
   health: () => getJson("/api/health", HealthResponse),
   listConversations: () => getJson("/api/conversations", ConversationList),
   createConversation: () => getJson("/api/conversations", CreatedConversation, { method: "POST" }),
   getConversation: (id: string) => getJson(`/api/conversations/${id}`, ConversationDetail),
+  createBranch: (mainThreadId: string, anchor: Anchor) =>
+    getJson(`/api/threads/${mainThreadId}/branches`, ThreadResponse, jsonBody("POST", anchor)),
+  getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
+  renameThread: (id: string, title: string) =>
+    getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { title })),
 };
 
 /** Sends a question and calls onEvent for each server-sent event until the stream ends. */

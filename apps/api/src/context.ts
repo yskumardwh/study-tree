@@ -1,9 +1,11 @@
 import type { Message } from "@study-tree/contracts";
-import type { ChatContext } from "./provider.ts";
+import type { ChatContext, ChatTurn } from "./provider.ts";
 
 /**
  * The context builder: decides exactly what the stateless AI sees (proposal 3c).
- * Step 2 covers the main thread. Branch context (history up to the highlight + the quote) arrives in step 3.
+ * Main chat: recent main messages + the new question.
+ * Branch: the main chat up to and including the highlighted message (never later ones),
+ * then the highlighted quote, then the branch's own messages + the new question.
  */
 export const SYSTEM_PROMPT = [
   "You are a patient teacher helping one learner study.",
@@ -11,25 +13,63 @@ export const SYSTEM_PROMPT = [
   "Keep answers short unless the learner asks for more. Use markdown for lists and code.",
 ].join(" ");
 
-/** How many earlier messages the AI sees. Keeps cost steady as chats grow. */
-export const MAX_HISTORY_MESSAGES = 12;
+export const BRANCH_SYSTEM_PROMPT = [
+  SYSTEM_PROMPT,
+  "This is a side question: the learner highlighted part of an earlier answer and asks about it.",
+  "Answer about that part only. Do not move the main lesson forward.",
+].join(" ");
 
-export function buildMainContext(history: Message[], newQuestion: string): ChatContext {
-  const usable = history.filter((m) => m.content.trim().length > 0 && m.status !== "failed");
-  let recent = usable.slice(-MAX_HISTORY_MESSAGES);
+/** How many earlier main-chat messages the AI sees. Keeps cost steady as chats grow. */
+export const MAX_HISTORY_MESSAGES = 12;
+/** How many main-chat messages (ending at the highlighted one) a branch sees. N = 6 in the proposal. */
+export const BRANCH_MAIN_MESSAGES = 6;
+/** How many of the branch's own earlier messages the AI sees. */
+export const MAX_BRANCH_MESSAGES = 12;
+
+const usable = (ms: Message[]) => ms.filter((m) => m.content.trim().length > 0 && m.status !== "failed");
+
+function lastN(ms: Message[], n: number): Message[] {
+  let recent = usable(ms).slice(-n);
   // The API expects the conversation to start with a user turn.
   while (recent[0]?.role === "assistant") recent = recent.slice(1);
+  return recent;
+}
 
-  const turns: ChatContext["turns"] = [];
-  for (const m of recent) {
-    const last = turns.at(-1);
-    // Two turns in a row from the same side (e.g. after a failed answer) are merged.
-    if (last && last.role === m.role) last.content += `\n\n${m.content}`;
-    else turns.push({ role: m.role, content: m.content });
-  }
+/** Appends a turn, merging two turns in a row from the same side (e.g. after a failed answer). */
+function push(turns: ChatTurn[], role: ChatTurn["role"], content: string) {
   const last = turns.at(-1);
-  if (last?.role === "user") last.content += `\n\n${newQuestion}`;
-  else turns.push({ role: "user", content: newQuestion });
+  if (last && last.role === role) last.content += `\n\n${content}`;
+  else turns.push({ role, content });
+}
 
+export function buildMainContext(history: Message[], newQuestion: string): ChatContext {
+  const turns: ChatTurn[] = [];
+  for (const m of lastN(history, MAX_HISTORY_MESSAGES)) push(turns, m.role, m.content);
+  push(turns, "user", newQuestion);
   return { system: SYSTEM_PROMPT, turns };
+}
+
+export function highlightNote(quote: string): string {
+  const quoted = quote.trim().split("\n").map((line) => `> ${line}`).join("\n");
+  return `I highlighted this part of your answer:\n\n${quoted}\n\nMy question is about it.`;
+}
+
+export function buildBranchContext(input: {
+  mainMessages: Message[];
+  anchorMessageId: string;
+  quote: string;
+  branchMessages: Message[];
+  newQuestion: string;
+}): ChatContext {
+  const at = input.mainMessages.findIndex((m) => m.id === input.anchorMessageId);
+  // The past, not the future: nothing after the highlighted message.
+  const upToAnchor = at === -1 ? [] : input.mainMessages.slice(0, at + 1);
+
+  const turns: ChatTurn[] = [];
+  for (const m of lastN(upToAnchor, BRANCH_MAIN_MESSAGES)) push(turns, m.role, m.content);
+  push(turns, "user", highlightNote(input.quote));
+  // The branch's own history may start with an answer once capped; the highlight note keeps the order valid.
+  for (const m of usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
+  push(turns, "user", input.newQuestion);
+  return { system: BRANCH_SYSTEM_PROMPT, turns };
 }

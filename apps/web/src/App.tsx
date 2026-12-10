@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import Markdown from "react-markdown";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Conversation, HealthResponse, Message, Thread } from "@study-tree/contracts";
-import { api, sendMessage } from "./api.ts";
+import { api } from "./api.ts";
+import { BranchPanel } from "./BranchPanel.tsx";
+import { Composer, MessageList } from "./parts.tsx";
+import { readHighlight, type PendingHighlight } from "./selection.ts";
+import { useStreamer } from "./useStreamer.ts";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
 
@@ -9,19 +12,30 @@ interface Open {
   conversation: Conversation;
   mainThread: Thread;
   messages: Message[];
+  branches: Thread[];
 }
+
+interface OpenBranch {
+  thread: Thread;
+  messages: Message[];
+}
+
+const LAST_CHAT = "study-tree:last-conversation";
 
 export function App() {
   const [health, setHealth] = useState<Health>({ kind: "checking" });
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
-  const [draft, setDraft] = useState("");
-  const [streaming, setStreaming] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [branch, setBranch] = useState<OpenBranch | null>(null);
+  const [pending, setPending] = useState<PendingHighlight | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const main = useStreamer();
+  const side = useStreamer();
+  const msgsRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
-  // Every switch of chat gets a number; a slow load that finishes after a newer switch is ignored.
+  // Every switch of chat (or branch) gets a number; a slow load that finishes after a newer switch is ignored.
   const navSeq = useRef(0);
+  const branchSeq = useRef(0);
   const creatingRef = useRef<Promise<Open> | null>(null);
 
   const refreshList = useCallback(async () => {
@@ -32,12 +46,15 @@ export function App() {
 
   const openConversation = useCallback(async (id: string) => {
     const seq = ++navSeq.current;
-    setError(null);
+    setLoadError(null);
+    main.setError(null);
+    setBranch(null);
+    setPending(null);
     const detail = await api.getConversation(id);
     if (seq !== navSeq.current) return;
     setOpen(detail);
-    localStorage.setItem("study-tree:last-conversation", id);
-  }, []);
+    localStorage.setItem(LAST_CHAT, id);
+  }, [main.setError]);
 
   useEffect(() => {
     api.health()
@@ -48,16 +65,35 @@ export function App() {
       .then((list) => {
         // The learner already opened or started a chat while the list loaded: leave it alone.
         if (navSeq.current !== atStart) return;
-        const last = localStorage.getItem("study-tree:last-conversation");
+        const last = localStorage.getItem(LAST_CHAT);
         const pick = list.find((c) => c.id === last) ?? list[0];
         if (pick) void openConversation(pick.id);
       })
-      .catch(() => setError("Could not load your chats. Is the server running?"));
+      .catch(() => setLoadError("Could not load your chats. Is the server running?"));
   }, [refreshList, openConversation]);
+
+  const mainStreaming = open && main.threadId === open.mainThread.id ? main.streaming : null;
+  const sideStreaming = branch && side.threadId === branch.thread.id ? side.streaming : null;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [open?.messages.length, streaming]);
+  }, [open?.messages.length, mainStreaming]);
+
+  // Highlight to ask (F2): watch the selection inside the main chat's answers.
+  useEffect(() => {
+    const onChange = () => setPending(msgsRef.current ? readHighlight(msgsRef.current) : null);
+    document.addEventListener("selectionchange", onChange);
+    return () => document.removeEventListener("selectionchange", onChange);
+  }, []);
+
+  const branchesByMessage = useMemo(() => {
+    const map = new Map<string, Thread[]>();
+    for (const b of open?.branches ?? []) {
+      if (!b.anchor) continue;
+      map.set(b.anchor.messageId, [...(map.get(b.anchor.messageId) ?? []), b]);
+    }
+    return map;
+  }, [open?.branches]);
 
   /**
    * Starts a new chat. While it is being created, a Send waits for it
@@ -66,12 +102,14 @@ export function App() {
   function startChat(): Promise<Open> {
     if (creatingRef.current) return creatingRef.current;
     const seq = ++navSeq.current;
-    setError(null);
+    setLoadError(null);
+    setBranch(null);
+    setPending(null);
     const p = api.createConversation().then((created) => {
-      const fresh: Open = { ...created, messages: [] };
+      const fresh: Open = { ...created, messages: [], branches: [] };
       if (seq === navSeq.current) {
         setOpen(fresh);
-        localStorage.setItem("study-tree:last-conversation", created.conversation.id);
+        localStorage.setItem(LAST_CHAT, created.conversation.id);
       }
       return fresh;
     }).finally(() => {
@@ -86,51 +124,69 @@ export function App() {
     await refreshList();
   }
 
-  async function submit(e?: FormEvent) {
-    e?.preventDefault();
-    const content = draft.trim();
-    if (!content || streaming !== null) return;
+  async function sendMain(text: string) {
     const target = creatingRef.current ? await creatingRef.current : open ?? (await startChat());
-    const threadId = target.mainThread.id;
-    setDraft("");
-    setError(null);
-    setStreaming("");
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const tid = target.mainThread.id;
+    const mine = (o: Open | null) => o !== null && o.mainThread.id === tid;
+    await main.run(tid, text, {
+      onUser: (m) => setOpen((o) => (o && mine(o) ? { ...o, messages: [...o.messages, m] } : o)),
+      onAnswer: (m, conversation) =>
+        setOpen((o) =>
+          o && mine(o) ? { ...o, conversation: conversation ?? o.conversation, messages: [...o.messages, m] } : o,
+        ),
+    });
+    await refreshList();
+  }
+
+  function replaceBranchThread(t: Thread) {
+    setOpen((o) => (o ? { ...o, branches: o.branches.map((b) => (b.id === t.id ? t : b)) } : o));
+    setBranch((b) => (b && b.thread.id === t.id ? { ...b, thread: t } : b));
+  }
+
+  async function sendBranch(text: string) {
+    if (!branch) return;
+    const tid = branch.thread.id;
+    await side.run(tid, text, {
+      onUser: (m, t) => {
+        setBranch((b) => (b && b.thread.id === tid ? { thread: t, messages: [...b.messages, m] } : b));
+        replaceBranchThread(t);
+      },
+      onAnswer: (m) => setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: [...b.messages, m] } : b)),
+    });
+    await refreshList();
+  }
+
+  async function askAboutHighlight() {
+    if (!pending || !open) return;
+    const { messageId, start, end, quote } = pending;
+    setPending(null);
+    window.getSelection()?.removeAllRanges();
+    const seq = ++branchSeq.current;
+    side.setError(null);
     try {
-      await sendMessage(threadId, content, (event) => {
-        if (event.type === "user") {
-          setOpen((o) => (o ? { ...o, messages: [...o.messages, event.message] } : o));
-        } else if (event.type === "delta") {
-          setStreaming((s) => (s ?? "") + event.text);
-        } else if (event.type === "done") {
-          setOpen((o) => (o ? { ...o, conversation: event.conversation, messages: [...o.messages, event.message] } : o));
-          setStreaming(null);
-        } else {
-          const partial = event.message;
-          if (partial) setOpen((o) => (o ? { ...o, messages: [...o.messages, partial] } : o));
-          setStreaming(null);
-          setError(event.error);
-        }
-      }, controller.signal);
+      const { thread } = await api.createBranch(open.mainThread.id, { messageId, start, end, quote });
+      setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
+      if (seq === branchSeq.current) setBranch({ thread, messages: [] });
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setStreaming(null);
-      abortRef.current = null;
-      await refreshList();
+      main.setError(err instanceof Error ? err.message : String(err));
     }
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void submit();
-    }
+  async function openBranch(t: Thread) {
+    const seq = ++branchSeq.current;
+    side.setError(null);
+    const detail = await api.getThread(t.id);
+    if (seq === branchSeq.current) setBranch(detail);
+  }
+
+  async function renameBranch(title: string) {
+    if (!branch) return;
+    const { thread } = await api.renameThread(branch.thread.id, title);
+    replaceBranchThread(thread);
   }
 
   return (
-    <div className="shell">
+    <div className={branch ? "shell with-branch" : "shell"}>
       <aside className="side">
         <div className="brand">Study tree</div>
         <button type="button" className="newchat" onClick={() => void newChat()}>
@@ -167,49 +223,62 @@ export function App() {
           <h1>{open?.conversation.title ?? "Study tree"}</h1>
         </header>
 
-        <div className="msgs" aria-live="polite">
+        <div
+          className="msgs"
+          aria-live="polite"
+          ref={msgsRef}
+          onScroll={() => setPending(msgsRef.current ? readHighlight(msgsRef.current) : null)}
+        >
           {!open && <p className="muted">Start a new chat, or ask your first question below.</p>}
-          {open?.messages.map((m) => (
-            <article key={m.id} className={`msg ${m.role}`} aria-label={m.role === "user" ? "Your message" : "Answer"}>
-              <div className="who">{m.role === "user" ? "You" : "AI"}</div>
-              {m.role === "user" ? (
-                <div className="bubble">{m.content}</div>
-              ) : (
-                <div className="answer">
-                  <Markdown>{m.content}</Markdown>
-                  {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
-                </div>
-              )}
-            </article>
-          ))}
-          {streaming !== null && (
-            <article className="msg assistant" aria-label="Answer" aria-busy="true">
-              <div className="who">AI</div>
-              <div className="answer">
-                {streaming ? <Markdown>{streaming}</Markdown> : <p className="muted">Thinking…</p>}
-              </div>
-            </article>
+          {open && open.messages.length > 0 && open.branches.length === 0 && (
+            <p className="tip">Tip: select any part of an answer to ask about it in a side branch.</p>
           )}
-          {error && <p role="alert" className="error">{error}</p>}
+          <MessageList
+            messages={open?.messages ?? []}
+            streaming={mainStreaming}
+            branchesByMessage={branchesByMessage}
+            onOpenBranch={(t) => void openBranch(t)}
+            highlightable
+          />
+          {(loadError ?? main.error) && <p role="alert" className="error">{loadError ?? main.error}</p>}
           <div ref={endRef} />
         </div>
 
-        <form className="input" onSubmit={(e) => void submit(e)}>
-          <textarea
-            aria-label="Your message"
-            placeholder="Type your message… (Enter to send, Shift+Enter for a new line)"
-            value={draft}
-            rows={2}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          {streaming !== null ? (
-            <button type="button" onClick={() => abortRef.current?.abort()}>Stop</button>
-          ) : (
-            <button type="submit" disabled={!draft.trim()}>Send</button>
-          )}
-        </form>
+        <Composer
+          label="Your message"
+          placeholder="Type your message… (Enter to send, Shift+Enter for a new line)"
+          busy={main.streaming !== null}
+          onSend={(text) => void sendMain(text)}
+          onStop={main.stop}
+        />
       </main>
+
+      {branch && (
+        <BranchPanel
+          thread={branch.thread}
+          messages={branch.messages}
+          streaming={sideStreaming}
+          error={side.threadId === null || side.threadId === branch.thread.id ? side.error : null}
+          busy={side.streaming !== null}
+          onSend={(text) => void sendBranch(text)}
+          onStop={side.stop}
+          onRename={renameBranch}
+          onClose={() => setBranch(null)}
+        />
+      )}
+
+      {pending && (
+        <button
+          type="button"
+          className="ask-float"
+          style={{ top: pending.top, left: pending.left }}
+          // Keep the selection while clicking.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void askAboutHighlight()}
+        >
+          Ask about this
+        </button>
+      )}
     </div>
   );
 }

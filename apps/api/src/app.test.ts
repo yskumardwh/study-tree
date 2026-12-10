@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StreamEvent, type Message } from "@study-tree/contracts";
 import { buildApp } from "./app.ts";
-import { buildMainContext, MAX_HISTORY_MESSAGES } from "./context.ts";
+import {
+  BRANCH_MAIN_MESSAGES,
+  BRANCH_SYSTEM_PROMPT,
+  buildBranchContext,
+  buildMainContext,
+  highlightNote,
+  MAX_HISTORY_MESSAGES,
+} from "./context.ts";
 import { openDb, migrate, type Db } from "./db.ts";
 import {
   AnswerRefusedError,
@@ -186,5 +193,137 @@ describe("db and providers", () => {
     expect((await createProvider({})).name).toBe("fake");
     await expect(createProvider({ PROVIDER: "other" })).rejects.toThrow(/Unknown PROVIDER/);
     await expect(createProvider({ PROVIDER: "fake", CLAUDE_EFFORT: "huge" })).resolves.toBeDefined();
+  });
+});
+
+/** A fake that remembers what the AI was shown. */
+class RecordingProvider extends FakeProvider {
+  seen: ChatContext[] = [];
+  override streamAnswer(context: ChatContext, signal: AbortSignal) {
+    this.seen.push(context);
+    return super.streamAnswer(context, signal);
+  }
+}
+
+async function chatWithTwoAnswers(app: ReturnType<typeof buildApp>) {
+  const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+  for (const q of ["what is RAG?", "what is chunking?"]) {
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: q } });
+  }
+  const messages = await store.listMessages(mainThread.id);
+  return { mainThread, conversation, messages };
+}
+
+describe("branches (highlight to ask)", () => {
+  it("creates a branch on a highlighted answer, names it after the first question, and lists it", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, conversation, messages } = await chatWithTwoAnswers(app);
+    const firstAnswer = messages[1]!;
+
+    const created = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: firstAnswer.id, start: 0, end: 11, quote: "Fake answer" },
+    });
+    expect(created.statusCode).toBe(201);
+    const branch = created.json().thread;
+    expect(branch).toMatchObject({ kind: "branch", parentThreadId: mainThread.id, title: "New branch" });
+
+    const res = await app.inject({
+      method: "POST", url: `/api/threads/${branch.id}/messages`, payload: { content: "why fake?" },
+    });
+    const events = parseEvents(res.payload);
+    expect(events[0]).toMatchObject({ type: "user", thread: { title: "why fake?" } });
+
+    // The branch saw the main chat only up to the highlighted answer, then the quote, then the question.
+    const ctx = provider.seen.at(-1)!;
+    expect(ctx.system).toBe(BRANCH_SYSTEM_PROMPT);
+    const text = ctx.turns.map((t) => t.content).join(" | ");
+    expect(text).toContain("what is RAG?");
+    expect(text).not.toContain("what is chunking?");
+    expect(ctx.turns.at(-1)?.content).toBe(`${highlightNote("Fake answer")}
+
+why fake?`);
+
+    // The chat keeps its own title; the branch shows up in the conversation.
+    const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    expect(detail.conversation.title).toBe("what is RAG?");
+    expect(detail.branches.map((b: { title: string }) => b.title)).toEqual(["why fake?"]);
+    const opened = (await app.inject({ method: "GET", url: `/api/threads/${branch.id}` })).json();
+    expect(opened.messages).toHaveLength(2);
+  });
+
+  it("lets the learner rename a branch, and a renamed branch keeps its name", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, messages } = await chatWithTwoAnswers(app);
+    const branch = (await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: messages[1]!.id, start: 0, end: 4, quote: "Fake" },
+    })).json().thread;
+    const renamed = await app.inject({ method: "PATCH", url: `/api/threads/${branch.id}`, payload: { title: "Chunk sizes" } });
+    expect(renamed.json().thread.title).toBe("Chunk sizes");
+    await app.inject({ method: "POST", url: `/api/threads/${branch.id}/messages`, payload: { content: "q" } });
+    expect((await store.getThread(branch.id))?.title).toBe("Chunk sizes");
+    const main = await app.inject({ method: "PATCH", url: `/api/threads/${mainThread.id}`, payload: { title: "x" } });
+    expect(main.statusCode).toBe(400);
+  });
+
+  it("refuses a branch on a message from another chat, or a branch of a branch", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const a = await chatWithTwoAnswers(app);
+    const b = await chatWithTwoAnswers(app);
+    const wrong = await app.inject({
+      method: "POST", url: `/api/threads/${a.mainThread.id}/branches`,
+      payload: { messageId: b.messages[1]!.id, start: 0, end: 4, quote: "Fake" },
+    });
+    expect(wrong.statusCode).toBe(400);
+    const branch = (await app.inject({
+      method: "POST", url: `/api/threads/${a.mainThread.id}/branches`,
+      payload: { messageId: a.messages[1]!.id, start: 0, end: 4, quote: "Fake" },
+    })).json().thread;
+    const nested = await app.inject({
+      method: "POST", url: `/api/threads/${branch.id}/branches`,
+      payload: { messageId: a.messages[1]!.id, start: 0, end: 4, quote: "Fake" },
+    });
+    expect(nested.statusCode).toBe(400);
+  });
+});
+
+describe("context builder (branch)", () => {
+  const msg = (id: string, role: "user" | "assistant"): Message => ({
+    id, threadId: "t", role, content: id, status: "complete", model: null, inputTokens: null, outputTokens: null,
+    createdAt: new Date().toISOString(),
+  });
+
+  it("sees at most N main messages ending at the anchor, never later ones", () => {
+    const main: Message[] = [];
+    for (let i = 0; i < 20; i++) main.push(msg(`m${i}`, i % 2 === 0 ? "user" : "assistant"));
+    const ctx = buildBranchContext({
+      mainMessages: main, anchorMessageId: "m11", quote: "q", branchMessages: [], newQuestion: "why?",
+    });
+    const all = ctx.turns.map((t) => t.content).join(" ");
+    expect(all).toContain("m11");
+    expect(all).not.toContain("m12");
+    expect(all).not.toContain(`m${11 - BRANCH_MAIN_MESSAGES}`);
+    expect(ctx.turns[0]?.role).toBe("user");
+    expect(ctx.turns.at(-1)?.content).toBe(`${highlightNote("q")}
+
+why?`);
+  });
+
+  const TWO_LINES = `line 1
+line 2`;
+
+  it("keeps the quote before the branch's own messages", () => {
+    const ctx = buildBranchContext({
+      mainMessages: [msg("u", "user"), msg("a", "assistant")], anchorMessageId: "a", quote: TWO_LINES,
+      branchMessages: [msg("b1", "user"), msg("b2", "assistant")], newQuestion: "more",
+    });
+    expect(ctx.turns.map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+    expect(ctx.turns[2]?.content).toBe(`${highlightNote(TWO_LINES)}
+
+b1`);
+    expect(highlightNote(TWO_LINES)).toContain(`> line 1
+> line 2`);
   });
 });

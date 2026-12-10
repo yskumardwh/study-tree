@@ -1,0 +1,93 @@
+import { useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import Markdown from "react-markdown";
+import type { Message, Thread } from "@study-tree/contracts";
+
+/** The messages of one thread, plus the answer still streaming in. */
+export function MessageList(props: {
+  messages: Message[];
+  streaming: string | null;
+  /** Branches per main-chat message id; shown as links under that answer. */
+  branchesByMessage?: Map<string, Thread[]>;
+  onOpenBranch?: (thread: Thread) => void;
+  /** Answers can be highlighted to ask about them (main chat only in v0). */
+  highlightable?: boolean;
+}) {
+  return (
+    <>
+      {props.messages.map((m) => (
+        <article key={m.id} className={`msg ${m.role}`} aria-label={m.role === "user" ? "Your message" : "Answer"}>
+          <div className="who">{m.role === "user" ? "You" : "AI"}</div>
+          {m.role === "user" ? (
+            <div className="bubble">{m.content}</div>
+          ) : (
+            <div className="answer">
+              <div
+                data-highlightable={props.highlightable && !m.id.startsWith("local-") ? "" : undefined}
+                data-message-id={m.id}
+              >
+                <Markdown>{m.content}</Markdown>
+              </div>
+              {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
+              {(props.branchesByMessage?.get(m.id) ?? []).map((b) => (
+                <button key={b.id} type="button" className="branch-link" onClick={() => props.onOpenBranch?.(b)}>
+                  ↳ {b.title}
+                </button>
+              ))}
+            </div>
+          )}
+        </article>
+      ))}
+      {props.streaming !== null && (
+        <article className="msg assistant" aria-label="Answer" aria-busy="true">
+          <div className="who">AI</div>
+          <div className="answer">
+            {props.streaming ? <Markdown>{props.streaming}</Markdown> : <p className="muted">Thinking…</p>}
+          </div>
+        </article>
+      )}
+    </>
+  );
+}
+
+/** A message box: Enter sends, Shift+Enter makes a new line; Stop while an answer streams. */
+export function Composer(props: {
+  label: string;
+  placeholder: string;
+  busy: boolean;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  inputRef?: Ref<HTMLTextAreaElement>;
+}) {
+  const [draft, setDraft] = useState("");
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
+    const text = draft.trim();
+    if (!text || props.busy) return;
+    setDraft("");
+    props.onSend(text);
+  }
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  }
+  return (
+    <form className="input" onSubmit={submit}>
+      <textarea
+        ref={props.inputRef}
+        aria-label={props.label}
+        placeholder={props.placeholder}
+        value={draft}
+        rows={2}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {props.busy ? (
+        <button type="button" onClick={props.onStop}>Stop</button>
+      ) : (
+        <button type="submit" disabled={!draft.trim()}>Send</button>
+      )}
+    </form>
+  );
+}

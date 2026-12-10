@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: "127.0.0.1",
-    port: 5310,
+    port: Number(process.env.WEB_PORT ?? 5310),
     strictPort: true,
     // The browser only talks to Vite; Vite forwards /api to the local server.
     proxy: { "/api": `http://127.0.0.1:${apiPort}` },

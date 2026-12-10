@@ -1,26 +1,32 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Starts both parts with the fake provider, so end-to-end tests are free and give the same result every run.
+// Own ports (4311/5311), so the tests never touch a `pnpm dev` that may be running with real Claude.
+// PROVIDER=fake here wins over .env: Node's --env-file never overrides variables that are already set.
+const API_PORT = "4311";
+const WEB_PORT = "5311";
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5310",
+    baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
       command: "pnpm --filter @study-tree/api start",
-      url: "http://127.0.0.1:4310/api/health",
-      env: { PROVIDER: "fake", API_PORT: "4310", DATA_DIR: "memory", FAKE_DELAY_MS: "20" },
+      url: `http://127.0.0.1:${API_PORT}/api/health`,
+      env: { PROVIDER: "fake", API_PORT, DATA_DIR: "memory", FAKE_DELAY_MS: "20" },
       reuseExistingServer: false,
       timeout: 60_000,
     },
     {
       command: "pnpm --filter @study-tree/web dev",
-      url: "http://127.0.0.1:5310",
+      url: `http://127.0.0.1:${WEB_PORT}`,
+      env: { API_PORT, WEB_PORT },
       reuseExistingServer: false,
       timeout: 60_000,
     },

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Conversation, Message, Thread } from "@study-tree/contracts";
+import type { Anchor, Conversation, Message, Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -7,7 +7,7 @@ import type { Db } from "./db.ts";
 interface ConversationRow { id: string; title: string; created_at: Date; updated_at: Date }
 interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
-  parent_thread_id: string | null; title: string; created_at: Date;
+  parent_thread_id: string | null; anchor: Anchor | null; title: string; created_at: Date;
 }
 interface MessageRow {
   id: string; thread_id: string; role: "user" | "assistant"; content: string;
@@ -20,7 +20,7 @@ const toConversation = (r: ConversationRow): Conversation => ({
 });
 const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
-  title: r.title, createdAt: r.created_at.toISOString(),
+  anchor: r.anchor, title: r.title, createdAt: r.created_at.toISOString(),
 });
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
@@ -28,6 +28,7 @@ const toMessage = (r: MessageRow): Message => ({
 });
 
 export const NEW_CHAT_TITLE = "New chat";
+export const NEW_BRANCH_TITLE = "New branch";
 
 export class Store {
   constructor(private readonly db: Db) {}
@@ -68,6 +69,44 @@ export class Store {
   async getThread(id: string): Promise<Thread | null> {
     const t = await this.db.query<ThreadRow>("SELECT * FROM threads WHERE id = $1", [id]);
     return t.rows[0] ? toThread(t.rows[0]) : null;
+  }
+
+  async getMessage(id: string): Promise<Message | null> {
+    const res = await this.db.query<MessageRow>("SELECT * FROM messages WHERE id = $1", [id]);
+    return res.rows[0] ? toMessage(res.rows[0]) : null;
+  }
+
+  /** A branch hangs off one message of the main thread (one level only in v0). */
+  async createBranch(mainThread: Thread, anchor: Anchor): Promise<Thread> {
+    const res = await this.db.query<ThreadRow>(
+      `INSERT INTO threads (id, conversation_id, kind, parent_thread_id, anchor, title)
+       VALUES ($1, $2, 'branch', $3, $4, $5) RETURNING *`,
+      [randomUUID(), mainThread.conversationId, mainThread.id, JSON.stringify(anchor), NEW_BRANCH_TITLE],
+    );
+    return toThread(res.rows[0]!);
+  }
+
+  async listBranches(conversationId: string): Promise<Thread[]> {
+    const res = await this.db.query<ThreadRow>(
+      "SELECT * FROM threads WHERE conversation_id = $1 AND kind = 'branch' ORDER BY created_at, id",
+      [conversationId],
+    );
+    return res.rows.map(toThread);
+  }
+
+  async renameThread(id: string, title: string): Promise<Thread | null> {
+    const res = await this.db.query<ThreadRow>("UPDATE threads SET title = $2 WHERE id = $1 RETURNING *", [id, title]);
+    return res.rows[0] ? toThread(res.rows[0]) : null;
+  }
+
+  /** A branch is named after the learner's first question in it (F3), unless they renamed it already. */
+  async nameBranchIfNew(thread: Thread, question: string): Promise<Thread> {
+    if (thread.kind !== "branch") return thread;
+    const res = await this.db.query<ThreadRow>(
+      `UPDATE threads SET title = CASE WHEN title = $2 THEN $3 ELSE title END WHERE id = $1 RETURNING *`,
+      [thread.id, NEW_BRANCH_TITLE, titleFrom(question)],
+    );
+    return toThread(res.rows[0]!);
   }
 
   async listMessages(threadId: string): Promise<Message[]> {

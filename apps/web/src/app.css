@@ -222,3 +222,147 @@ nav {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Step 3: highlight to ask, branch panel */
+.shell.with-branch {
+  grid-template-columns: 240px minmax(0, 1fr) minmax(340px, 34%);
+}
+
+.tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.branch-link {
+  display: block;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: #fbfcfd;
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.branch-link:hover {
+  background: var(--accent-soft);
+}
+
+.ask-float {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: var(--text);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  cursor: pointer;
+}
+
+.branch {
+  border-left: 1px solid var(--line);
+  background: #fcfdfd;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.branch-head {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.branch-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: #f2f4f7;
+  color: var(--text);
+}
+
+.rename {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+}
+
+.rename input {
+  flex: 1;
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.rename button {
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.quote {
+  margin: 0;
+}
+
+.quote figcaption {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.quote blockquote {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 8px 8px 0;
+  white-space: pre-wrap;
+}
+
+/* Narrow window: the branch opens over the chat instead of beside it (proposal §2). */
+@media (max-width: 1000px) {
+  .shell.with-branch {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .branch {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(440px, 100vw);
+    z-index: 10;
+    box-shadow: -8px 0 24px rgb(0 0 0 / 12%);
+  }
+}

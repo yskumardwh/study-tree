@@ -20,11 +20,21 @@ export const Conversation = z.object({
 });
 export type Conversation = z.infer<typeof Conversation>;
 
+/** Where a branch came from: the highlighted text in one main-chat message. */
+export const Anchor = z.object({
+  messageId: z.string(),
+  start: z.number().int().min(0),
+  end: z.number().int().min(1),
+  quote: z.string().min(1).max(2000),
+});
+export type Anchor = z.infer<typeof Anchor>;
+
 export const Thread = z.object({
   id: z.string(),
   conversationId: z.string(),
   kind: z.enum(["main", "branch"]),
   parentThreadId: z.string().nullable(),
+  anchor: Anchor.nullable(),
   title: z.string(),
   createdAt: z.string(),
 });
@@ -53,15 +63,28 @@ export const ConversationDetail = z.object({
   conversation: Conversation,
   mainThread: Thread,
   messages: z.array(Message),
+  branches: z.array(Thread),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
 export const SendMessageBody = z.object({ content: z.string().trim().min(1).max(20_000) });
 export type SendMessageBody = z.infer<typeof SendMessageBody>;
 
+export const CreateBranchBody = Anchor;
+export type CreateBranchBody = z.infer<typeof CreateBranchBody>;
+
+export const ThreadResponse = z.object({ thread: Thread });
+export type ThreadResponse = z.infer<typeof ThreadResponse>;
+
+export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message) });
+export type ThreadDetail = z.infer<typeof ThreadDetail>;
+
+export const RenameThreadBody = z.object({ title: z.string().trim().min(1).max(120) });
+export type RenameThreadBody = z.infer<typeof RenameThreadBody>;
+
 /** Events on the answer stream (server-sent events), in order: user, delta*, then done or error. */
 export const StreamEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("user"), message: Message }),
+  z.object({ type: z.literal("user"), message: Message, thread: Thread }),
   z.object({ type: z.literal("delta"), text: z.string() }),
   z.object({ type: z.literal("done"), message: Message, conversation: Conversation }),
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
