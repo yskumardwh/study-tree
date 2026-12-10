@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   AnswerRefusedError,
   ProviderSetupError,
+  ShownError,
   type AnswerResult,
   type ChatContext,
   type ChatProvider,
@@ -34,6 +35,8 @@ export class ClaudeProvider implements ChatProvider {
           "Claude is not signed in. Run `ant auth login` (or set ANTHROPIC_API_KEY in .env), then restart the server.",
         );
       }
+      const shown = plainApiProblem(err);
+      if (shown) throw new ShownError(shown);
       throw err;
     }
   }
@@ -78,4 +81,15 @@ export class ClaudeProvider implements ChatProvider {
 function isAuthProblem(err: unknown): boolean {
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return true;
   return err instanceof Error && /Could not resolve authentication/i.test(err.message);
+}
+
+/** Turns API problems the learner can act on into a plain message. Anything else stays a server-log error. */
+function plainApiProblem(err: unknown): string | null {
+  if (!(err instanceof Anthropic.APIError)) return null;
+  if (/credit balance is too low/i.test(err.message)) {
+    return "Your Claude Console account has no credits left. Add credits in Console → Plans & Billing, then ask again.";
+  }
+  if (err.status === 429) return "Too many requests to Claude just now. Wait a minute and ask again.";
+  if (err.status === 529 || err.status === 503) return "Claude is busy right now. Try again in a minute.";
+  return null;
 }
