@@ -1,33 +1,190 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { StreamEvent, type Message } from "@study-tree/contracts";
 import { buildApp } from "./app.ts";
-import { FakeProvider, createProvider } from "./provider.ts";
+import { buildMainContext, MAX_HISTORY_MESSAGES } from "./context.ts";
+import { openDb, migrate, type Db } from "./db.ts";
+import {
+  AnswerRefusedError,
+  FakeProvider,
+  createProvider,
+  type AnswerResult,
+  type ChatContext,
+  type ChatProvider,
+} from "./provider.ts";
+import { Store, titleFrom } from "./store.ts";
+
+let db: Db;
+let store: Store;
+
+beforeEach(async () => {
+  db = await openDb("memory");
+  store = new Store(db);
+});
+afterEach(async () => {
+  await db.close();
+});
+
+function parseEvents(payload: string): StreamEvent[] {
+  return payload
+    .split("\n\n")
+    .filter((chunk) => chunk.startsWith("data: "))
+    .map((chunk) => StreamEvent.parse(JSON.parse(chunk.slice("data: ".length))));
+}
 
 describe("GET /api/health", () => {
   it("reports ok and the fake provider", async () => {
-    const app = buildApp(new FakeProvider());
+    const app = buildApp({ provider: new FakeProvider(), store });
     const res = await app.inject({ method: "GET", url: "/api/health" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ ok: true, provider: "fake", model: null });
   });
 });
 
-describe("FakeProvider", () => {
-  it("streams a fixed answer word by word", async () => {
-    const provider = new FakeProvider();
-    const chunks: string[] = [];
-    for await (const chunk of provider.streamAnswer({ system: "", turns: [{ role: "user", content: "hi" }] })) {
-      chunks.push(chunk);
-    }
-    expect(chunks.join("")).toBe("Fake answer to: hi");
-    expect(chunks.length).toBeGreaterThan(1);
+describe("conversations", () => {
+  it("creates, lists and opens a conversation with its main thread", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const created = await app.inject({ method: "POST", url: "/api/conversations" });
+    expect(created.statusCode).toBe(201);
+    const { conversation, mainThread } = created.json();
+    expect(conversation.title).toBe("New chat");
+    expect(mainThread.kind).toBe("main");
+
+    const list = await app.inject({ method: "GET", url: "/api/conversations" });
+    expect(list.json().conversations).toHaveLength(1);
+
+    const detail = await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` });
+    expect(detail.json().messages).toEqual([]);
+  });
+
+  it("returns 404 for an unknown conversation", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const res = await app.inject({ method: "GET", url: "/api/conversations/nope" });
+    expect(res.statusCode).toBe(404);
   });
 });
 
-describe("createProvider", () => {
-  it("defaults to fake", () => {
-    expect(createProvider({}).name).toBe("fake");
+describe("POST /api/threads/:id/messages", () => {
+  it("streams the answer, saves both messages and names the chat after the first question", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/threads/${mainThread.id}/messages`,
+      payload: { content: "what is chunking?" },
+    });
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    const events = parseEvents(res.payload);
+    expect(events[0]?.type).toBe("user");
+    const deltas = events.filter((e) => e.type === "delta");
+    expect(deltas.length).toBeGreaterThan(1);
+    const done = events.at(-1);
+    expect(done?.type).toBe("done");
+    if (done?.type !== "done") throw new Error("no done event");
+    expect(done.message.content).toBe("Fake answer to: what is chunking?");
+    expect(done.conversation.title).toBe("what is chunking?");
+
+    const saved = await store.listMessages(mainThread.id);
+    expect(saved.map((m) => [m.role, m.status])).toEqual([["user", "complete"], ["assistant", "complete"]]);
+
+    // The second question does not rename the chat.
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "more" } });
+    const again = await store.getConversation(conversation.id);
+    expect(again?.conversation.title).toBe("what is chunking?");
   });
-  it("rejects an unknown provider", () => {
-    expect(() => createProvider({ PROVIDER: "other" })).toThrow(/Unknown PROVIDER/);
+
+  it("rejects an empty message", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const res = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "   " },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("keeps a partial answer as interrupted when the provider fails mid-way", async () => {
+    const failing: ChatProvider = {
+      name: "fake",
+      model: null,
+      async *streamAnswer(_c: ChatContext, _s: AbortSignal): AsyncGenerator<string, AnswerResult> {
+        yield "Half an ans";
+        throw new Error("network down");
+      },
+      keyPoints: async () => ({ points: [], topic: "" }),
+    };
+    const app = buildApp({ provider: failing, store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const res = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "q" },
+    });
+    const last = parseEvents(res.payload).at(-1);
+    expect(last?.type).toBe("error");
+    const saved = await store.listMessages(mainThread.id);
+    expect(saved.at(-1)).toMatchObject({ role: "assistant", content: "Half an ans", status: "interrupted" });
+  });
+
+  it("shows a refusal message to the learner", async () => {
+    const refusing: ChatProvider = {
+      name: "fake",
+      model: null,
+      // eslint-disable-next-line require-yield
+      async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
+        throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
+      },
+      keyPoints: async () => ({ points: [], topic: "" }),
+    };
+    const app = buildApp({ provider: refusing, store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const res = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "q" },
+    });
+    const last = parseEvents(res.payload).at(-1);
+    expect(last).toMatchObject({ type: "error", error: "Claude declined to answer this. Try asking it another way." });
+  });
+});
+
+describe("context builder (main thread)", () => {
+  const msg = (role: "user" | "assistant", content: string, status: Message["status"] = "complete"): Message => ({
+    id: content, threadId: "t", role, content, status, model: null, inputTokens: null, outputTokens: null,
+    createdAt: new Date().toISOString(),
+  });
+
+  it("adds the new question after the history", () => {
+    const ctx = buildMainContext([msg("user", "a"), msg("assistant", "b")], "c");
+    expect(ctx.turns).toEqual([
+      { role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" },
+    ]);
+  });
+
+  it("caps history and always starts with a user turn", () => {
+    const history: Message[] = [];
+    for (let i = 0; i < 30; i++) history.push(msg(i % 2 === 0 ? "user" : "assistant", `m${i}`));
+    const ctx = buildMainContext(history, "new");
+    expect(ctx.turns[0]?.role).toBe("user");
+    expect(ctx.turns.length).toBeLessThanOrEqual(MAX_HISTORY_MESSAGES + 1);
+    expect(ctx.turns.at(-1)).toEqual({ role: "user", content: "new" });
+  });
+
+  it("merges two user turns in a row and skips failed messages", () => {
+    const ctx = buildMainContext([msg("user", "a"), msg("assistant", "x", "failed")], "b");
+    expect(ctx.turns).toEqual([{ role: "user", content: "a\n\nb" }]);
+  });
+});
+
+describe("db and providers", () => {
+  it("runs migrations once", async () => {
+    await migrate(db);
+    const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
+    expect(res.rows[0]?.n).toBe(1);
+  });
+
+  it("titles long questions to 60 characters", () => {
+    expect(titleFrom("x".repeat(100)).length).toBeLessThanOrEqual(60);
+  });
+
+  it("defaults to the fake provider and rejects unknown ones", async () => {
+    expect((await createProvider({})).name).toBe("fake");
+    await expect(createProvider({ PROVIDER: "other" })).rejects.toThrow(/Unknown PROVIDER/);
+    await expect(createProvider({ PROVIDER: "fake", CLAUDE_EFFORT: "huge" })).resolves.toBeDefined();
   });
 });

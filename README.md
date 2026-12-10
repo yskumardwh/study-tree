@@ -18,16 +18,20 @@ pnpm test:e2e             # Playwright, fake provider, starts both servers itsel
 ```
 
 ## Layout
-- `apps/web`: React + Vite (screens, context builder later)
-- `apps/api`: Fastify on 127.0.0.1 (data in PGlite from step 2, AI credentials, `ChatProvider`)
+- `apps/web`: React + Vite (screens)
+- `apps/api`: Fastify on 127.0.0.1 (data in PGlite under `data/`, AI credentials, `ChatProvider`, context builder)
 - `packages/contracts`: zod schemas shared by both
 
 ## Build steps (proposal item 7)
-1. Skeleton: web + API, health route, fake provider, one Playwright test ← **done**
-2. Chat with streaming, PGlite store, Claude provider (Sonnet 5.5)
+1. Skeleton: web + API, health route, fake provider, one Playwright test (done)
+2. Chat with streaming, PGlite store, Claude provider (Sonnet 5.5) ← **done**
 3. Highlight to ask + side panel, branch titles, context builder
 4. "You were here" + resume card
 5. "What I learned" key points + revision page
 6. JSON export/import, token counter, full Playwright pass
 
 Versions are pinned exactly (`.npmrc` save-exact); no routine upgrades.
+
+## Use Claude
+1. Sign in once: `ant auth login` (or put `ANTHROPIC_API_KEY=` in `.env`).
+2. In `.env` set `PROVIDER=claude`, then `pnpm dev`. The sidebar shows `claude provider, claude-sonnet-5-5`.

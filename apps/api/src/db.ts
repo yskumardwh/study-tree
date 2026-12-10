@@ -1,0 +1,75 @@
+import { mkdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+/**
+ * Data lives in PGlite: real Postgres in a local folder. The same SQL and migrations
+ * will run on cloud Postgres for the learner version (proposal 3a, 4b).
+ * Migrations only: never change the schema by hand. Append, never edit, entries below.
+ */
+const MIGRATIONS: { id: number; sql: string }[] = [
+  {
+    id: 1,
+    sql: `
+      CREATE TABLE conversations (
+        id          TEXT PRIMARY KEY,
+        title       TEXT NOT NULL,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE threads (
+        id                TEXT PRIMARY KEY,
+        conversation_id   TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        kind              TEXT NOT NULL CHECK (kind IN ('main', 'branch')),
+        parent_thread_id  TEXT REFERENCES threads(id) ON DELETE CASCADE,
+        anchor            JSONB,
+        title             TEXT NOT NULL,
+        topic             TEXT,
+        created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_opened_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_revised_at   TIMESTAMPTZ
+      );
+      CREATE TABLE messages (
+        id             TEXT PRIMARY KEY,
+        thread_id      TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+        role           TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        content        TEXT NOT NULL,
+        status         TEXT NOT NULL CHECK (status IN ('complete', 'interrupted', 'failed')),
+        model          TEXT,
+        input_tokens   INTEGER,
+        output_tokens  INTEGER,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE INDEX messages_thread_idx ON messages (thread_id, created_at);
+      CREATE INDEX threads_conversation_idx ON threads (conversation_id);
+    `,
+  },
+];
+
+export type Db = PGlite;
+
+/** dataDir "memory" (tests) keeps everything in memory; otherwise a folder on disk. */
+export async function openDb(dataDir: string): Promise<Db> {
+  let db: PGlite;
+  if (dataDir === "memory") {
+    db = new PGlite();
+  } else {
+    mkdirSync(dataDir, { recursive: true });
+    db = new PGlite(dataDir);
+  }
+  await migrate(db);
+  return db;
+}
+
+export async function migrate(db: Db): Promise<void> {
+  await db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    id INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  const done = await db.query<{ id: number }>("SELECT id FROM schema_migrations");
+  const applied = new Set(done.rows.map((r) => r.id));
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.id)) continue;
+    await db.transaction(async (tx) => {
+      await tx.exec(m.sql);
+      await tx.query("INSERT INTO schema_migrations (id) VALUES ($1)", [m.id]);
+    });
+  }
+}

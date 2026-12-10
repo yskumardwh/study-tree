@@ -15,29 +15,48 @@ export interface ChatContext {
   turns: ChatTurn[];
 }
 
+export interface AnswerResult {
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+}
+
 export interface KeyPointsResult {
   points: string[];
   topic: string;
 }
 
+/** An error whose message is safe and useful to show to the learner as it is. */
+export class ShownError extends Error {}
+/** The AI declined to answer. */
+export class AnswerRefusedError extends ShownError {}
+/** The provider is not set up (no sign-in, bad key). */
+export class ProviderSetupError extends ShownError {}
+
 export interface ChatProvider {
   readonly name: ProviderName;
   readonly model: string | null;
-  streamAnswer(context: ChatContext): AsyncIterable<string>;
+  /** Yields text pieces as they arrive; returns token usage when finished. */
+  streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult>;
   keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult>;
 }
 
-/** Fixed answers: free, instant and the same every run. Used by tests and by default in step 1. */
+/** Fixed answers: free, instant and the same every run. Used by tests and when PROVIDER=fake. */
 export class FakeProvider implements ChatProvider {
   readonly name = "fake" as const;
   readonly model = null;
 
-  async *streamAnswer(context: ChatContext): AsyncIterable<string> {
+  constructor(private readonly delayMs = 0) {}
+
+  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult> {
     const last = context.turns.at(-1)?.content ?? "";
     const words = `Fake answer to: ${last}`.split(" ");
     for (const [i, word] of words.entries()) {
+      if (signal.aborted) break;
+      if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
       yield i === 0 ? word : ` ${word}`;
     }
+    return { model: null, inputTokens: null, outputTokens: null };
   }
 
   async keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult> {
@@ -48,11 +67,24 @@ export class FakeProvider implements ChatProvider {
   }
 }
 
-export function createProvider(env: NodeJS.ProcessEnv): ChatProvider {
+export async function createProvider(env: NodeJS.ProcessEnv): Promise<ChatProvider> {
   const name = env.PROVIDER ?? "fake";
-  if (name === "fake") return new FakeProvider();
+  if (name === "fake") return new FakeProvider(Number(env.FAKE_DELAY_MS ?? 0));
   if (name === "claude") {
-    throw new Error("PROVIDER=claude arrives in step 2. Use PROVIDER=fake for now.");
+    const { ClaudeProvider } = await import("./claude.ts");
+    return new ClaudeProvider({
+      model: env.CLAUDE_MODEL ?? "claude-sonnet-5-5",
+      effort: parseEffort(env.CLAUDE_EFFORT),
+    });
   }
   throw new Error(`Unknown PROVIDER "${name}". Use "fake" or "claude".`);
+}
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
+function parseEffort(value: string | undefined): Effort {
+  const allowed: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+  if (value === undefined || value === "") return "low";
+  if ((allowed as string[]).includes(value)) return value as Effort;
+  throw new Error(`CLAUDE_EFFORT must be one of ${allowed.join(", ")}`);
 }

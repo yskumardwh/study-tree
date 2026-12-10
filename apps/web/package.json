@@ -7,13 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "echo \"web: unit tests arrive with step 2\"",
+    "test": "echo \"web: covered by Playwright (test:e2e)\"",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@study-tree/contracts": "workspace:*",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.0",
