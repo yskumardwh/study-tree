@@ -715,12 +715,34 @@ nav {
 }
 
 /* ---------- Map (2b) ---------- */
+.map-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  display: flex;
+}
+
+/* A canvas: drag to pan, wheel / buttons to zoom. */
 .map {
   flex: 1;
-  overflow: auto;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
   background:
     radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px,
     var(--paper);
+}
+
+.map.dragging {
+  cursor: grabbing;
+}
+
+.map.dragging .node {
+  pointer-events: none;
+}
+
+.map:focus-visible {
+  outline-offset: -3px;
 }
 
 .map-empty {
@@ -729,6 +751,58 @@ nav {
 
 .map-canvas {
   position: relative;
+  transform-origin: 0 0;
+}
+
+.map-help {
+  position: absolute;
+  left: 14px;
+  bottom: 10px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.map-tools {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px;
+  box-shadow: var(--shadow);
+}
+
+.map-tools button {
+  border: 0;
+  background: none;
+  min-width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.map-tools button:hover:not(:disabled) {
+  background: var(--side);
+}
+
+.map-tools button:disabled {
+  color: var(--line-strong);
+  cursor: default;
+}
+
+.map-tools output {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .map svg {

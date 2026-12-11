@@ -142,3 +142,61 @@ test("the map shows the chat as boxes; a branch box opens the branch, a question
   await expect(view.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("main").getByRole("article", { name: "Your message" }).first()).toHaveClass(/flash/);
 });
+
+test("the map moves like a canvas: drag, wheel, zoom buttons, keys", async ({ page }) => {
+  await newChat(page);
+  const stamp = Date.now();
+  await ask(page, `pan one ${stamp}`);
+  await ask(page, `pan two ${stamp}`);
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Map" }).click();
+  const map = page.getByRole("region", { name: "Chat map" });
+  const node = map.getByRole("button", { name: `Question 1: pan one ${stamp}` });
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  await expect(zoom.locator("output")).toHaveText("100%");
+  const start = (await node.boundingBox())!;
+
+  // Drag the empty background: the boxes move with the mouse.
+  const area = (await map.boundingBox())!;
+  const from = { x: area.x + area.width - 60, y: area.y + 40 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
+  await page.mouse.move(from.x + 120, from.y + 80, { steps: 4 });
+  await page.mouse.up();
+  const dragged = (await node.boundingBox())!;
+  expect(Math.round(dragged.x - start.x)).toBe(120);
+  expect(Math.round(dragged.y - start.y)).toBe(80);
+
+  // Zoom in with the button: boxes get bigger.
+  await zoom.getByRole("button", { name: "Zoom in" }).click();
+  await expect(zoom.locator("output")).toHaveText("120%");
+  expect(Math.round((await node.boundingBox())!.width)).toBe(300);
+
+  // Fit puts the whole map back at the start.
+  await zoom.getByRole("button", { name: "Fit" }).click();
+  await expect(zoom.locator("output")).toHaveText("100%");
+  expect(await node.boundingBox()).toEqual(start);
+
+  // Ctrl + wheel zooms; a plain wheel scrolls.
+  await page.mouse.move(area.x + 200, area.y + 200);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect(zoom.locator("output")).not.toHaveText("100%");
+  await zoom.getByRole("button", { name: "Fit" }).click();
+  await page.mouse.move(area.x + 200, area.y + 200); // back over the map (the toolbar is outside it)
+  await page.mouse.wheel(0, 50);
+  await expect.poll(async () => Math.round((await node.boundingBox())!.y)).toBe(Math.round(start.y - 50));
+
+  // Keyboard: arrows move, + zooms.
+  await zoom.getByRole("button", { name: "Fit" }).click();
+  await map.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => Math.round((await node.boundingBox())!.x)).toBe(Math.round(start.x - 60));
+  await page.keyboard.press("+");
+  await expect(zoom.locator("output")).toHaveText("120%");
+
+  // After all that, a box is still a button.
+  await node.click();
+  await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Chat" })).toHaveAttribute("aria-pressed", "true");
+});
