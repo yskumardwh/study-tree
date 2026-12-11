@@ -42,6 +42,10 @@ export function BranchPanel(props: {
   onThread: (thread: Thread) => void;
   /** Side-space A: on a wide screen the branch is a card in the margin, placed here (window coordinates). */
   card?: { left: number; top: number; width: number; height: number } | null;
+  /** 2b: every branch made from the same words (this one included), shown as tabs. */
+  siblings: Thread[];
+  onPickSibling: (t: Thread) => void;
+  onAskAnother: () => void;
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -133,6 +137,23 @@ export function BranchPanel(props: {
         onKeyDown={keyResize}
       />
       <button type="button" className="back" onClick={props.onClose}>‹ Back to the chat</button>
+      <nav className={props.siblings.length > 1 ? "b-tabs" : "b-tabs single"} aria-label="Branches from these words">
+        {props.siblings.length > 1 &&
+          props.siblings.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-current={s.id === thread.id ? "page" : undefined}
+              className={s.id === thread.id ? "on" : undefined}
+              onClick={() => s.id !== thread.id && props.onPickSibling(s)}
+            >
+              {s.title}
+            </button>
+          ))}
+        <button type="button" className="add" onClick={props.onAskAnother} title="Start another branch on the same words">
+          + Ask another
+        </button>
+      </nav>
       <header className="branch-head">
         <div className="branch-title">
           {editing ? (

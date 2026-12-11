@@ -61,18 +61,19 @@ test("1: your question is a title strip; Claude's headings stay at reading size"
   expect(sizes.heading).toBe(sizes.body);
 });
 
-test("2: a branch gets a margin tab with an arrow; the tab opens it; a small window shows a dot", async ({ page }) => {
+test("2: a branch gets a numbered margin note; the note opens it; with the card open only the number shows", async ({ page }) => {
   await newChat(page);
   await ask(page, `margin tabs ${Date.now()}`);
   const panel = await branchOn(page, 0, "Fake", "why tabs?");
   await panel.getByRole("button", { name: "Close branch" }).click();
-  const tab = page.locator(".m-tab");
-  await expect(tab).toHaveText("Fake: why tabs?"); // a short question is joined to the highlighted words
-  await expect(page.locator(".m-arrow")).toHaveCount(1);
-  await tab.click();
+  const note = page.locator(".sn");
+  await expect(note.locator(".sn-title")).toHaveText("Fake: why tabs?"); // a short question is joined to the highlighted words
+  await expect(note.locator(".sn-num")).toHaveText("1");
+  await expect(page.locator(".sn-badge")).toHaveText("1");
+  await note.locator(".sn-row").click();
   await expect(panel).toBeVisible();
-  await expect(tab).toHaveCount(0); // with the branch open there is no room: a dot instead
-  await expect(page.locator(".m-dot.here")).toHaveCount(0); // side-space A: the margin card and its arrow mark it instead
+  await expect(note).toHaveCount(0); // the card fills the margin: no notes, just the number
+  await expect(page.locator(".sn-badge.on")).toHaveCount(1);
   await expect(page.locator(".mb-arrow")).toBeVisible();
 });
 

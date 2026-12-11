@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, type Anchor, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
-import { MarginNotes } from "./MarginNotes.tsx";
+import { groupKey, MarginNotes, type BranchInfo } from "./MarginNotes.tsx";
+import { foldedQuestions, readUnfolded, saveUnfolded } from "./fold.ts";
 import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
@@ -111,6 +112,12 @@ export function App() {
   const [sideW, setSideW] = useState(() => savedSideWidth());
   // Step 5 (F6): the revision page replaces the chat while it is open.
   const [page, setPage] = useState<"chat" | "revision">("chat");
+  // Long chats 1a: bumped whenever what is unfolded changes (it is kept in localStorage per chat).
+  const [foldVer, setFoldVer] = useState(0);
+  // Long chats 1b: the question whose answer you are reading, once the question itself has scrolled away.
+  const [stickyQ, setStickyQ] = useState<{ id: string; number: string; text: string } | null>(null);
+  // 2a: the highlight under the mouse (its words and its note light up together).
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [revision, setRevision] = useState<RevisionItem[] | null>(null);
   const phone = usePhone();
   const [winW, setWinW] = useState(() => window.innerWidth);
@@ -152,6 +159,16 @@ export function App() {
     localStorage.setItem(SIDE_HIDDEN, show ? "0" : "1");
   }, []);
 
+  /** 1a: show a folded question (by its id or its answer's id). Everything that takes you somewhere calls this. */
+  const reveal = useCallback((chatId: string, messageId: string | null | undefined) => {
+    if (!messageId) return;
+    const ids = readUnfolded(chatId);
+    if (ids.has(messageId)) return;
+    ids.add(messageId);
+    saveUnfolded(chatId, ids);
+    setFoldVer((v) => v + 1);
+  }, []);
+
   const closeBranch = useCallback(() => {
     branchSeq.current += 1;
     setBranch(null);
@@ -174,7 +191,7 @@ export function App() {
     setReadingId(null);
     setOpen(detail);
     localStorage.setItem(LAST_CHAT, id);
-  }, [closeBranch]);
+  }, [closeBranch, reveal]);
 
   /** 4a: Claude names a chat once it has a real question and answer. Your own name is never replaced. */
   const nameIfNeeded = useCallback(async (c: Conversation) => {
@@ -226,12 +243,36 @@ export function App() {
   }, [open?.conversation.id, nameIfNeeded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mainStreaming = streams.streamingOf(open?.mainThread.id);
+  const unfolded = useMemo(() => (open ? readUnfolded(open.conversation.id) : new Set<string>()), [open?.conversation.id, foldVer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const folded = useMemo(() => foldedQuestions(open?.messages ?? [], unfolded), [open?.messages, unfolded]);
+  /** Is this message (a question or an answer) inside a folded exchange right now? Unknown messages count as hidden. */
+  function hiddenNow(messageId: string): boolean {
+    const ms = open?.messages ?? [];
+    const i = ms.findIndex((m) => m.id === messageId);
+    if (i < 0) return true;
+    const q = ms[i]!.role === "user" ? ms[i] : ms[i - 1];
+    return q !== undefined && folded.has(q.id);
+  }
+  /** Unfold only what is folded: going to a question that is open anyway must not keep it open for good. */
+  function revealIfFolded(chatId: string, messageId: string | null | undefined) {
+    if (messageId && (chatId !== open?.conversation.id || hiddenNow(messageId))) reveal(chatId, messageId);
+  }
+  function unfoldAll() {
+    if (!open) return;
+    saveUnfolded(open.conversation.id, new Set(open.messages.filter((m) => m.role === "user").map((m) => m.id)));
+    setFoldVer((v) => v + 1);
+  }
+  function foldOlder() {
+    if (!open) return;
+    saveUnfolded(open.conversation.id, new Set());
+    setFoldVer((v) => v + 1);
+  }
   // Side-space A: a branch opens in the margin when the chat area has room for it beside the column.
   const marginOn = branch !== null && !phone && page === "chat" && view === "chat" && marginFits(winW - (sideHidden ? 64 : sideW));
   const margin = useMarginBranch(marginOn, msgsRef, marks, branch?.thread.id ?? null);
-  // Side-space 2: key points shown as sticky notes beside their highlights.
-  const notes = useMemo(
-    () => new Map((revision ?? []).flatMap((i) => (i.keyPoints ? [[i.thread.id, i.keyPoints.points] as const] : []))),
+  // 2a: answers and key points per branch, for the margin notes.
+  const branchInfo = useMemo(
+    () => new Map<string, BranchInfo>((revision ?? []).map((i) => [i.thread.id, { answers: i.answers, points: i.keyPoints?.points ?? null }])),
     [revision],
   );
   // Opening a branch in the margin brings its highlight into view, so the card sits beside it.
@@ -246,8 +287,18 @@ export function App() {
   const sideStreaming = streams.streamingOf(branch?.thread.id);
 
   useEffect(() => {
-    const back = restoreTo.current && document.getElementById(`msg-${restoreTo.current}`);
+    const placeId = restoreTo.current;
+    const back = placeId && document.getElementById(`msg-${placeId}`);
     restoreTo.current = null;
+    if (placeId && !back && open) {
+      // Where you were reading is folded: unfold it, then go there.
+      reveal(open.conversation.id, placeId);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById(`msg-${placeId}`)?.scrollIntoView({ block: "start" });
+        trackReading();
+      }));
+      return;
+    }
     if (back) back.scrollIntoView({ block: "start" });
     else endRef.current?.scrollIntoView({ block: "end" });
     trackReading();
@@ -311,7 +362,7 @@ export function App() {
     }
     marksRef.current = applyMarks(msgsRef.current, open.branches);
     setMarks(marksRef.current);
-  }, [open, view, mainStreaming, sideHidden, branch === null, phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, view, mainStreaming, sideHidden, branch === null, phone, folded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => clearMarks, []);
 
   // 8a: remember where you are in this chat (and which branch is open).
@@ -341,6 +392,18 @@ export function App() {
     }
     if (!current) current = box.querySelector("h2.q")?.closest("[id^=msg-]")?.id.slice(4) ?? null;
     setReadingId((r) => (r === current ? r : current));
+    // 1b: inside a long answer whose question has scrolled off the top, name that question.
+    const edge = box.getBoundingClientRect().top;
+    let sticky: { id: string; number: string; text: string } | null = null;
+    for (const q of box.querySelectorAll<HTMLElement>("article.msg.user:not(.folded)")) {
+      if (q.getBoundingClientRect().bottom > edge + 4) break;
+      const answer = q.nextElementSibling as HTMLElement | null;
+      if (answer?.classList.contains("assistant") && answer.getBoundingClientRect().bottom > edge + 90) {
+        const num = q.querySelector(".q-num")?.lastChild?.textContent ?? "";
+        sticky = { id: q.id.slice(4), number: num, text: q.querySelector(".q-text")?.textContent ?? "" };
+      } else sticky = null;
+    }
+    setStickyQ((s) => (s?.id === sticky?.id ? s : sticky));
   }
 
   const fullOutline = useMemo(() => buildOutline(open?.messages ?? [], open?.branches ?? []), [open?.messages, open?.branches]);
@@ -451,6 +514,7 @@ export function App() {
   function jumpToSection(answerId: string, index: number) {
     setView("chat");
     setDrawer(false);
+    if (open) revealIfFolded(open.conversation.id, answerId);
     requestAnimationFrame(() => {
       const heads = document.querySelectorAll<HTMLElement>(`#msg-${CSS.escape(answerId)} .answer :is(h1, h2, h3, h4)`);
       const el = heads[index];
@@ -530,11 +594,13 @@ export function App() {
     });
     await refreshList();
     refreshActivity();
+    refreshRevision();
   }
 
   /** Item 10: on a laptop-size window a branch takes the sidebar's room while it is open. */
   function showBranch(b: OpenBranch) {
     setBranch(b);
+    revealIfFolded(b.thread.conversationId, b.thread.anchor?.messageId);
     if (!sideHidden && !phone && window.innerWidth < ROOMY) {
       autoHidden.current = true;
       setSideHidden(true);
@@ -542,14 +608,25 @@ export function App() {
   }
 
   async function askAboutHighlight(quick?: (quote: string) => string) {
-    if (!pending || !open) return;
+    if (!pending) return;
     const { messageId, start, end, quote } = pending;
     setPending(null);
     window.getSelection()?.removeAllRanges();
+    await startBranch({ messageId, start, end, quote }, quick);
+  }
+
+  /** 2a/2b: a new branch on the same words as another. */
+  function askAnother(t: Thread) {
+    if (t.anchor) void startBranch(t.anchor);
+  }
+
+  async function startBranch(anchor: Anchor, quick?: (quote: string) => string) {
+    if (!open) return;
+    const { quote } = anchor;
     const seq = ++branchSeq.current;
     setActionError(null);
     try {
-      const { thread } = await api.createBranch(open.mainThread.id, { messageId, start, end, quote });
+      const { thread } = await api.createBranch(open.mainThread.id, anchor);
       setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
       if (seq === branchSeq.current) {
         showBranch({ thread, messages: [], keyPoints: null });
@@ -600,6 +677,7 @@ export function App() {
     setView("chat");
     setDrawer(false);
     setPage("chat");
+    if (open) revealIfFolded(open.conversation.id, messageId);
     requestAnimationFrame(() => {
       const el = document.getElementById(`msg-${messageId}`);
       if (!el) return;
@@ -632,9 +710,12 @@ export function App() {
   }
 
   function onMsgsMove(e: MouseEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest(".margin-notes")) return; // the notes handle their own hover
     const hit = marksRef.current.length ? markAt(marksRef.current, e.clientX, e.clientY) : null;
     const title = hit ? hit.branch.title : null;
     if (title !== markHover) setMarkHover(title);
+    const key = hit ? groupKey(hit.branch) : null;
+    if (key !== hoverKey) setHoverKey(key);
   }
 
   const mainError = loadError ?? actionError ?? streams.errorOf(open?.mainThread.id);
@@ -780,6 +861,16 @@ export function App() {
                     {branchCount === 1 ? "branch" : "branches"}
                   </span>
                 )}
+                {open && folded.size > 0 && (
+                  <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
+                    {folded.size} folded · Unfold all
+                  </button>
+                )}
+                {open && folded.size < questions - 2 && (
+                  <button type="button" className="fold-all" onClick={foldOlder} title="Fold all but the last two questions">
+                    Fold older
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -814,6 +905,20 @@ export function App() {
               onMouseMove={onMsgsMove}
             >
               <div className="col" ref={colRef} style={margin ? { marginLeft: margin.colX, marginRight: 0 } : undefined}>
+                <div className="q-sticky">
+                  {stickyQ && (
+                    <button
+                      type="button"
+                      className="q-sticky-bar"
+                      title="Go to the start of this answer"
+                      onClick={() => document.getElementById(`msg-${stickyQ.id}`)?.scrollIntoView({ block: "start" })}
+                    >
+                      <span className="num">{stickyQ.number}</span>
+                      <span className="text">{stickyQ.text}</span>
+                      <span className="back">↑ Start of this answer</span>
+                    </button>
+                  )}
+                </div>
                 {empty && mainStreaming === null && (
                   <p className="empty">
                     Ask your first question. Then select any part of an answer to ask about it on the side.
@@ -827,6 +932,8 @@ export function App() {
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
                   onDrawIt={() => void sendMain({ content: DRAW_IT_QUESTION })}
                   highlightable
+                  folded={folded}
+                  onUnfold={(id) => open && reveal(open.conversation.id, id)}
                 />
                 {mainError && <p role="alert" className="error">{mainError}</p>}
                 <div ref={endRef} />
@@ -837,8 +944,11 @@ export function App() {
                 columnRef={colRef}
                 openBranchId={branch?.thread.id ?? null}
                 onOpen={(t) => void openBranch(t)}
-                notes={notes}
+                onAskAnother={askAnother}
+                info={branchInfo}
                 compact={marginOn}
+                hoverKey={hoverKey}
+                onHover={setHoverKey}
               />
             </div>
 
@@ -895,6 +1005,9 @@ export function App() {
           width={branchW}
           onWidth={setBranchW}
           card={margin?.card ?? null}
+          siblings={open?.branches.filter((t) => groupKey(t) === groupKey(branch.thread)) ?? [branch.thread]}
+          onPickSibling={(t) => void openBranch(t)}
+          onAskAnother={() => askAnother(branch.thread)}
         />
       )}
 

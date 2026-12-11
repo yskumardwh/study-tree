@@ -3118,3 +3118,378 @@ nav {
     max-width: calc(100vw - 16px);
   }
 }
+
+/* ================= Long chats (1a, 1b) and numbered margin notes (2a, 2b), 11 Dec ================= */
+
+/* 1a: a folded exchange is one line: number, question, the answer's first sentence. */
+.msg.user.folded {
+  margin-top: 8px;
+}
+
+.msg.user.folded + .msg.user:not(.folded) {
+  margin-top: 30px;
+}
+
+.msg.user.folded .q {
+  margin: 0;
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.unfold {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfaf6;
+  padding: 9px 14px;
+  text-align: left;
+  color: var(--ink);
+  font: 600 16px/1.4 var(--font-read);
+  cursor: pointer;
+}
+
+.unfold:hover {
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+
+.unfold .q-num {
+  top: 11px;
+}
+
+.unfold .q-text {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unfold .gist {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 14px var(--font-read);
+  color: var(--muted);
+}
+
+.unfold .chev {
+  flex: none;
+  color: var(--muted);
+  font: 13px var(--font-ui);
+}
+
+.fold-branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 5px 0 0 14px;
+}
+
+.fold-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  border: 1px solid #ecd9a0;
+  border-radius: 999px;
+  background: #fffaf0;
+  padding: 2px 10px;
+  font: 12.5px var(--font-ui);
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fold-chip:hover {
+  background: var(--hl-soft);
+  color: var(--ink);
+}
+
+.fold-chip .leaf-ic {
+  width: 10px;
+  height: 7px;
+}
+
+.fold-all {
+  flex: none;
+  margin-left: 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 2px 10px;
+  font: 600 12px var(--font-ui);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.fold-all:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+/* 1b: the question you are reading, once it has scrolled away. Sticky inside the chat's scroll area. */
+.q-sticky {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 6;
+}
+
+.q-sticky-bar {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  background: rgb(250 248 243 / 96%);
+  backdrop-filter: blur(3px);
+  padding: 7px 12px;
+  box-shadow: 0 4px 12px rgb(40 35 25 / 8%);
+  font: 600 14px var(--font-read);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.q-sticky-bar .num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--teal);
+  color: #fff;
+  font: 600 11.5px var(--font-ui);
+}
+
+.q-sticky-bar .text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-sticky-bar .back {
+  flex: none;
+  font: 600 12.5px var(--font-ui);
+  color: var(--teal);
+}
+
+/* 2a: the number after the highlighted words. */
+.sn-badge {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hl-edge);
+  color: #fff;
+  font: 700 9.5px/1 var(--font-ui);
+  box-shadow: 0 0 0 2px var(--bg);
+  cursor: pointer;
+}
+
+.sn-badge.on,
+.sn-badge:hover {
+  background: var(--teal);
+}
+
+/* 2a: one note per highlight. */
+.sn {
+  position: absolute;
+  border: 1px solid #ecd9a0;
+  border-left: 3px solid var(--hl-edge);
+  border-radius: 4px 9px 9px 4px;
+  background: #fffaf0;
+  padding: 7px 10px 4px;
+  font: 13px/1.4 var(--font-ui);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgb(80 60 0 / 7%);
+  transition: background 0.12s, box-shadow 0.12s;
+}
+
+.sn.on {
+  background: #fff3c4;
+  box-shadow: 0 3px 12px rgb(80 60 0 / 14%);
+}
+
+.sn-hd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 3px;
+}
+
+.sn-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--hl-edge);
+  color: #fff;
+  font: 700 10.5px/1 var(--font-ui);
+}
+
+.sn.on .sn-num {
+  background: var(--teal);
+}
+
+.sn-quote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.sn-branch {
+  border-top: 1px dashed #ecd9a0;
+}
+
+.sn-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 5px 0;
+  text-align: left;
+  font: 600 13px var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sn-row:hover .sn-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sn-row.here .sn-title {
+  color: var(--teal);
+}
+
+.sn-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sn-row small {
+  flex: none;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.sn-points {
+  margin: -2px 0 6px;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.sn-points li + li {
+  margin-top: 2px;
+}
+
+.sn-add {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px dashed #ecd9a0;
+  background: none;
+  padding: 5px 0 3px;
+  text-align: left;
+  font: 600 12.5px var(--font-ui);
+  color: var(--teal);
+  cursor: pointer;
+}
+
+.sn-add:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+::highlight(branch-hover) {
+  background-color: #ffd54a;
+}
+
+/* 2b: branches from the same words as tabs at the top of the branch. */
+.b-tabs {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 8px 10px 0;
+  background: #fffbea;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.b-tabs.single {
+  padding-top: 4px;
+  justify-content: flex-end;
+}
+
+.b-tabs button {
+  flex: none;
+  max-width: 180px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: none;
+  padding: 5px 10px 6px;
+  font: 600 12.5px var(--font-ui);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b-tabs button.on {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+  margin-bottom: -1px;
+}
+
+.b-tabs button.add {
+  color: var(--teal);
+}
+
+.b-tabs.single button.add {
+  padding: 2px 8px 5px;
+}
+
+.branch.as-card .branch-head {
+  background: var(--card);
+}

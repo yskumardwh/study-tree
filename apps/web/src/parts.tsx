@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { gistOf } from "./fold.ts";
 import type { Message, Thread } from "@study-tree/contracts";
 import { AnswerText } from "./AnswerText.tsx";
 
@@ -21,6 +22,9 @@ export function MessageList(props: {
   onRetry?: (message: Message) => void;
   /** Item 13: "Draw it" under the latest answer when it has no diagram. */
   onDrawIt?: () => void;
+  /** Long chats 1a: questions folded to one line (their answers are not shown). */
+  folded?: Set<string>;
+  onUnfold?: (questionId: string) => void;
 }) {
   const busy = props.streaming !== null;
   const main = props.highlightable === true;
@@ -34,6 +38,45 @@ export function MessageList(props: {
         const unanswered = m.role === "user" && (next === undefined ? !busy : next.role === "user");
         if (m.role === "user") number += 1;
         const branches = props.branchesByMessage?.get(m.id) ?? [];
+        const prev = props.messages[i - 1];
+        if (m.role === "assistant" && prev?.role === "user" && props.folded?.has(prev.id)) return null;
+        if (m.role === "user" && props.folded?.has(m.id)) {
+          const answer = next?.role === "assistant" ? next : undefined;
+          const sideChats = answer ? (props.branchesByMessage?.get(answer.id) ?? []) : [];
+          return (
+            <article key={m.id} id={`msg-${m.id}`} className="msg user folded" aria-label="Your message">
+              <h2 className="q">
+                <button
+                  type="button"
+                  className="unfold"
+                  aria-expanded="false"
+                  title="Show this question and its answer"
+                  onClick={() => props.onUnfold?.(m.id)}
+                >
+                  <span className="q-num"><span className="sr-only">Question </span>{number}</span>
+                  <span className="q-text">{m.content}</span>
+                  {answer && <span className="gist">{gistOf(answer.content)}</span>}
+                  <span className="chev" aria-hidden="true">▸</span>
+                </button>
+              </h2>
+              {sideChats.length > 0 && (
+                <div className="fold-branches">
+                  {sideChats.slice(0, 2).map((b) => (
+                    <button key={b.id} type="button" className="fold-chip" onClick={() => props.onOpenBranch?.(b)}>
+                      <span className="leaf-ic" aria-hidden="true" />
+                      Branch: {b.title}
+                    </button>
+                  ))}
+                  {sideChats.length > 2 && (
+                    <button type="button" className="fold-chip more" onClick={() => props.onUnfold?.(m.id)}>
+                      +{sideChats.length - 2} more
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        }
         return (
           <article
             key={m.id}
