@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { DRAW_IT_QUESTION, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
@@ -40,6 +40,8 @@ export function BranchPanel(props: {
   keyPoints: KeyPoints | null;
   onKeyPoints: (keyPoints: KeyPoints, thread: Thread) => void;
   onThread: (thread: Thread) => void;
+  /** Side-space A: on a wide screen the branch is a card in the margin, placed here (window coordinates). */
+  card?: { left: number; top: number; width: number; height: number } | null;
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -108,7 +110,12 @@ export function BranchPanel(props: {
   }
 
   return (
-    <aside className="branch" aria-label="Branch" ref={panelRef}>
+    <aside
+      className={props.card ? "branch as-card" : "branch"}
+      aria-label="Branch"
+      ref={panelRef}
+      style={props.card ? ({ left: props.card.left, top: props.card.top, width: props.card.width, height: props.card.height } as CSSProperties) : undefined}
+    >
       <div
         className="resize"
         role="separator"

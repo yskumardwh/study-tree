@@ -5,6 +5,7 @@ import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
 import { MarginNotes } from "./MarginNotes.tsx";
+import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
@@ -38,6 +39,20 @@ function savedSideWidth(): number {
 }
 /** Item 10: below this width a branch hides the sidebar while it is open, to give the chat room. */
 const ROOMY = 1360;
+/** Side-space 3: one-click questions on a highlight. The words go into the question, so the branch's name says what it is about. */
+function shortQuote(q: string): string {
+  const s = q.replace(/\s+/g, " ").trim();
+  if (s.length <= 60) return s;
+  const cut = s.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${space > 30 ? cut.slice(0, space) : cut}…`;
+}
+export const QUICK_QUESTIONS = [
+  { label: "Explain simply", ask: (q: string) => `Explain “${shortQuote(q)}” in simple words.` },
+  { label: "Give an example", ask: (q: string) => `Give me a simple example of “${shortQuote(q)}”.` },
+  { label: "Draw it", ask: (q: string) => `Draw a small diagram of “${shortQuote(q)}”.` },
+];
+
 /** Item 6 (UI pass 2): below this width the layout is the phone one. */
 const PHONE = "(max-width: 699px)";
 
@@ -98,6 +113,12 @@ export function App() {
   const [page, setPage] = useState<"chat" | "revision">("chat");
   const [revision, setRevision] = useState<RevisionItem[] | null>(null);
   const phone = usePhone();
+  const [winW, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setWinW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   const streams = useStreams();
   const colRef = useRef<HTMLDivElement | null>(null);
   // Opening a chat (or the resume card) scrolls to where you were, not to the end.
@@ -205,6 +226,23 @@ export function App() {
   }, [open?.conversation.id, nameIfNeeded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mainStreaming = streams.streamingOf(open?.mainThread.id);
+  // Side-space A: a branch opens in the margin when the chat area has room for it beside the column.
+  const marginOn = branch !== null && !phone && page === "chat" && view === "chat" && marginFits(winW - (sideHidden ? 64 : sideW));
+  const margin = useMarginBranch(marginOn, msgsRef, marks, branch?.thread.id ?? null);
+  // Side-space 2: key points shown as sticky notes beside their highlights.
+  const notes = useMemo(
+    () => new Map((revision ?? []).flatMap((i) => (i.keyPoints ? [[i.thread.id, i.keyPoints.points] as const] : []))),
+    [revision],
+  );
+  // Opening a branch in the margin brings its highlight into view, so the card sits beside it.
+  useEffect(() => {
+    if (!marginOn || !branch) return;
+    const box = msgsRef.current;
+    const y = lineYOf(marksRef.current, branch.thread.id);
+    if (!box || y === null) return;
+    const b = box.getBoundingClientRect();
+    if (y < b.top + 40 || y > b.bottom - 40) box.scrollBy({ top: y - (b.top + b.height / 3) });
+  }, [branch?.thread.id, marginOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideStreaming = streams.streamingOf(branch?.thread.id);
 
   useEffect(() => {
@@ -478,8 +516,10 @@ export function App() {
   }
 
   async function sendBranch(body: SendMessageBody) {
-    if (!branch) return;
-    const tid = branch.thread.id;
+    if (branch) await sendBranchTo(branch.thread.id, body);
+  }
+
+  async function sendBranchTo(tid: string, body: SendMessageBody) {
     await streams.run(tid, body, {
       onUser: (m, t) => {
         setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: t, messages: withMessage(b.messages, m) } : b));
@@ -501,7 +541,7 @@ export function App() {
     }
   }
 
-  async function askAboutHighlight() {
+  async function askAboutHighlight(quick?: (quote: string) => string) {
     if (!pending || !open) return;
     const { messageId, start, end, quote } = pending;
     setPending(null);
@@ -511,7 +551,10 @@ export function App() {
     try {
       const { thread } = await api.createBranch(open.mainThread.id, { messageId, start, end, quote });
       setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
-      if (seq === branchSeq.current) showBranch({ thread, messages: [], keyPoints: null });
+      if (seq === branchSeq.current) {
+        showBranch({ thread, messages: [], keyPoints: null });
+        if (quick) void sendBranchTo(thread.id, { content: quick(quote) });
+      }
       refreshRevision();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
@@ -598,7 +641,9 @@ export function App() {
   const questions = outline.length;
   const branchCount = open?.branches.length ?? 0;
   const empty = !open || open.messages.length === 0;
-  const shellClass = ["shell", sideHidden && !phone && "no-side", branch && "with-branch", drawer && "drawer-open"].filter(Boolean).join(" ");
+  const shellClass = [
+    "shell", sideHidden && !phone && "no-side", branch && (marginOn ? "margin-branch" : "with-branch"), drawer && "drawer-open",
+  ].filter(Boolean).join(" ");
   const status = (
     <p
       role="status"
@@ -682,7 +727,7 @@ export function App() {
         />
       )}
 
-      <main className="main">
+      <main className="main" style={margin ? ({ "--col-x": `${margin.colX}px` } as CSSProperties) : undefined}>
         {page === "revision" ? (
           <>
             {phone && (
@@ -768,7 +813,7 @@ export function App() {
               onClick={onMsgsClick}
               onMouseMove={onMsgsMove}
             >
-              <div className="col" ref={colRef}>
+              <div className="col" ref={colRef} style={margin ? { marginLeft: margin.colX, marginRight: 0 } : undefined}>
                 {empty && mainStreaming === null && (
                   <p className="empty">
                     Ask your first question. Then select any part of an answer to ask about it on the side.
@@ -792,6 +837,8 @@ export function App() {
                 columnRef={colRef}
                 openBranchId={branch?.thread.id ?? null}
                 onOpen={(t) => void openBranch(t)}
+                notes={notes}
+                compact={marginOn}
               />
             </div>
 
@@ -809,7 +856,18 @@ export function App() {
         )}
       </main>
 
-      {branch && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
+      {branch && !marginOn && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
+      {margin?.arrow && (
+        <svg className="mb-arrow" aria-hidden="true">
+          <path
+            d={`M${margin.arrow.x0} ${margin.arrow.y0} C ${margin.arrow.x0 + 18} ${margin.arrow.y0 - 8}, ${margin.arrow.x1 - 20} ${margin.arrow.y1 - 8}, ${margin.arrow.x1} ${margin.arrow.y1}`}
+          />
+          <path
+            className="tip"
+            d={`M${margin.arrow.x1 - 10} ${margin.arrow.y1 - 5} L${margin.arrow.x1} ${margin.arrow.y1} L${margin.arrow.x1 - 10} ${margin.arrow.y1 + 5} L${margin.arrow.x1 - 7} ${margin.arrow.y1} Z`}
+          />
+        </svg>
+      )}
       {branch && (
         <BranchPanel
           thread={branch.thread}
@@ -836,13 +894,14 @@ export function App() {
           }}
           width={branchW}
           onWidth={setBranchW}
+          card={margin?.card ?? null}
         />
       )}
 
       <SearchPalette open={searching} recent={conversations} onClose={() => setSearching(false)} onPick={(h) => void pickHit(h)} />
 
       {pending && (
-        <div className="ask-float" style={{ top: pending.top, left: pending.left }}>
+        <div className="ask-float" style={{ top: pending.top, left: winW < 760 ? winW / 2 : Math.min(Math.max(pending.left, 290), winW - 290) }}>
           {existingForPending && (
             <button
               type="button"
@@ -861,6 +920,19 @@ export function App() {
           >
             Ask about this
           </button>
+          {!existingForPending &&
+            QUICK_QUESTIONS.map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                className="quick"
+                title={q.ask(pending.quote)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void askAboutHighlight(q.ask)}
+              >
+                {q.label}
+              </button>
+            ))}
         </div>
       )}
     </div>

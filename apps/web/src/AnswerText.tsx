@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useMemo, useState, type ReactNode } from "react";
+import { codeNeedsRoom, tableNeedsRoom, useBleed } from "./bleed.ts";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -35,13 +36,23 @@ function CodeBlock(props: { lang: string | null; code: string; children: ReactNo
       // Clipboard blocked (e.g. not focused): nothing to do; the code can still be selected.
     }
   }
+  const [ref, wide] = useBleed<HTMLDivElement>(codeNeedsRoom);
   return (
-    <div className="code-block">
+    <div className={wide ? "code-block bleed" : "code-block"} ref={ref}>
       <div className="code-bar" data-no-anchor="">
         <span>{props.lang ?? "code"}</span>
         <button type="button" onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
       </div>
       <pre>{props.children}</pre>
+    </div>
+  );
+}
+
+function TableWrap(props: { children: ReactNode }) {
+  const [ref, wide] = useBleed<HTMLDivElement>(tableNeedsRoom);
+  return (
+    <div className={wide ? "table-wrap bleed" : "table-wrap"} ref={ref}>
+      <table>{props.children}</table>
     </div>
   );
 }
@@ -77,11 +88,7 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
       return <CodeBlock lang={lang} code={source}>{children}</CodeBlock>;
     },
     table({ children }) {
-      return (
-        <div className="table-wrap">
-          <table>{children}</table>
-        </div>
-      );
+      return <TableWrap>{children}</TableWrap>;
     },
   }), [drawDiagrams]);
   return (

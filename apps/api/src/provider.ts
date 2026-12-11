@@ -123,10 +123,14 @@ function fakeExtras(question: string): string {
   if (question.includes("[table]")) {
     parts.push(["| Text | Embedding |", "|---|---:|", "| refund policy | 0.9, 0.1 |", "| pizza recipe | 0.1, 0.9 |"].join("\n"));
   }
+  if (question.includes("[long-code]")) {
+    const long = `result = retriever.search(query=question, top_k=5, filters={"source": "handbook", "year": 2026}, rerank=True, min_score=0.42)`;
+    parts.push([`${FENCE}python`, long, FENCE].join("\n"), "After the long code.");
+  }
   if (question.includes("[code]")) {
     parts.push([`${FENCE}python`, 'print("hello")', FENCE].join("\n"), "After the code.");
   }
-  if (question.includes("[diagram]") || question.startsWith("Draw a small diagram")) {
+  if (question.includes("[diagram]") || question.includes("Draw a small diagram")) {
     parts.push(
       "This shows the flow.",
       [`${FENCE}mermaid`, "flowchart LR", '  Q["Your question"] --> R["Find chunks"]', '  R --> A["Answer"]', FENCE].join("\n"),

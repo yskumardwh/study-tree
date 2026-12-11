@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { diagramNeedsRoom, useBleed } from "./bleed.ts";
 
 /**
  * Item 13 (UX review 10 Dec): Claude writes a diagram as Mermaid text; this draws it.
@@ -59,6 +60,7 @@ export function Diagram({ code }: { code: string }) {
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [showText, setShowText] = useState(false);
   const bigRef = useRef<HTMLDialogElement | null>(null);
+  const [bleedRef, wide] = useBleed<HTMLElement>(diagramNeedsRoom);
 
   useEffect(() => {
     let live = true;
@@ -75,7 +77,7 @@ export function Diagram({ code }: { code: string }) {
   }, [id, code]);
 
   return (
-    <figure className="diagram" data-no-anchor="">
+    <figure className={wide ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>
       {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
       {state.kind === "failed" && (
         <>

@@ -72,7 +72,8 @@ test("2: a branch gets a margin tab with an arrow; the tab opens it; a small win
   await tab.click();
   await expect(panel).toBeVisible();
   await expect(tab).toHaveCount(0); // with the branch open there is no room: a dot instead
-  await expect(page.locator(".m-dot.here")).toHaveCount(1);
+  await expect(page.locator(".m-dot.here")).toHaveCount(0); // side-space A: the margin card and its arrow mark it instead
+  await expect(page.locator(".mb-arrow")).toBeVisible();
 });
 
 test("3: a long answer's sections are in the outline and take you there", async ({ page }) => {
@@ -123,6 +124,7 @@ test("6: on a phone the sidebar opens over the chat and a branch fills the scree
 });
 
 test("7: the branch can be made wider, and keeps its width", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 }); // side-space A: wider windows open a margin card instead
   await newChat(page);
   await ask(page, `resize ${Date.now()}`);
   const panel = await branchOn(page, 0, "Fake", "wider?");
