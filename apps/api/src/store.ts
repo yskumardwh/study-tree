@@ -104,7 +104,7 @@ export class Store {
     if (thread.kind !== "branch") return thread;
     const res = await this.db.query<ThreadRow>(
       `UPDATE threads SET title = CASE WHEN title = $2 THEN $3 ELSE title END WHERE id = $1 RETURNING *`,
-      [thread.id, NEW_BRANCH_TITLE, titleFrom(question)],
+      [thread.id, NEW_BRANCH_TITLE, branchTitle(thread.anchor?.quote ?? null, question)],
     );
     return toThread(res.rows[0]!);
   }
@@ -141,6 +141,18 @@ export class Store {
     );
     return toConversation(res.rows[0]!);
   }
+}
+
+/**
+ * A branch is named after the first question (F3). A very short question ("explain") says little on its own,
+ * so it is joined to the highlighted words: "embeddings: explain" (proposal 10 Dec, fix 4).
+ */
+export function branchTitle(quote: string | null, question: string): string {
+  const words = question.trim().split(/\s+/).length;
+  if (!quote || words >= 4) return titleFrom(question);
+  const q = quote.replace(/\s+/g, " ").trim();
+  const shortQuote = q.length <= 32 ? q : `${q.slice(0, 31).trimEnd()}…`;
+  return titleFrom(`${shortQuote}: ${question.trim()}`);
 }
 
 export function titleFrom(question: string): string {

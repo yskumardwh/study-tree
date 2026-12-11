@@ -25,7 +25,8 @@ pnpm test:e2e             # Playwright, fake provider, own ports 4311/5311 (safe
 ## Build steps (proposal item 7)
 1. Skeleton: web + API, health route, fake provider, one Playwright test (done)
 2. Chat with streaming, PGlite store, Claude provider (Sonnet 5.5) (done)
-3. Highlight to ask + side panel, branch titles, context builder ← **done**
+3. Highlight to ask + side panel, branch titles, context builder (done)
+3b. Look A (study notebook), outline tree, map view, branch marks, short-question names, Try again (proposal 2026-12-10) ← **done**
 4. "You were here" + resume card
 5. "What I learned" key points + revision page
 6. JSON export/import, token counter, full Playwright pass

@@ -46,10 +46,17 @@ export class FakeProvider implements ChatProvider {
   readonly name = "fake" as const;
   readonly model = null;
 
+  private readonly failedOnce = new Set<string>();
+
   constructor(private readonly delayMs = 0) {}
 
   async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult> {
     const last = context.turns.at(-1)?.content ?? "";
+    // Test hook: a question containing "[fail-once]" fails the first time, like a network or credit error.
+    if (last.includes("[fail-once]") && !this.failedOnce.has(last)) {
+      this.failedOnce.add(last);
+      throw new ShownError("Fake failure (fail-once). Try again.");
+    }
     const words = `Fake answer to: ${last}`.split(" ");
     for (const [i, word] of words.entries()) {
       if (signal.aborted) break;

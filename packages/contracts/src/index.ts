@@ -67,7 +67,11 @@ export const ConversationDetail = z.object({
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
-export const SendMessageBody = z.object({ content: z.string().trim().min(1).max(20_000) });
+/** Either a new question, or "try again" for the last question that got no answer. */
+export const SendMessageBody = z.union([
+  z.object({ content: z.string().trim().min(1).max(20_000) }),
+  z.object({ retryMessageId: z.string().min(1) }),
+]);
 export type SendMessageBody = z.infer<typeof SendMessageBody>;
 
 export const CreateBranchBody = Anchor;

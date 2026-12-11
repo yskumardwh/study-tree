@@ -18,7 +18,7 @@ import {
   type ChatContext,
   type ChatProvider,
 } from "./provider.ts";
-import { Store, titleFrom } from "./store.ts";
+import { Store, branchTitle, titleFrom } from "./store.ts";
 
 let db: Db;
 let store: Store;
@@ -233,7 +233,7 @@ describe("branches (highlight to ask)", () => {
       method: "POST", url: `/api/threads/${branch.id}/messages`, payload: { content: "why fake?" },
     });
     const events = parseEvents(res.payload);
-    expect(events[0]).toMatchObject({ type: "user", thread: { title: "why fake?" } });
+    expect(events[0]).toMatchObject({ type: "user", thread: { title: "Fake answer: why fake?" } });
 
     // The branch saw the main chat only up to the highlighted answer, then the quote, then the question.
     const ctx = provider.seen.at(-1)!;
@@ -248,7 +248,7 @@ why fake?`);
     // The chat keeps its own title; the branch shows up in the conversation.
     const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
     expect(detail.conversation.title).toBe("what is RAG?");
-    expect(detail.branches.map((b: { title: string }) => b.title)).toEqual(["why fake?"]);
+    expect(detail.branches.map((b: { title: string }) => b.title)).toEqual(["Fake answer: why fake?"]);
     const opened = (await app.inject({ method: "GET", url: `/api/threads/${branch.id}` })).json();
     expect(opened.messages).toHaveLength(2);
   });
@@ -325,5 +325,58 @@ line 2`;
 b1`);
     expect(highlightNote(TWO_LINES)).toContain(`> line 1
 > line 2`);
+  });
+});
+
+describe("branch names (fix 4)", () => {
+  it("joins a short question to the highlighted words, keeps longer questions as they are", () => {
+    expect(branchTitle("embeddings", "explain")).toBe("embeddings: explain");
+    expect(branchTitle("embeddings", "what about this")).toBe("embeddings: what about this");
+    expect(branchTitle("embeddings", "why do we need them?")).toBe("why do we need them?");
+    expect(branchTitle(null, "explain")).toBe("explain");
+    const long = branchTitle("a very long highlighted passage about vector databases and search", "why");
+    expect(long.startsWith("a very long highlighted passage…: why")).toBe(true);
+  });
+});
+
+describe("try again (fix 5)", () => {
+  async function unanswered() {
+    const failing: ChatProvider = {
+      name: "fake",
+      model: null,
+      // eslint-disable-next-line require-yield
+      async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
+        throw new Error("no credits");
+      },
+      keyPoints: async () => ({ points: [], topic: "" }),
+    };
+    const broken = buildApp({ provider: failing, store });
+    const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();
+    await broken.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "hi" } });
+    const [question] = await store.listMessages(mainThread.id);
+    return { mainThread, question: question! };
+  }
+
+  it("answers the last unanswered question without saving it twice", async () => {
+    const { mainThread, question } = await unanswered();
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const res = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { retryMessageId: question.id },
+    });
+    const events = parseEvents(res.payload);
+    expect(events[0]).toMatchObject({ type: "user", message: { id: question.id } });
+    expect(events.at(-1)).toMatchObject({ type: "done", message: { content: "Fake answer to: hi" } });
+    const saved = await store.listMessages(mainThread.id);
+    expect(saved.map((m) => `${m.role}:${m.content}`)).toEqual(["user:hi", "assistant:Fake answer to: hi"]);
+  });
+
+  it("refuses to retry a question that already has an answer", async () => {
+    const { mainThread, question } = await unanswered();
+    const app = buildApp({ provider: new FakeProvider(), store });
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { retryMessageId: question.id } });
+    const again = await app.inject({
+      method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { retryMessageId: question.id },
+    });
+    expect(again.statusCode).toBe(400);
   });
 });

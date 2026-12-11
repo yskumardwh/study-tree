@@ -1,31 +1,65 @@
+/*
+ * Look A, "study notebook" (proposal 2026-12-10, approved).
+ * All colours, fonts and sizes are tokens here; a dark mode later is a second set of the same tokens.
+ */
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #e3e6eb;
-  --text: #1d2330;
-  --muted: #667085;
-  --accent: #0f766e;
-  --accent-soft: #e6f4f2;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  font-size: 15px;
+  --paper: #fbf8f2;
+  --side: #f3efe6;
+  --card: #ffffff;
+  --line: #e4ddcf;
+  --line-strong: #cfc6b4;
+  --ink: #26231e;
+  --ink-soft: #4a453c;
+  --muted: #7a7265;
+  --teal: #0f766e;
+  --teal-ink: #134e48;
+  --teal-soft: #e3f1ee;
+  --teal-line: #b9dcd6;
+  --mark: #d3ebe6;
+  --warn: #b54708;
+  --error: #b42318;
+  --error-soft: #fef3f2;
+
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-read: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-code: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --size-s: 12px;
+  --size-m: 14px;
+  --size-body: 15.5px;
+  --column: 680px;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(60 50 30 / 7%);
+
+  font-family: var(--font-ui);
+  font-size: var(--size-body);
   line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
 }
 
 body {
   margin: 0;
 }
 
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
 .shell {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 270px minmax(0, 1fr);
   height: 100vh;
 }
 
+/* ---------- Sidebar ---------- */
 .side {
+  background: var(--side);
   border-right: 1px solid var(--line);
-  background: #fbfcfd;
   padding: 16px 12px;
   display: flex;
   flex-direction: column;
@@ -34,30 +68,63 @@ body {
 }
 
 .brand {
+  font-family: var(--font-read);
   font-weight: 700;
+  font-size: 19px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px;
+}
+
+.logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--teal);
+  position: relative;
+  flex: none;
+}
+
+.logo::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 5px;
+  width: 2px;
+  height: 12px;
+  background: #fff;
+  box-shadow: -4px 3px 0 0 #fff, 4px 3px 0 0 #fff;
 }
 
 .newchat {
-  border: 1px dashed var(--accent);
-  color: var(--accent);
-  background: none;
-  border-radius: 8px;
+  border: 1px solid var(--teal);
+  color: var(--teal);
+  background: var(--card);
+  border-radius: var(--radius);
   padding: 7px;
-  font: inherit;
+  font-size: var(--size-m);
   cursor: pointer;
+}
+
+.newchat:hover {
+  background: var(--teal-soft);
 }
 
 nav {
   flex: 1;
   overflow: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
 }
 
 .side-head {
-  margin: 0 0 6px;
+  margin: 4px 0 6px;
   font-size: 11px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted);
+  font-weight: 600;
 }
 
 .chat-list {
@@ -72,11 +139,10 @@ nav {
   text-align: left;
   border: 0;
   background: none;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--text);
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: var(--size-m);
+  color: var(--ink-soft);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -84,13 +150,92 @@ nav {
 }
 
 .chat-link:hover {
-  background: #f2f4f7;
+  background: rgb(255 255 255 / 60%);
 }
 
 .chat-link.on {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--card);
+  color: var(--ink);
   font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+/* Outline tree (2a) */
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  margin: 4px 0 8px 10px;
+  border-left: 1px solid var(--line-strong);
+  padding-left: 6px;
+}
+
+.tree ul {
+  margin-left: 12px;
+  border-left: 1px solid var(--teal-line);
+  padding-left: 6px;
+}
+
+.tree .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.tree .row:hover {
+  background: rgb(255 255 255 / 70%);
+}
+
+.tree .txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tree .ic {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  color: var(--muted);
+}
+
+.tree .row.br {
+  color: var(--teal-ink);
+}
+
+.tree .row.br .ic {
+  color: var(--teal);
+}
+
+.tree .row.here {
+  background: var(--card);
+  box-shadow: inset 3px 0 0 var(--teal);
+  font-weight: 600;
+}
+
+.row-tag,
+.node-tag {
+  flex: none;
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--warn);
+  border: 1px solid #f3c9a8;
+  border-radius: 4px;
+  padding: 0 4px;
 }
 
 .muted {
@@ -100,24 +245,25 @@ nav {
 
 .status {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--size-s);
   padding: 6px 10px;
   border-radius: 8px;
-  background: #f2f4f7;
+  background: rgb(255 255 255 / 60%);
+  color: var(--muted);
 }
 
 .status.ok {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--teal-soft);
+  color: var(--teal-ink);
 }
 
 .status.down {
-  background: #fef3f2;
-  color: #b42318;
+  background: var(--error-soft);
+  color: var(--error);
 }
 
+/* ---------- Main ---------- */
 .main {
-  background: var(--panel);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -126,161 +272,376 @@ nav {
 
 .head {
   border-bottom: 1px solid var(--line);
-  padding: 12px 24px;
+  padding: 12px 28px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.head-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .head h1 {
   margin: 0;
-  font-size: 17px;
+  font-family: var(--font-read);
+  font-size: 21px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.head-meta {
+  flex: none;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.view-toggle {
+  display: flex;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 2px;
+}
+
+.view-toggle button {
+  border: 0;
+  background: none;
+  padding: 4px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.view-toggle button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow);
 }
 
 .msgs {
   flex: 1;
   overflow: auto;
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  padding: 24px 28px;
 }
 
-.msg .who {
-  font-size: 12px;
-  font-weight: 600;
+.msgs.on-mark {
+  cursor: pointer;
+}
+
+.col {
+  max-width: var(--column);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tip {
+  margin: 0;
+  font-size: var(--size-s);
   color: var(--muted);
-  margin-bottom: 3px;
+}
+
+/* Visible labels are replaced by layout (your questions on the right); kept for screen readers. */
+.who {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.msg {
+  border-radius: var(--radius);
+}
+
+.msg.user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .msg.user .bubble {
-  display: inline-block;
-  background: var(--accent-soft);
-  padding: 8px 12px;
-  border-radius: 10px;
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+  padding: 8px 13px;
+  border-radius: 12px 12px 3px 12px;
+  max-width: 80%;
   white-space: pre-wrap;
 }
 
+.msg.flash {
+  animation: flash 1.6s ease-out;
+}
+
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 0 6px var(--mark);
+    background: var(--mark);
+  }
+
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+    background: transparent;
+  }
+}
+
+.no-answer {
+  margin: 4px 2px 0;
+  font-size: var(--size-s);
+  color: var(--warn);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.no-answer button {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 2px 10px;
+  font-size: var(--size-s);
+  cursor: pointer;
+}
+
 .answer {
-  max-width: 760px;
+  line-height: 1.7;
+  color: var(--ink);
 }
 
 .answer p {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
+}
+
+.answer h1,
+.answer h2,
+.answer h3,
+.answer h4 {
+  font-family: var(--font-read);
+  margin: 16px 0 6px;
+  line-height: 1.3;
+}
+
+.answer h1 {
+  font-size: 20px;
+}
+
+.answer h2 {
+  font-size: 18px;
+}
+
+.answer h3,
+.answer h4 {
+  font-size: 16.5px;
+}
+
+.answer > div > :first-child,
+.answer > :first-child {
+  margin-top: 0;
+}
+
+.answer ul,
+.answer ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.answer li {
+  margin: 2px 0;
+}
+
+.answer blockquote {
+  margin: 0 0 10px;
+  padding: 2px 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--ink-soft);
 }
 
 .answer pre {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: #1f2328;
+  color: #e6e1d6;
   padding: 12px 14px;
   border-radius: 8px;
   overflow: auto;
+  line-height: 1.5;
 }
 
 .answer code {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-code);
   font-size: 13px;
 }
 
+.answer :not(pre) > code {
+  background: #f0ebe0;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* Text a branch came from (fix 3), painted by the CSS Custom Highlight API. */
+::highlight(branch-marks) {
+  background-color: var(--mark);
+  text-decoration: underline;
+  text-decoration-color: var(--teal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.branch-link {
+  border: 1px solid var(--teal-line);
+  background: var(--card);
+  color: var(--teal);
+  border-radius: 999px;
+  padding: 2px 11px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.branch-link:hover {
+  background: var(--teal-soft);
+}
+
 .note {
-  font-size: 12px;
-  color: #b54708;
+  font-size: var(--size-s);
+  color: var(--warn);
 }
 
 .error {
-  color: #b42318;
-  background: #fef3f2;
+  color: var(--error);
+  background: var(--error-soft);
   padding: 8px 12px;
   border-radius: 8px;
+  margin: 0;
 }
 
+/* ---------- Message box ---------- */
 .input {
   border-top: 1px solid var(--line);
-  padding: 12px 16px;
+  padding: 12px 28px;
+}
+
+.input .box {
+  max-width: var(--column);
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
   display: flex;
   gap: 8px;
   align-items: flex-end;
+  box-shadow: var(--shadow);
+}
+
+.input .box:focus-within {
+  border-color: var(--teal-line);
 }
 
 .input textarea {
   flex: 1;
   resize: none;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 9px 12px;
+  border: 0;
+  outline: none;
+  background: none;
   font: inherit;
+  color: var(--ink);
+  padding: 4px 0;
 }
 
 .input button {
-  background: var(--accent);
+  background: var(--teal);
   color: #fff;
   border: 0;
   border-radius: 8px;
-  padding: 10px 18px;
-  font: inherit;
+  padding: 7px 16px;
   cursor: pointer;
 }
 
 .input button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
-/* Step 3: highlight to ask, branch panel */
-.shell.with-branch {
-  grid-template-columns: 240px minmax(0, 1fr) minmax(340px, 34%);
-}
-
-.tip {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.branch-link {
-  display: block;
-  margin-top: 6px;
-  border: 1px solid var(--line);
-  background: #fbfcfd;
-  color: var(--accent);
-  border-radius: 999px;
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.branch-link:hover {
-  background: var(--accent-soft);
-}
-
+/* ---------- Ask about this ---------- */
 .ask-float {
   position: fixed;
   transform: translateX(-50%);
   z-index: 20;
-  background: var(--text);
+  display: flex;
+  gap: 6px;
+}
+
+.ask-float button {
+  background: var(--ink);
   color: #fff;
   border: 0;
   border-radius: 8px;
   padding: 6px 12px;
-  font: inherit;
   font-size: 13px;
   box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.ask-float button.ghost {
+  background: var(--card);
+  color: var(--teal);
+  border: 1px solid var(--teal-line);
+}
+
+/* ---------- Branch panel ---------- */
+.shell.with-branch {
+  grid-template-columns: 270px minmax(0, 1fr) minmax(340px, 32%);
 }
 
 .branch {
   border-left: 1px solid var(--line);
-  background: #fcfdfd;
+  background: var(--card);
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  box-shadow: -6px 0 18px rgb(60 50 30 / 6%);
+}
+
+.branch .msgs {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.branch .answer {
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.branch .input {
+  padding: 10px 14px;
 }
 
 .branch-head {
   border-bottom: 1px solid var(--line);
-  padding: 10px 12px 10px 18px;
+  padding: 10px 10px 10px 18px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .branch-head h2 {
@@ -303,8 +664,8 @@ nav {
 }
 
 .icon:hover {
-  background: #f2f4f7;
-  color: var(--text);
+  background: var(--side);
+  color: var(--ink);
 }
 
 .rename {
@@ -322,11 +683,10 @@ nav {
 }
 
 .rename button {
-  font: inherit;
   font-size: 13px;
   border: 0;
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--teal);
   color: #fff;
   padding: 4px 10px;
   cursor: pointer;
@@ -334,28 +694,109 @@ nav {
 
 .quote {
   margin: 0;
+  border-left: 3px solid var(--teal);
+  background: var(--teal-soft);
+  padding: 8px 12px;
+  border-radius: 0 9px 9px 0;
 }
 
 .quote figcaption {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .quote blockquote {
   margin: 0;
-  padding: 8px 12px;
-  border-left: 3px solid var(--accent);
-  background: var(--accent-soft);
-  border-radius: 0 8px 8px 0;
   white-space: pre-wrap;
 }
 
-/* Narrow window: the branch opens over the chat instead of beside it (proposal §2). */
+/* ---------- Map (2b) ---------- */
+.map {
+  flex: 1;
+  overflow: auto;
+  background:
+    radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--paper);
+}
+
+.map-empty {
+  padding: 24px 28px;
+}
+
+.map-canvas {
+  position: relative;
+}
+
+.map svg {
+  position: absolute;
+  inset: 0;
+}
+
+.map-line {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+}
+
+.map-line.branch {
+  stroke: #5eb5aa;
+  stroke-dasharray: 5 4;
+}
+
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 7px 11px;
+  font-size: 13px;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.node:hover {
+  border-color: var(--teal);
+}
+
+.node small {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.node span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.node.br {
+  border-color: #5eb5aa;
+  background: #f3faf8;
+}
+
+.node.here {
+  outline: 2px solid var(--teal);
+}
+
+/* Narrow window: the branch opens over the chat instead of beside it (v0 proposal §2). */
 @media (max-width: 1000px) {
+  .shell,
   .shell.with-branch {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 230px minmax(0, 1fr);
   }
 
   .branch {

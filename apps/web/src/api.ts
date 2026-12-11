@@ -7,6 +7,7 @@ import {
   ThreadDetail,
   ThreadResponse,
   type Anchor,
+  type SendMessageBody,
 } from "@study-tree/contracts";
 
 /** Every call to the local server goes through here, checked against the shared contracts. */
@@ -38,17 +39,20 @@ export const api = {
     getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { title })),
 };
 
-/** Sends a question and calls onEvent for each server-sent event until the stream ends. */
+/**
+ * Sends a question (or "try again" for the last unanswered one) and calls onEvent
+ * for each server-sent event until the stream ends.
+ */
 export async function sendMessage(
   threadId: string,
-  content: string,
+  body: SendMessageBody,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
   const res = await fetch(`/api/threads/${threadId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!res.ok || !res.body) {
@@ -65,7 +69,16 @@ export async function sendMessage(
     while (cut !== -1) {
       const chunk = buffer.slice(0, cut);
       buffer = buffer.slice(cut + 2);
-      if (chunk.startsWith("data: ")) onEvent(StreamEvent.parse(JSON.parse(chunk.slice(6))));
+      if (chunk.startsWith("data: ")) {
+        const event = StreamEvent.parse(JSON.parse(chunk.slice(6)));
+        onEvent(event);
+        // "done" and "error" are always last. Stop here instead of waiting for the connection to close,
+        // which can take up to half a second through the dev proxy; a question sent meanwhile was ignored.
+        if (event.type === "done" || event.type === "error") {
+          await reader.cancel().catch(() => undefined);
+          return;
+        }
+      }
       cut = buffer.indexOf("\n\n");
     }
   }

@@ -17,7 +17,8 @@ test("ask a question, see the streamed answer, and find it again after reload", 
   // The chat is named after the first question (F3), in the header and the sidebar.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
   const chats = page.getByRole("navigation", { name: "Chats" });
-  await expect(chats.getByRole("button", { name: question })).toBeVisible();
+  // The chat link (the outline tree under it repeats the question too).
+  await expect(chats.getByRole("button", { name: question }).first()).toHaveAttribute("aria-current", "page");
 
   // Saved on the server: a reload brings the same chat back.
   await page.reload();
@@ -85,4 +86,19 @@ test("Send right after New chat uses that chat instead of making a second one", 
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
+});
+
+test("a question sent the moment an answer finishes is not ignored", async ({ page }) => {
+  // The app used to stay "busy" until the connection closed (up to ~0.5 s), silently dropping a quick Enter.
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ New chat" }).click();
+  const main = page.getByRole("main");
+  const box = main.getByRole("textbox", { name: "Your message" });
+  await box.fill("quick one");
+  await box.press("Enter");
+  await expect(main.getByRole("article", { name: "Answer" }).last()).toContainText("Fake answer to: quick one");
+  await box.fill("quick two");
+  await box.press("Enter");
+  await expect(main.getByRole("article", { name: "Answer" }).last()).toContainText("Fake answer to: quick two");
+  await expect(box).toHaveValue("");
 });

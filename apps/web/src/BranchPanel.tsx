@@ -13,6 +13,7 @@ export function BranchPanel(props: {
   error: string | null;
   busy: boolean;
   onSend: (text: string) => void;
+  onRetry: (message: Message) => void;
   onStop: () => void;
   onRename: (title: string) => Promise<void>;
   onClose: () => void;
@@ -91,7 +92,7 @@ export function BranchPanel(props: {
         {isNew && props.streaming === null && (
           <p className="muted">Ask your question about this part. The branch is named after your first question.</p>
         )}
-        <MessageList messages={props.messages} streaming={props.streaming} />
+        <MessageList messages={props.messages} streaming={props.streaming} onRetry={props.onRetry} />
         {props.error && <p role="alert" className="error">{props.error}</p>}
         <div ref={endRef} />
       </div>

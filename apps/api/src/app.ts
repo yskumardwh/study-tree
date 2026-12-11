@@ -8,6 +8,7 @@ import {
   RenameThreadBody,
   SendMessageBody,
   ThreadDetail,
+  type Message,
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
@@ -86,8 +87,21 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     const thread = await store.getThread(req.params.threadId);
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
 
-    const question = parsed.data.content;
-    const history = await store.listMessages(thread.id);
+    let history = await store.listMessages(thread.id);
+    let question: string;
+    let retried: Message | null = null;
+    if ("retryMessageId" in parsed.data) {
+      // Try again (fix 5): only the thread's last message, and only a question with no answer after it.
+      const last = history.at(-1);
+      if (!last || last.id !== parsed.data.retryMessageId || last.role !== "user") {
+        return reply.code(400).send({ error: "Only the last unanswered question can be tried again." });
+      }
+      retried = last;
+      question = last.content;
+      history = history.slice(0, -1);
+    } else {
+      question = parsed.data.content;
+    }
     // Only the main chat's first question names the chat; a branch's first question names the branch.
     const isFirst = thread.kind === "main" && history.length === 0;
     let context;
@@ -102,7 +116,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     } else {
       context = buildMainContext(history, question);
     }
-    const userMessage = await store.addMessage({
+    const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
     const namedThread = await store.nameBranchIfNew(thread, question);

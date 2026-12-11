@@ -76,7 +76,7 @@ test("a branch can be renamed", async ({ page }) => {
   const branch = page.getByRole("complementary", { name: "Branch" });
   await branch.getByRole("textbox", { name: "Your question about the highlight" }).fill("first question");
   await branch.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(branch.getByRole("heading", { level: 2 })).toHaveText("first question");
+  await expect(branch.getByRole("heading", { level: 2 })).toHaveText("Fake: first question");
 
   await branch.getByRole("button", { name: "Rename branch" }).click();
   await branch.getByRole("textbox", { name: "Branch title" }).fill("Chunk sizes");
@@ -113,4 +113,29 @@ test("on a narrow window the branch opens over the chat", async ({ page }) => {
   const box = await branch.boundingBox();
   expect(box && Math.round(box.x + box.width)).toBe(900);
   await expect(branch).toHaveCSS("position", "fixed");
+});
+
+test("a second branch can be asked while the first is still answering", async ({ page }) => {
+  // Each thread has its own answer in progress: one branch never blocks (or stops) another.
+  await chatWithOneAnswer(page, `parallel ${Date.now()}`);
+  const branch = page.getByRole("complementary", { name: "Branch" });
+  await selectInLastAnswer(page, "Fake");
+  await page.getByRole("button", { name: "Ask about this" }).click();
+  await branch.getByRole("textbox", { name: "Your question about the highlight" }).fill("first branch question here");
+  await branch.getByRole("textbox", { name: "Your question about the highlight" }).press("Enter");
+  await expect(branch.getByRole("button", { name: "Stop" })).toBeVisible(); // still answering
+  await branch.getByRole("button", { name: "Close branch" }).click();
+
+  await selectInLastAnswer(page, "answer");
+  await page.getByRole("button", { name: "Ask about this" }).click();
+  await expect(branch.getByRole("heading", { level: 2 })).toHaveText("New branch");
+  await expect(branch.getByRole("button", { name: "Stop" })).toBeHidden(); // the other branch's answer is not ours
+  await branch.getByRole("textbox", { name: "Your question about the highlight" }).fill("second branch question here");
+  await branch.getByRole("textbox", { name: "Your question about the highlight" }).press("Enter");
+  await expect(branch.getByRole("article", { name: "Answer" })).toContainText("second branch question here");
+
+  // The first branch finished on its own.
+  await page.getByRole("main").getByRole("button", { name: "↳ first branch question here" }).click();
+  await expect(branch.getByRole("article", { name: "Answer" })).toContainText("first branch question here");
+  await expect(branch.getByRole("article", { name: "Answer" })).not.toHaveAttribute("aria-busy", "true");
 });

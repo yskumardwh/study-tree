@@ -1,64 +1,81 @@
 import { useCallback, useRef, useState } from "react";
-import type { Conversation, Message, Thread } from "@study-tree/contracts";
+import type { Conversation, Message, SendMessageBody, Thread } from "@study-tree/contracts";
 import { sendMessage } from "./api.ts";
 
 export interface StreamHandlers {
-  /** The question was saved; the thread may have a new title (a branch's first question names it). */
+  /** The question was saved (or, for "try again", found); the thread may have a new title. */
   onUser(message: Message, thread: Thread): void;
   /** The answer ended: complete, interrupted, or a partial answer kept after an error. */
   onAnswer(message: Message, conversation: Conversation | null): void;
 }
 
-/**
- * Sends a question to one thread and streams the answer. Used by the main chat and the branch panel.
- * `streaming` is the answer so far (null when idle); `threadId` says which thread it belongs to,
- * so a view only shows a stream that is really its own.
- */
-export function useStreamer() {
-  const [streaming, setStreaming] = useState<string | null>(null);
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+/** Adds a message to a list unless it is already there ("try again" sends back the same question). */
+export function withMessage(list: Message[], m: Message): Message[] {
+  return list.some((x) => x.id === m.id) ? list : [...list, m];
+}
 
-  const run = useCallback(async (target: string, content: string, on: StreamHandlers) => {
-    setError(null);
-    setStreaming("");
-    setThreadId(target);
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
+/**
+ * Answers being streamed, one per thread. The main chat and every branch can stream at the same time;
+ * each view asks only about its own thread, so a branch never shows (or stops) another thread's answer.
+ */
+export function useStreams() {
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const aborts = useRef(new Map<string, AbortController>());
+
+  const run = useCallback(async (threadId: string, body: SendMessageBody, on: StreamHandlers) => {
+    if (aborts.current.has(threadId)) return; // one answer at a time per thread
     const controller = new AbortController();
-    abortRef.current = controller;
+    aborts.current.set(threadId, controller);
+    setErrors((e) => without(e, threadId));
+    setTexts((t) => ({ ...t, [threadId]: "" }));
     let text = "";
     let ended = false;
     try {
-      await sendMessage(target, content, (event) => {
+      await sendMessage(threadId, body, (event) => {
         if (event.type === "user") on.onUser(event.message, event.thread);
         else if (event.type === "delta") {
           text += event.text;
-          setStreaming(text);
+          setTexts((t) => ({ ...t, [threadId]: text }));
         } else if (event.type === "done") {
           ended = true;
           on.onAnswer(event.message, event.conversation);
         } else {
           ended = true;
           if (event.message) on.onAnswer(event.message, null);
-          setError(event.error);
+          setErrors((e) => ({ ...e, [threadId]: event.error }));
         }
       }, controller.signal);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (!controller.signal.aborted) {
+        setErrors((e) => ({ ...e, [threadId]: err instanceof Error ? err.message : String(err) }));
+      }
     } finally {
       // Stopped by the learner: keep what arrived on screen (the server saves it as "interrupted").
       if (!ended && controller.signal.aborted && text) {
         on.onAnswer({
-          id: `local-${Date.now()}`, threadId: target, role: "assistant", content: text, status: "interrupted",
+          id: `local-${Date.now()}`, threadId, role: "assistant", content: text, status: "interrupted",
           model: null, inputTokens: null, outputTokens: null, createdAt: new Date().toISOString(),
         }, null);
       }
-      setStreaming(null);
-      setThreadId(null);
-      abortRef.current = null;
+      aborts.current.delete(threadId);
+      setTexts((t) => without(t, threadId));
     }
   }, []);
 
-  const stop = useCallback(() => abortRef.current?.abort(), []);
-  return { streaming, threadId, error, setError, run, stop };
+  const stop = useCallback((threadId: string) => aborts.current.get(threadId)?.abort(), []);
+  const clearError = useCallback((threadId: string) => setErrors((e) => without(e, threadId)), []);
+  /** The answer so far for a thread, or null when it is not streaming. */
+  const streamingOf = (threadId: string | null | undefined) =>
+    threadId && threadId in texts ? texts[threadId]! : null;
+  const errorOf = (threadId: string | null | undefined) => (threadId ? errors[threadId] ?? null : null);
+
+  return { run, stop, clearError, streamingOf, errorOf };
 }
