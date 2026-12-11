@@ -1155,6 +1155,18 @@ nav {
   stroke-dasharray: 5 4;
 }
 
+.map-arrow path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-arrow.branch path {
+  stroke: var(--hl-edge);
+}
+
 .node {
   position: absolute;
   display: flex;

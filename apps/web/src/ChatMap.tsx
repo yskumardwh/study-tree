@@ -157,8 +157,17 @@ export function ChatMap(props: {
           style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
         >
           <svg width={width} height={height} aria-hidden="true">
+            {/* Pen-style arrowheads, like the margin arrows in the chat: next question (grey), branch (yellow). */}
+            <defs>
+              <marker id="map-arrow" className="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1 L9 5 L1 9" />
+              </marker>
+              <marker id="map-arrow-branch" className="map-arrow branch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1 L9 5 L1 9" />
+              </marker>
+            </defs>
             {rows.slice(1).map((r, i) => (
-              <path key={`q${i}`} className="map-line" d={`M ${QX + W / 2} ${rows[i]!.y + H} V ${r.y}`} />
+              <path key={`q${i}`} className="map-line" markerEnd="url(#map-arrow)" d={`M ${QX + W / 2} ${rows[i]!.y + H} V ${r.y - 1}`} />
             ))}
             {rows.flatMap((r) =>
               r.branchYs.map((by, i) => {
@@ -170,7 +179,8 @@ export function ChatMap(props: {
                   <path
                     key={r.item.branches[i]!.id}
                     className="map-line branch"
-                    d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${BX} ${y2}`}
+                    markerEnd="url(#map-arrow-branch)"
+                    d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${BX - 1} ${y2}`}
                   />
                 );
               }),
