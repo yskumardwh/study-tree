@@ -78,23 +78,23 @@ button {
 /* The app fills the window and never scrolls as a page; only the chat, the branch and the sidebar list scroll. */
 .shell {
   display: grid;
-  grid-template-columns: 284px minmax(0, 1fr);
+  grid-template-columns: var(--side-w, 300px) minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }
 
 /* 8f: folded, the sidebar is a 56px rail of chat emojis. */
 .shell.no-side {
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 
 /* Item 7: the branch keeps the width you dragged it to (--branch-w). */
 .shell.with-branch {
-  grid-template-columns: 284px minmax(0, 1fr) var(--branch-w, minmax(360px, 34%));
+  grid-template-columns: var(--side-w, 300px) minmax(0, 1fr) var(--branch-w, minmax(360px, 34%));
 }
 
 .shell.no-side.with-branch {
-  grid-template-columns: 56px minmax(0, 1fr) var(--branch-w, minmax(380px, 40%));
+  grid-template-columns: 64px minmax(0, 1fr) var(--branch-w, minmax(380px, 40%));
 }
 
 .shade {
@@ -1838,7 +1838,7 @@ nav {
 @media (max-width: 1000px) {
   .shell.no-side,
   .shell.no-side.with-branch {
-    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 
   .branch {
@@ -2341,4 +2341,326 @@ nav {
   stroke-width: 1.6;
   stroke-linecap: round;
   vertical-align: middle;
+}
+
+/* ================= 11 Dec: bigger sidebar text, clearer buttons, resizable panel, movable map cards ================= */
+
+/* Map: solid notched arrowheads in the line's colour; a card being moved lifts. */
+.map-line {
+  stroke: #b9b5aa;
+}
+
+.map-arrow path {
+  fill: #b9b5aa;
+  stroke: none;
+}
+
+.map-arrow.branch path {
+  fill: var(--hl-edge);
+}
+
+.node {
+  touch-action: none;
+}
+
+.node.moving {
+  cursor: grabbing;
+  z-index: 2;
+  border-color: var(--teal);
+  box-shadow: 0 10px 24px rgb(34 39 46 / 16%);
+}
+
+/* Left panel: drag its right edge (240 to 420px); double-click puts it back to 300px. */
+.side {
+  position: relative;
+}
+
+.side-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.side-resize:hover,
+.side-resize:focus-visible {
+  background: linear-gradient(to right, transparent 3px, var(--s-mint) 3px, var(--s-mint) 5px, transparent 5px);
+  outline: 0;
+}
+
+/* Fold and unfold: a 36px button with an edge and a drawn panel icon. */
+.side .brand .fold,
+.rail .fold {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #3a5f57;
+  border-radius: 9px;
+  background: var(--s-on);
+  cursor: pointer;
+}
+
+.side .brand .fold:hover,
+.rail .fold:hover {
+  background: #33574f;
+  border-color: var(--s-mint);
+}
+
+.fold svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail .fold svg {
+  transform: scaleX(-1);
+}
+
+.side .brand {
+  gap: 10px;
+}
+
+.side .brand-name {
+  font-size: 21px;
+}
+
+.side .logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.side .logo::before {
+  left: 8px;
+  top: 6px;
+  width: 3px;
+  height: 16px;
+}
+
+.side .logo::after {
+  left: 12.5px;
+  top: 8px;
+  width: 8px;
+  height: 7px;
+}
+
+/* New chat: the main action is the brightest thing in the panel. */
+.new-chat {
+  height: 42px;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--s-leaf);
+  color: #1d3832;
+  font: 700 15px var(--font-ui-side);
+  box-shadow: 0 2px 0 #c9a63a;
+}
+
+.new-chat:hover {
+  background: #ffe07e;
+}
+
+.new-chat svg {
+  width: 15px;
+  height: 15px;
+  stroke: #1d3832;
+  stroke-width: 2.4;
+}
+
+/* Pick up where you left off: Continue is a real button. */
+.side .resume {
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.side .resume small {
+  font-size: 13px;
+  color: #5d636b;
+}
+
+.side .resume .r-title {
+  font-size: 15.5px;
+  line-height: 1.3;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.side .resume .r-branch {
+  font-size: 13px;
+  color: #7a5f00;
+}
+
+.side .resume .r-go {
+  margin-top: 6px;
+  height: 32px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--teal);
+  color: #fff;
+  font-size: 14px;
+}
+
+.side .resume:hover .r-go {
+  text-decoration: none;
+  background: var(--teal-ink);
+}
+
+.side .search-btn {
+  height: 40px;
+  gap: 9px;
+  border-radius: 10px;
+  padding: 0 10px 0 12px;
+  font-size: 14px;
+}
+
+.side .search-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side .search-btn kbd {
+  font-size: 12px;
+  padding: 1px 6px;
+}
+
+.side .side-head {
+  font-size: 13px;
+  color: #9db3ab;
+}
+
+/* Chat rows. */
+.side .c-row {
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+}
+
+.side .emo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 19px;
+}
+
+.side .c-row .chat-link {
+  font-size: 15.5px;
+  padding-right: 26px;
+}
+
+.c-meta {
+  font-size: 12.5px;
+  color: #a3b7b0;
+  margin-top: 3px;
+}
+
+.side .pin {
+  width: 28px;
+  height: 28px;
+  top: 7px;
+  right: 6px;
+  border-radius: 7px;
+  background: #33574f;
+}
+
+.side .pin svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--s-ink);
+}
+
+/* Open chat outline. */
+.side .tree.trunk {
+  margin-left: 26px;
+}
+
+.side .trunk .q-row {
+  font-size: 14.5px;
+  padding: 4px 6px 4px 16px;
+}
+
+.side .trunk .node-dot {
+  width: 12px;
+  height: 12px;
+  left: -7px;
+  top: 9px;
+}
+
+.side .trunk .num {
+  font-size: 12.5px;
+}
+
+.side .here-tag {
+  font-size: 12.5px;
+  margin-left: 36px;
+}
+
+.side .trunk .t-sec .row {
+  font-size: 13.5px;
+  color: #b2c4bd;
+}
+
+.side .trunk .row.br {
+  font-size: 14px;
+}
+
+.side .trunk .leaf {
+  width: 13px;
+  height: 9px;
+}
+
+/* Study week and footer. */
+.side .w-day {
+  font-size: 12px;
+  color: #9db3ab;
+}
+
+.side .w-box {
+  height: 18px;
+}
+
+.side .w-foot,
+.side .status {
+  font-size: 13px;
+  color: #b2c4bd;
+}
+
+/* Rail: bigger buttons; New chat yellow. */
+.rail {
+  gap: 8px;
+}
+
+.rail .r-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  font-size: 19px;
+}
+
+.rail .r-btn.plus {
+  background: var(--s-leaf);
+  color: #1d3832;
+}
+
+.rail .r-btn.plus:hover {
+  background: #ffe07e;
+}
+
+.rail .r-btn svg {
+  width: 18px;
+  height: 18px;
 }

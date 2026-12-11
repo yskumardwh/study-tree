@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Conversation, Thread } from "@study-tree/contracts";
 import { ChatTree } from "./ChatTree.tsx";
 import type { OutlineItem } from "./outline.ts";
@@ -29,6 +29,9 @@ export interface SidebarProps {
   onOpenBranch: (thread: Thread) => void;
   onPin: (c: Conversation) => void;
   onEmoji: (c: Conversation, emoji: string) => void;
+  /** Width in px; null on a phone, where the panel is a drawer and cannot be resized. */
+  width: number | null;
+  onWidth: (w: number, done: boolean) => void;
 }
 
 const EMOJIS = [
@@ -36,6 +39,20 @@ const EMOJIS = [
   "🌐", "📊", "📈", "🧮", "🤖", "🎓", "✏️", "🗺️", "🧭", "🚀", "🐍", "☕", "🧩", "🎯", "🌱",
 ];
 const NO_EMOJI = "📄";
+
+/** 11 Dec: the left panel can be dragged between these widths; double-click puts it back. */
+export const SIDE_MIN = 240;
+export const SIDE_MAX = 420;
+export const SIDE_DEFAULT = 300;
+const clampSide = (w: number) => Math.min(SIDE_MAX, Math.max(SIDE_MIN, Math.round(w)));
+
+/** The panel icon on the fold button (mirrored on the rail's unfold button). */
+const FoldIcon = () => (
+  <svg viewBox="0 0 18 18" aria-hidden="true">
+    <rect x="2" y="3" width="14" height="12" rx="2.5" />
+    <path d="M7 3v12M12.5 7 10.5 9l2 2" />
+  </svg>
+);
 
 function groupOf(c: Conversation, now: Date): "Pinned" | "Today" | "This week" | "Earlier" {
   if (c.pinned) return "Pinned";
@@ -64,6 +81,29 @@ export function Sidebar(p: SidebarProps) {
     };
   }, [picker]);
 
+  const resizing = useRef<{ x: number; w: number } | null>(null);
+  function resizeDown(e: PointerEvent<HTMLDivElement>) {
+    resizing.current = { x: e.clientX, w: p.width ?? SIDE_DEFAULT };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function resizeMove(e: PointerEvent<HTMLDivElement>) {
+    const r = resizing.current;
+    if (r) p.onWidth(clampSide(r.w + e.clientX - r.x), false);
+  }
+  function resizeUp(e: PointerEvent<HTMLDivElement>) {
+    const r = resizing.current;
+    resizing.current = null;
+    if (r) p.onWidth(clampSide(r.w + e.clientX - r.x), true);
+  }
+  function resizeKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const w = p.width ?? SIDE_DEFAULT;
+    const step = e.shiftKey ? 60 : 20;
+    const next = { ArrowLeft: w - step, ArrowRight: w + step, Home: SIDE_MIN, End: SIDE_MAX }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    p.onWidth(clampSide(next), true);
+  }
+
   const now = new Date();
   const groups = (["Pinned", "Today", "This week", "Earlier"] as const)
     .map((name) => ({ name, chats: p.conversations.filter((c) => groupOf(c, now) === name) }))
@@ -71,11 +111,30 @@ export function Sidebar(p: SidebarProps) {
 
   return (
     <aside className="side">
+      {p.width !== null && (
+        <div
+          className="side-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the sidebar"
+          aria-valuemin={SIDE_MIN}
+          aria-valuemax={SIDE_MAX}
+          aria-valuenow={p.width}
+          tabIndex={0}
+          title="Drag to resize; double-click to reset"
+          onPointerDown={resizeDown}
+          onPointerMove={resizeMove}
+          onPointerUp={resizeUp}
+          onPointerCancel={resizeUp}
+          onDoubleClick={() => p.onWidth(SIDE_DEFAULT, true)}
+          onKeyDown={resizeKey}
+        />
+      )}
       <div className="brand">
         <span className="logo" aria-hidden="true" />
         <span className="brand-name">Study tree</span>
-        <button type="button" className="icon" aria-label="Hide sidebar" title="Fold the sidebar (Ctrl+B)" onClick={p.onFold}>
-          «
+        <button type="button" className="fold" aria-label="Hide sidebar" title="Fold the sidebar (Ctrl+B)" onClick={p.onFold}>
+          <FoldIcon />
         </button>
       </div>
 
@@ -222,8 +281,8 @@ export function Rail(p: {
   const shown = [...p.conversations.filter((c) => c.pinned), ...p.conversations.filter((c) => !c.pinned)].slice(0, 12);
   return (
     <aside className="rail">
-      <button type="button" className="icon" aria-label="Show sidebar" title="Unfold the sidebar (Ctrl+B)" onClick={p.onUnfold}>
-        »
+      <button type="button" className="fold" aria-label="Show sidebar" title="Unfold the sidebar (Ctrl+B)" onClick={p.onUnfold}>
+        <FoldIcon />
       </button>
       <button type="button" className="r-btn plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>+</button>
       <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>

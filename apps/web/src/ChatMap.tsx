@@ -7,6 +7,8 @@ import { shorten, type OutlineItem } from "./outline.ts";
  * from the answer they came from. Branches are one level deep in v0, so the layout is simple arithmetic.
  * The map pans and zooms like a canvas: drag the background, wheel to scroll, Ctrl+wheel or the buttons to zoom,
  * arrow keys and + / − when the map has focus.
+ * 11 Dec: cards can be dragged to a new place (Alt + arrows on a focused card). Positions are kept per chat in this
+ * browser; new cards still go in the automatic layout, and "Tidy up" puts every card back.
  */
 const W = 250; // node width
 const H = 78; // node height (label + two lines of text)
@@ -17,6 +19,37 @@ const TOP = 28;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 const PAN_STEP = 60;
+const NUDGE = 16;
+const DRAG_START = 4; // px of movement before a press on a card becomes a drag (less is a click)
+
+type Pos = { x: number; y: number };
+type Layout = Record<string, Pos>;
+const layoutKey = (chatId: string) => `study-tree:map-layout:${chatId}`;
+function readLayout(chatId: string): Layout {
+  try {
+    const raw = JSON.parse(localStorage.getItem(layoutKey(chatId)) ?? "{}") as unknown;
+    return raw && typeof raw === "object" ? (raw as Layout) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A line from card a to card b, leaving and entering on the sides that face each other. */
+function link(a: Pos, b: Pos): string {
+  const ax = a.x + W / 2, ay = a.y + H / 2, bx = b.x + W / 2, by = b.y + H / 2;
+  const dx = bx - ax, dy = by - ay;
+  if (Math.abs(dy) * W > Math.abs(dx) * H) {
+    // Above or below: bottom edge to top edge (or the other way).
+    const s = Math.sign(dy) || 1;
+    const y1 = ay + (s * H) / 2, y2 = by - (s * H) / 2 - s;
+    const bend = Math.max(18, Math.abs(y2 - y1) / 2);
+    return `M ${ax} ${y1} C ${ax} ${y1 + s * bend}, ${bx} ${y2 - s * bend}, ${bx} ${y2}`;
+  }
+  const s = Math.sign(dx) || 1;
+  const x1 = ax + (s * W) / 2, x2 = bx - (s * W) / 2 - s;
+  const bend = Math.max(24, Math.abs(x2 - x1) / 2);
+  return `M ${x1} ${ay} C ${x1 + s * bend} ${ay}, ${x2 - s * bend} ${by}, ${x2} ${by}`;
+}
 
 interface View {
   x: number;
@@ -27,6 +60,8 @@ interface View {
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
 
 export function ChatMap(props: {
+  /** The chat this map shows: card positions are kept per chat. */
+  chatId: string;
   items: OutlineItem[];
   openBranchId: string | null;
   onJump: (messageId: string) => void;
@@ -39,10 +74,29 @@ export function ChatMap(props: {
     rows.push({ item, y, branchYs });
     y += Math.max(1, item.branches.length) * (H + GAP);
   }
-  const height = Math.max(y, 200);
-  const width = BX + W + 40;
+  const [layout, setLayout] = useState<Layout>(() => readLayout(props.chatId));
+  useEffect(() => setLayout(readLayout(props.chatId)), [props.chatId]);
+  const saveLayout = (next: Layout) => {
+    setLayout(next);
+    if (Object.keys(next).length) localStorage.setItem(layoutKey(props.chatId), JSON.stringify(next));
+    else localStorage.removeItem(layoutKey(props.chatId));
+  };
+  const auto: Layout = {};
+  for (const r of rows) {
+    auto[r.item.question.id] = { x: QX, y: r.y };
+    r.item.branches.forEach((b, i) => (auto[b.id] = { x: BX, y: r.branchYs[i]! }));
+  }
+  const posOf = (id: string): Pos => layout[id] ?? auto[id]!;
+  const ids = Object.keys(auto);
+  const moved = ids.some((id) => layout[id]);
+  const height = Math.max(200, ...ids.map((id) => posOf(id).y + H + 30));
+  const width = Math.max(BX + W + 40, ...ids.map((id) => posOf(id).x + W + 40));
 
   const boxRef = useRef<HTMLDivElement | null>(null);
+  // A press on a card: becomes a drag after DRAG_START px; a drag never counts as a click.
+  const cardDrag = useRef<{ id: string; px: number; py: number; from: Pos; moving: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -56,7 +110,54 @@ export function ChatMap(props: {
     setView({ x: 0, y: 0, z });
   }
 
-  useLayoutEffect(fit, [width, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fit when the chat or its cards change, not while a card is dragged out past the edge.
+  useLayoutEffect(fit, [props.chatId, ids.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function cardDown(e: PointerEvent<HTMLButtonElement>, id: string) {
+    if (e.button !== 0) return;
+    cardDrag.current = { id, px: e.clientX, py: e.clientY, from: posOf(id), moving: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function cardMove(e: PointerEvent<HTMLButtonElement>) {
+    const d = cardDrag.current;
+    if (!d) return;
+    const dx = e.clientX - d.px, dy = e.clientY - d.py;
+    if (!d.moving && Math.hypot(dx, dy) < DRAG_START) return;
+    if (!d.moving) {
+      d.moving = true;
+      setMovingId(d.id);
+    }
+    setLayout((l) => ({ ...l, [d.id]: { x: Math.round(d.from.x + dx / view.z), y: Math.round(d.from.y + dy / view.z) } }));
+  }
+  function cardUp() {
+    const d = cardDrag.current;
+    cardDrag.current = null;
+    if (!d?.moving) return;
+    swallowClick.current = true;
+    setMovingId(null);
+    setLayout((l) => {
+      localStorage.setItem(layoutKey(props.chatId), JSON.stringify(l));
+      return l;
+    });
+  }
+  /** Click handler for a card that ignores the click ending a drag. */
+  const onCard = (open: () => void) => () => {
+    if (swallowClick.current) {
+      swallowClick.current = false;
+      return;
+    }
+    open();
+  };
+  function cardKey(e: KeyboardEvent<HTMLButtonElement>, id: string) {
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE],
+    };
+    const move = moves[e.key];
+    if (!e.altKey || !move) return;
+    e.preventDefault();
+    const p = posOf(id);
+    saveLayout({ ...layout, [id]: { x: p.x + move[0], y: p.y + move[1] } });
+  }
 
   /** Zoom to `z`, keeping the point (px, py) of the box where it is on screen. */
   function zoomAt(z: number, px: number, py: number) {
@@ -157,42 +258,36 @@ export function ChatMap(props: {
           style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
         >
           <svg width={width} height={height} aria-hidden="true">
-            {/* Pen-style arrowheads, like the margin arrows in the chat: next question (grey), branch (yellow). */}
+            {/* Solid notched arrowheads: grey to the next question, yellow to a branch. */}
             <defs>
-              <marker id="map-arrow" className="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M1 1 L9 5 L1 9" />
+              <marker id="map-arrow" className="map-arrow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1.5 L11 6 L1 10.5 L3.6 6 Z" />
               </marker>
-              <marker id="map-arrow-branch" className="map-arrow branch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
-                <path d="M1 1 L9 5 L1 9" />
+              <marker id="map-arrow-branch" className="map-arrow branch" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1.5 L11 6 L1 10.5 L3.6 6 Z" />
               </marker>
             </defs>
             {rows.slice(1).map((r, i) => (
-              <path key={`q${i}`} className="map-line" markerEnd="url(#map-arrow)" d={`M ${QX + W / 2} ${rows[i]!.y + H} V ${r.y - 1}`} />
+              <path key={`q${i}`} className="map-line" markerEnd="url(#map-arrow)" d={link(posOf(rows[i]!.item.question.id), posOf(r.item.question.id))} />
             ))}
             {rows.flatMap((r) =>
-              r.branchYs.map((by, i) => {
-                const x1 = QX + W;
-                const y1 = r.y + H / 2;
-                const y2 = by + H / 2;
-                const mid = (x1 + BX) / 2;
-                return (
-                  <path
-                    key={r.item.branches[i]!.id}
-                    className="map-line branch"
-                    markerEnd="url(#map-arrow-branch)"
-                    d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${BX - 1} ${y2}`}
-                  />
-                );
-              }),
+              r.item.branches.map((b) => (
+                <path key={b.id} className="map-line branch" markerEnd="url(#map-arrow-branch)" d={link(posOf(r.item.question.id), posOf(b.id))} />
+              )),
             )}
           </svg>
           {rows.map((r) => (
             <button
               key={r.item.question.id}
               type="button"
-              className="node"
-              style={{ left: QX, top: r.y, width: W, height: H }}
-              onClick={() => props.onJump(r.item.question.id)}
+              className={movingId === r.item.question.id ? "node moving" : "node"}
+              style={{ left: posOf(r.item.question.id).x, top: posOf(r.item.question.id).y, width: W, height: H }}
+              onPointerDown={(e) => cardDown(e, r.item.question.id)}
+              onPointerMove={cardMove}
+              onPointerUp={cardUp}
+              onPointerCancel={cardUp}
+              onKeyDown={(e) => cardKey(e, r.item.question.id)}
+              onClick={onCard(() => props.onJump(r.item.question.id))}
               aria-label={`Question ${r.item.number}: ${r.item.question.content}`}
             >
               <small>
@@ -203,13 +298,18 @@ export function ChatMap(props: {
             </button>
           ))}
           {rows.flatMap((r) =>
-            r.item.branches.map((b, i) => (
+            r.item.branches.map((b) => (
               <button
                 key={b.id}
                 type="button"
-                className={b.id === props.openBranchId ? "node br here" : "node br"}
-                style={{ left: BX, top: r.branchYs[i], width: W, height: H }}
-                onClick={() => props.onOpenBranch(b)}
+                className={["node br", b.id === props.openBranchId && "here", movingId === b.id && "moving"].filter(Boolean).join(" ")}
+                style={{ left: posOf(b.id).x, top: posOf(b.id).y, width: W, height: H }}
+                onPointerDown={(e) => cardDown(e, b.id)}
+                onPointerMove={cardMove}
+                onPointerUp={cardUp}
+                onPointerCancel={cardUp}
+                onKeyDown={(e) => cardKey(e, b.id)}
+                onClick={onCard(() => props.onOpenBranch(b))}
                 aria-label={`Branch: ${b.title}`}
                 aria-current={b.id === props.openBranchId ? "true" : undefined}
               >
@@ -221,7 +321,7 @@ export function ChatMap(props: {
         </div>
       </div>
       <p id="map-help" className="map-help">
-        Drag to move. Ctrl + wheel to zoom. Arrow keys and + / − work too.
+        Drag a card to move it, or the background to look around. Ctrl + wheel to zoom. Alt + arrows move a focused card.
       </p>
       <div className="map-tools" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" onClick={() => zoomCentre(1 / 1.2)} disabled={view.z <= MIN_ZOOM}>
@@ -233,6 +333,9 @@ export function ChatMap(props: {
         </button>
         <button type="button" onClick={fit}>
           Fit
+        </button>
+        <button type="button" onClick={() => saveLayout({})} disabled={!moved} title="Put every card back in its place">
+          Tidy up
         </button>
       </div>
     </div>

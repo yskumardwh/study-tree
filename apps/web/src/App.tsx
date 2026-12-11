@@ -7,7 +7,7 @@ import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.t
 import { MarginNotes } from "./MarginNotes.tsx";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { SearchPalette } from "./SearchPalette.tsx";
-import { Rail, Sidebar } from "./Sidebar.tsx";
+import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
 import { buildOutline, visibleOutline } from "./outline.ts";
 import { Composer, MessageList } from "./parts.tsx";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
@@ -29,6 +29,11 @@ interface OpenBranch {
 
 const LAST_CHAT = "study-tree:last-conversation";
 const SIDE_HIDDEN = "study-tree:sidebar-hidden";
+const SIDE_WIDTH = "study-tree:sidebar-width";
+function savedSideWidth(): number {
+  const n = Number(localStorage.getItem(SIDE_WIDTH));
+  return Number.isFinite(n) && n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEFAULT;
+}
 /** Item 10: below this width a branch hides the sidebar while it is open, to give the chat room. */
 const ROOMY = 1360;
 /** Item 6 (UI pass 2): below this width the layout is the phone one. */
@@ -86,6 +91,7 @@ export function App() {
   const [readingId, setReadingId] = useState<string | null>(null);
   const [askedAt, setAskedAt] = useState<string[]>([]);
   const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
+  const [sideW, setSideW] = useState(() => savedSideWidth());
   const phone = usePhone();
   const streams = useStreams();
   const colRef = useRef<HTMLDivElement | null>(null);
@@ -570,7 +576,10 @@ export function App() {
   const week = studyWeek(askedAt);
 
   return (
-    <div className={shellClass} style={branchW && !phone ? ({ "--branch-w": `${branchW}px` } as CSSProperties) : undefined}>
+    <div
+      className={shellClass}
+      style={phone ? undefined : ({ "--side-w": `${sideW}px`, ...(branchW ? { "--branch-w": `${branchW}px` } : {}) } as CSSProperties)}
+    >
       {(phone ? drawer : !sideHidden) && (
         <Sidebar
           conversations={conversations}
@@ -597,6 +606,11 @@ export function App() {
           }}
           onPin={(c) => void togglePin(c)}
           onEmoji={(c, e) => void setEmoji(c, e)}
+          width={phone ? null : sideW}
+          onWidth={(w, done) => {
+            setSideW(w);
+            if (done) localStorage.setItem(SIDE_WIDTH, String(w));
+          }}
         />
       )}
       {phone && drawer && <div className="drawer-shade" aria-hidden="true" onClick={() => setDrawer(false)} />}
@@ -664,6 +678,7 @@ export function App() {
 
         {view === "map" && open ? (
           <ChatMap
+            chatId={open.conversation.id}
             items={outline}
             openBranchId={branch?.thread.id ?? null}
             onJump={jumpTo}
