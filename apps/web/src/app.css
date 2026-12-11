@@ -78,7 +78,7 @@ button {
 /* The app fills the window and never scrolls as a page; only the chat, the branch and the sidebar list scroll. */
 .shell {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: 284px minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }
@@ -90,7 +90,7 @@ button {
 
 /* Item 7: the branch keeps the width you dragged it to (--branch-w). */
 .shell.with-branch {
-  grid-template-columns: 268px minmax(0, 1fr) var(--branch-w, minmax(360px, 34%));
+  grid-template-columns: 284px minmax(0, 1fr) var(--branch-w, minmax(360px, 34%));
 }
 
 .shell.no-side.with-branch {
@@ -1912,4 +1912,433 @@ nav {
     padding: 11px 16px;
     cursor: pointer;
   }
+}
+
+/* ================= Sidebar look B: Evergreen (decided 11 Dec) =================
+   The panel is a deep green cover, like a cloth notebook; the reading page stays paper.
+   Names and questions in the reading face; leaves yellow, "you are here" mint. */
+.side,
+.rail {
+  --s-bg: #1d3832;
+  --s-ink: #eef1ea;
+  --s-soft: #dfe6e0;
+  --s-muted: #94aaa2;
+  --s-line: #335850;
+  --s-hover: #24423b;
+  --s-on: #2b4b44;
+  --s-mint: #7fd8c8;
+  --s-leaf: #ffd75e;
+  --font-ui-side: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  background: var(--s-bg);
+  color: var(--s-ink);
+  border-right: 0;
+  font-family: var(--font-ui-side);
+}
+
+.side {
+  gap: 14px;
+  padding: 16px 14px 12px;
+}
+
+.side :focus-visible,
+.rail :focus-visible {
+  outline-color: var(--s-mint);
+}
+
+.side .icon,
+.rail .icon {
+  color: var(--s-muted);
+}
+
+.side .icon:hover,
+.rail .icon:hover {
+  background: var(--s-hover);
+  color: var(--s-ink);
+}
+
+/* Brand: the logo turns cream with a green trunk. */
+.side .brand-name {
+  font-size: 19px;
+  letter-spacing: -0.2px;
+  color: var(--s-ink);
+}
+
+.side .logo,
+.rail .logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--s-ink);
+}
+
+.side .logo::before {
+  left: 7px;
+  top: 5px;
+  width: 2.5px;
+  height: 14px;
+  background: var(--s-bg);
+}
+
+.side .logo::after {
+  left: 10.5px;
+  top: 7px;
+  width: 7px;
+  height: 6px;
+  border-radius: 6px 1px;
+  background: var(--s-leaf);
+}
+
+.new-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #3c615a;
+  border-radius: 9px;
+  background: var(--s-on);
+  color: var(--s-ink);
+  padding: 8px;
+  font: 600 13.5px var(--font-ui-side);
+  cursor: pointer;
+}
+
+.new-chat:hover {
+  background: #33574f;
+}
+
+.new-chat svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--s-leaf);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* The pick-up card is the one light card in the panel. */
+.side .resume {
+  background: #fbf8ef;
+  color: var(--ink);
+  border-radius: 11px;
+}
+
+.side .resume small {
+  color: var(--muted);
+}
+
+.side .resume .r-title {
+  font: 600 14px var(--font-read);
+}
+
+.side .resume .r-branch {
+  color: #8a6d00;
+}
+
+.side .resume .r-go {
+  color: var(--teal);
+}
+
+.side .search-btn {
+  white-space: nowrap;
+  gap: 8px;
+  background: #17302b;
+  border: 1px solid var(--s-line);
+  border-radius: 9px;
+  color: var(--s-muted);
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.side .search-btn:hover {
+  border-color: var(--s-mint);
+}
+
+.side .search-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: var(--s-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.side .search-btn kbd {
+  white-space: nowrap;
+  border-color: #3c615a;
+  color: var(--s-muted);
+}
+
+.side .side-head {
+  margin: 4px 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #8fa79f;
+}
+
+.side .muted {
+  color: var(--s-muted);
+}
+
+/* Chat rows: emoji tile, name on up to two lines, then the sprig and the counts. */
+.side .c-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 9px;
+  align-items: center;
+  position: relative;
+  padding: 7px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.side .c-row:hover {
+  background: var(--s-hover);
+}
+
+.side .c-row.on {
+  background: var(--s-on);
+  box-shadow: none;
+}
+
+.side .emo {
+  grid-row: span 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #f4f1e6;
+  font-size: 16px;
+}
+
+.side .emo:hover {
+  background: #fff;
+}
+
+.side .c-row .chat-link {
+  padding: 0 16px 0 0;
+  font: 500 14.5px/1.3 var(--font-read);
+  color: #f4f6f0;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.side .c-row .chat-link.on {
+  font-weight: 600;
+}
+
+.c-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+
+.side .sprig-stem,
+.side .sprig-twig {
+  stroke: #6d8b83;
+}
+
+.side .sprig-dot {
+  fill: var(--s-mint);
+}
+
+.side .sprig-leaf {
+  fill: var(--s-leaf);
+  stroke: var(--hl-edge);
+}
+
+.side .pin {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+}
+
+.side .pin:hover {
+  background: #33574f;
+}
+
+.side .pin svg {
+  stroke: var(--s-muted);
+}
+
+.side .pin.on svg {
+  fill: var(--s-mint);
+  stroke: var(--s-mint);
+}
+
+/* The open chat as a trunk: your questions in the reading face, two lines; you are here is a mint dot. */
+.side .tree.trunk {
+  margin: 6px 0 10px 24px;
+  border-left: 2px solid #4d6d65;
+}
+
+.side .trunk .t-q {
+  position: relative;
+}
+
+.side .trunk .q-row {
+  align-items: flex-start;
+  padding: 3px 6px 3px 14px;
+  color: var(--s-soft);
+  font: 500 13.5px/1.35 var(--font-read);
+}
+
+.side .trunk .q-row:hover,
+.side .trunk .row:hover {
+  background: var(--s-hover);
+}
+
+.side .trunk .q-row .txt {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.side .trunk .node-dot {
+  left: -6px;
+  top: 7px;
+  background: var(--s-on);
+  border-color: var(--s-mint);
+}
+
+.side .trunk .t-q.here .node-dot {
+  background: var(--s-mint);
+  box-shadow: 0 0 0 4px rgb(127 216 200 / 22%);
+}
+
+.side .trunk .t-q.here .q-row {
+  color: #fff;
+}
+
+.side .trunk .num {
+  font: 12px/1.6 var(--font-ui-side);
+  color: var(--s-muted);
+}
+
+.side .here-tag {
+  display: block;
+  margin: 0 0 2px 34px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  font: 600 11px var(--font-ui-side);
+  color: var(--s-mint);
+}
+
+.side .trunk .t-sec .row {
+  color: #a5b8b1;
+  font-size: 12.5px;
+}
+
+.side .trunk .t-sec .row::before {
+  border-top-color: #5d7d75;
+}
+
+.side .trunk .row.br {
+  color: #fff3bf;
+  font-size: 13px;
+}
+
+.side .trunk .row.here {
+  background: var(--s-on);
+}
+
+.side .trunk .leaf {
+  background: var(--s-leaf);
+}
+
+.side .row-tag {
+  color: #f0b27a;
+}
+
+/* Study week with day letters. */
+.side .week {
+  border-top: 1px solid var(--s-line);
+  padding-top: 10px;
+}
+
+.side .w-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.side .w-day {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  font: 600 10.5px var(--font-ui-side);
+  color: #8fa79f;
+  outline: 0;
+}
+
+.side .w-box {
+  width: 100%;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--s-hover);
+  border: 1px solid var(--s-line);
+}
+
+.side .w-day.asked .w-box {
+  background: var(--s-mint);
+  border-color: var(--s-mint);
+}
+
+.side .w-day.today {
+  color: #fff;
+}
+
+.side .w-foot {
+  font-size: 12px;
+  color: #a5b8b1;
+}
+
+.side .status {
+  color: #a5b8b1;
+  font-size: 12px;
+}
+
+/* Folded rail and the phone drawer get the same green. */
+.rail .r-chats {
+  border-top-color: var(--s-line);
+}
+
+.rail .r-btn {
+  color: var(--s-ink);
+}
+
+.rail .r-btn:hover {
+  background: var(--s-hover);
+}
+
+.rail .r-btn.on {
+  background: var(--s-on);
+  box-shadow: none;
+}
+
+.rail .r-btn.plus {
+  color: var(--s-leaf);
+}
+
+.rail .r-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  vertical-align: middle;
 }

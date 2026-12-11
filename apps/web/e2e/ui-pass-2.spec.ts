@@ -141,7 +141,7 @@ test("8a, 8d: pick up where you left off; you are here", async ({ page }) => {
   await newChat(page);
   const stamp = Date.now();
   await ask(page, `first place ${stamp}`);
-  await expect(chats(page).locator(".here-tag")).toHaveText("you are here");
+  await expect(chats(page).locator(".here-tag")).toHaveText("You are here");
   await page.waitForTimeout(600); // the place is saved a moment after you stop
   await page.getByRole("button", { name: "New chat", exact: true }).first().click();
   const card = page.getByRole("button", { name: `Pick up where you left off: first place ${stamp}` });
@@ -185,6 +185,9 @@ test("8e, 8f: the study week; Ctrl+B folds the sidebar to a rail", async ({ page
   await ask(page, `week ${Date.now()}`);
   const week = page.getByLabel("Your study week");
   await expect(week.locator(".w-day.today.asked")).toHaveCount(1);
+  const letters = await week.locator(".w-day").allTextContents(); // sidebar look B: day letters, today last
+  expect(letters).toHaveLength(7);
+  expect(letters[6]).toBe("SMTWTFS"[new Date().getDay()]);
   await expect(week).toContainText(/[1-7] days? this week/);
   await page.keyboard.press("Control+b");
   await expect(chats(page)).toHaveCount(0);
@@ -192,4 +195,15 @@ test("8e, 8f: the study week; Ctrl+B folds the sidebar to a rail", async ({ page
   await expect(rail).toBeVisible();
   await page.keyboard.press("Control+b");
   await expect(chats(page)).toBeVisible();
+});
+
+test("sidebar look B: a long chat name shows in full on two lines, not cut at half width", async ({ page }) => {
+  await newChat(page);
+  const name = `how does vector search ranking work ${Date.now()}`; // Claude (fake) keeps the first 6 words
+  await ask(page, name);
+  const link = chats(page).locator(".chat-link", { hasText: "how does vector search ranking work" }).first();
+  await expect(link).toBeVisible();
+  const fits = await link.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.getBoundingClientRect().width > 160);
+  expect(fits).toBe(true);
+  expect(await page.locator(".side").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(29, 56, 50)");
 });

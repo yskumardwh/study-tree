@@ -35,16 +35,14 @@ export function ChatTree(props: {
       {props.items.map((item) => {
         const here = item.question.id === props.readingId;
         return (
-          <li key={item.question.id} className="t-q">
-            <div className="t-qrow">
-              <button type="button" className="row q-row" onClick={() => props.onJump(item.question.id)} title={item.question.content}>
-                <span className="node-dot" aria-hidden="true" />
-                <span className="num" aria-hidden="true">{item.number}</span>
-                <span className="txt">{shorten(item.question.content, 60)}</span>
-                {!item.answer && <span className="row-tag">no answer</span>}
-              </button>
-              {here && <span className="here-tag">you are here</span>}
-            </div>
+          <li key={item.question.id} className={here ? "t-q here" : "t-q"}>
+            <button type="button" className="row q-row" onClick={() => props.onJump(item.question.id)} title={item.question.content}>
+              <span className="node-dot" aria-hidden="true" />
+              <span className="num" aria-hidden="true">{item.number}</span>
+              <span className="txt">{shorten(item.question.content, 140)}</span>
+              {!item.answer && <span className="row-tag">no answer</span>}
+            </button>
+            {here && <span className="here-tag">You are here</span>}
             {item.parts.length > 0 && (
               <ul>
                 {item.parts.map((p) =>

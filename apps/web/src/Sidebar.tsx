@@ -74,13 +74,15 @@ export function Sidebar(p: SidebarProps) {
       <div className="brand">
         <span className="logo" aria-hidden="true" />
         <span className="brand-name">Study tree</span>
-        <button type="button" className="icon plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>
-          +
-        </button>
         <button type="button" className="icon" aria-label="Hide sidebar" title="Fold the sidebar (Ctrl+B)" onClick={p.onFold}>
           «
         </button>
       </div>
+
+      <button type="button" className="new-chat" onClick={p.onNewChat}>
+        <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" /></svg>
+        New chat
+      </button>
 
       {p.resume && (
         <button type="button" className="resume" onClick={p.onResume} aria-label={`Pick up where you left off: ${p.resume.conversation.title}`}>
@@ -94,7 +96,8 @@ export function Sidebar(p: SidebarProps) {
       )}
 
       <button type="button" className="search-btn" onClick={p.onSearch}>
-        <span aria-hidden="true">⌕</span> Search chats and questions <kbd>Ctrl K</kbd>
+        <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M9.2 9.2 12.5 12.5" /></svg>
+        Search chats and questions <kbd>Ctrl K</kbd>
       </button>
 
       <nav aria-label="Chats">
@@ -108,7 +111,13 @@ export function Sidebar(p: SidebarProps) {
                 const on = c.id === p.openId;
                 return (
                   <li key={c.id} className={c.pinned ? "pinned" : undefined}>
-                    <div className={on ? "c-row on" : "c-row"}>
+                    <div
+                      className={on ? "c-row on" : "c-row"}
+                      onClick={(e) => {
+                        // The whole row opens the chat (the name is the button for keyboards and screen readers).
+                        if (!(e.target as HTMLElement).closest("button")) p.onOpen(c.id);
+                      }}
+                    >
                       <button
                         type="button"
                         className="emo"
@@ -123,12 +132,16 @@ export function Sidebar(p: SidebarProps) {
                         className={on ? "chat-link on" : "chat-link"}
                         aria-current={on ? "page" : undefined}
                         aria-expanded={on && p.outline.length > 0 ? true : undefined}
-                        title={`${c.title}: ${c.questionCount} ${c.questionCount === 1 ? "question" : "questions"}, ${c.branchAt.length} ${c.branchAt.length === 1 ? "branch" : "branches"}`}
+                        title={c.title}
                         onClick={() => p.onOpen(c.id)}
                       >
                         {c.title}
                       </button>
-                      <Sprig questions={c.questionCount} branchAt={c.branchAt} />
+                      <span className="c-meta" aria-hidden="true">
+                        <Sprig questions={c.questionCount} branchAt={c.branchAt} />
+                        {c.questionCount} {c.questionCount === 1 ? "question" : "questions"}, {c.branchAt.length}{" "}
+                        {c.branchAt.length === 1 ? "branch" : "branches"}
+                      </span>
                       <button
                         type="button"
                         className={c.pinned ? "pin on" : "pin"}
@@ -182,7 +195,10 @@ export function Sidebar(p: SidebarProps) {
               key={d.date}
               className={["w-day", d.asked && "asked", d.today && "today"].filter(Boolean).join(" ")}
               title={`${d.date}${d.asked ? ": studied" : ""}`}
-            />
+            >
+              <span className="w-box" />
+              {"SMTWTFS"[new Date(`${d.date}T12:00:00`).getDay()]}
+            </span>
           ))}
         </div>
         <div className="w-foot">
@@ -210,7 +226,9 @@ export function Rail(p: {
         »
       </button>
       <button type="button" className="r-btn plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>+</button>
-      <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>⌕</button>
+      <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>
+        <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M9.2 9.2 12.5 12.5" /></svg>
+      </button>
       <nav aria-label="Chat shortcuts" className="r-chats">
         {shown.map((c) => (
           <button
