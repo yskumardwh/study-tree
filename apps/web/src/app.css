@@ -3938,3 +3938,38 @@ nav {
     display: none;
   }
 }
+
+/* E, study cards (11 Dec): the button in the chat header and on Revision topics. The cards have their own styles (studyCards.css). */
+.cards-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 4px 11px;
+  font: 600 12.5px var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+.cards-btn:hover { background: var(--teal-soft); border-color: var(--teal); }
+.cards-ic {
+  position: relative;
+  width: 13px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.cards-ic::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: -5px;
+  width: 9px;
+  height: 3px;
+  border: 1.5px solid currentColor;
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+}
+.rev-cards-btn { margin-left: auto; font-size: 12.5px; }

@@ -21,6 +21,8 @@ const NO_TOPIC = "No topic yet";
 export function RevisionPage(props: {
   items: RevisionItem[] | null;
   onOpen: (item: RevisionItem, quiz?: boolean) => void;
+  /** E: a topic as study cards. */
+  onCards: (topic: string, items: RevisionItem[]) => void;
   onChanged: (threadId: string, change: { keyPoints?: KeyPoints; thread?: Thread }) => void;
 }) {
   const [dueOnly, setDueOnly] = useState(false);
@@ -126,6 +128,11 @@ export function RevisionPage(props: {
         <section key={name} className="rev-group" aria-label={name}>
           <h2>
             {name} <small>{groups.get(name)!.length}</small>
+            {groups.get(name)!.some((i) => i.answers > 0) && (
+              <button type="button" className="ghost-btn rev-cards-btn" onClick={() => props.onCards(name, groups.get(name)!)}>
+                Study cards
+              </button>
+            )}
           </h2>
           <div className="rev-cards">
             {groups.get(name)!.map((i) => (

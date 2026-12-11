@@ -1,0 +1,264 @@
+/*
+ * E, study cards (11 Dec). Used in the app and copied whole into the downloaded file, so it needs nothing else:
+ * its own colours, fonts, and simple styles for an answer's markdown.
+ */
+.sc-overlay {
+  --sc-desk: #1f3a32;
+  --sc-paper: #fffdf8;
+  --sc-ink: #26231f;
+  --sc-soft: #4a453e;
+  --sc-muted: #6f695f;
+  --sc-teal: #0f6e62;
+  --sc-hl: #ffd54a;
+  --sc-leaf: #8cc070;
+  --sc-leaf-dark: #4f7f3f;
+  --sc-rule: #e7e1d4;
+  --sc-light: #e8efe9;
+  --sc-dim: #a9c0b6;
+  --sc-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sc-read: "Sitka Text", Charter, "Bitstream Charter", Georgia, serif;
+  --sc-w: min(760px, calc(100vw - 180px));
+  --sc-h: clamp(380px, calc(100vh - 250px), 600px);
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: auto;
+  background: var(--sc-desk);
+  color: var(--sc-ink);
+  font: 16px/1.55 var(--sc-read);
+  outline: none;
+}
+body.sc-open { overflow: hidden; }
+.sc-overlay * { box-sizing: border-box; }
+
+.sc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 24px 0;
+  color: var(--sc-light);
+  font: 14px var(--sc-ui);
+}
+.sc-name {
+  flex: 1;
+  min-width: 0;
+  font: 700 18px var(--sc-read);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-count { color: var(--sc-dim); font-variant-numeric: tabular-nums; }
+.sc-btn {
+  font: 600 13px var(--sc-ui);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  border: 1px solid #4d6d63;
+  background: transparent;
+  color: var(--sc-light);
+}
+.sc-btn:hover:not(:disabled) { background: #274a40; }
+.sc-btn.main { background: var(--sc-hl); border-color: var(--sc-hl); color: #2b2510; }
+.sc-btn.main:hover:not(:disabled) { background: #ffe07a; }
+.sc-btn:disabled { opacity: 0.5; cursor: default; }
+.sc-note {
+  max-width: 1180px;
+  margin: 8px auto 0;
+  padding: 0 24px;
+  color: #cfe7dc;
+  font: 13.5px var(--sc-ui);
+}
+.sc-note.error { color: #ffb4a8; }
+.sc-wait { color: var(--sc-light); text-align: center; margin: 80px 0; font: 15px var(--sc-ui); }
+
+.sc-stage {
+  position: relative;
+  height: calc(var(--sc-h) + 24px);
+  margin: 14px auto 0;
+  max-width: 1280px;
+  overflow: hidden;
+  perspective: 1600px;
+}
+.sc-card {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: var(--sc-w);
+  height: var(--sc-h);
+  margin-left: calc(var(--sc-w) / -2);
+  background: var(--sc-paper);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 #e2dccd, 0 18px 40px rgb(0 0 0 / 35%);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.45s, filter 0.45s;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.sc-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  border-radius: 6px 6px 0 0;
+  background: var(--sc-teal);
+}
+.sc-card.sc-branch::before { background: var(--sc-hl); }
+.sc-card[data-d="0"] { z-index: 10; }
+.sc-card[data-d="-1"], .sc-card[data-d="1"] { z-index: 9; opacity: 0.55; cursor: pointer; filter: saturate(0.6) brightness(0.92); }
+.sc-card[data-d="-1"] { transform: translateX(calc(var(--sc-w) * -0.88)) scale(0.84) rotateY(8deg); }
+.sc-card[data-d="1"] { transform: translateX(calc(var(--sc-w) * 0.88)) scale(0.84) rotateY(-8deg); }
+.sc-card[data-d="-2"] { transform: translateX(calc(var(--sc-w) * -1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
+.sc-card[data-d="2"] { transform: translateX(calc(var(--sc-w) * 1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
+
+.sc-inner { display: flex; flex-direction: column; height: 100%; padding: 32px 44px 22px; }
+.sc-card h2 { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 2px solid var(--sc-rule); font-size: 26px; line-height: 1.25; }
+.sc-kind { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; font: 600 12.5px var(--sc-ui); color: var(--sc-muted); }
+.sc-ctx { font-weight: 400; }
+.sc-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 11px;
+  background: var(--sc-teal);
+  color: #fff;
+  font-size: 12px;
+}
+.sc-leaf {
+  display: inline-block;
+  width: 15px;
+  height: 10px;
+  border-radius: 10px 1px;
+  background: var(--sc-leaf);
+  border: 1px solid var(--sc-leaf-dark);
+  vertical-align: -1px;
+  margin-right: 6px;
+}
+.sc-kind .sc-leaf { margin-right: 0; }
+.sc-quote { margin: -4px 0 12px; font-style: italic; color: var(--sc-soft); }
+.sc-card mark { background: var(--sc-hl); color: inherit; padding: 0 3px; border-radius: 2px; }
+.sc-body { flex: 1; min-height: 0; overflow: auto; padding-right: 6px; }
+.sc-p { margin: 0 0 10px; font-size: 17.5px; }
+.sc-body ul, .sc-body ol { margin: 0 0 10px; padding-left: 22px; }
+.sc-body li { margin: 0 0 6px; font-size: 17.5px; line-height: 1.6; }
+.sc-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; font: 13px var(--sc-ui); color: var(--sc-muted); }
+.sc-tag { background: #e9f3ee; color: var(--sc-teal); border-radius: 999px; padding: 3px 10px; font-weight: 600; }
+.sc-from { margin-left: auto; }
+
+.sc-cover .sc-inner { justify-content: center; }
+.sc-cover h2 { border: 0; padding: 0; font-size: 34px; }
+.sc-emoji { font-size: 44px; margin-bottom: 8px; }
+.sc-meta { margin: 0 0 16px; font: 15px var(--sc-ui); color: var(--sc-muted); }
+.sc-sprig { margin-top: 18px; }
+
+/* A diagram on the card face */
+.sc-card .diagram { margin: 6px 0 12px; width: auto; max-width: 100%; }
+.sc-card .diagram-svg { display: flex; justify-content: center; }
+.sc-card .diagram-svg svg { max-width: 100%; height: auto; max-height: 260px; }
+.sc-card .diagram-wait { color: var(--sc-muted); font: 13px var(--sc-ui); }
+.sc-card .diagram-tools { display: flex; gap: 8px; justify-content: center; }
+
+/* Full answer: the answer as it is in the chat */
+.sc-full { margin: 6px 0 4px; font: 14px var(--sc-ui); }
+.sc-full > summary { cursor: pointer; color: var(--sc-teal); font-weight: 600; width: fit-content; }
+.sc-answer { margin-top: 8px; padding: 10px 14px; border-left: 3px solid var(--sc-rule); font: 15.5px/1.6 var(--sc-read); color: var(--sc-soft); }
+.sc-answer h1, .sc-answer h2, .sc-answer h3, .sc-answer h4 { font-size: 16.5px; border: 0; padding: 0; margin: 14px 0 6px; }
+.sc-answer pre { overflow: auto; padding: 10px 12px; background: #f1efe8; border-radius: 6px; font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; }
+.sc-answer code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em; }
+.sc-answer .code-bar { display: flex; justify-content: space-between; font: 12px var(--sc-ui); color: var(--sc-muted); }
+.sc-answer table { border-collapse: collapse; margin: 8px 0; }
+.sc-answer th, .sc-answer td { border: 1px solid var(--sc-rule); padding: 4px 8px; text-align: left; }
+.sc-answer hr { border: 0; border-top: 1px dashed var(--sc-rule); margin: 14px 0; }
+.sc-answer .bleed { margin-left: 0; margin-right: 0; width: auto; }
+
+.sc-nav {
+  position: absolute;
+  top: calc(var(--sc-h) / 2 - 12px);
+  z-index: 50;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: rgb(255 255 255 / 92%);
+  color: var(--sc-ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+}
+.sc-nav:disabled { opacity: 0.35; cursor: default; }
+.sc-prev { left: 20px; }
+.sc-next { right: 20px; }
+
+/* The tree along the bottom: where you are */
+.sc-spine { max-width: 820px; margin: 6px auto 0; padding: 0 24px 24px; }
+.sc-tree { display: block; width: 100%; height: 86px; }
+.sc-trunk { stroke: #4d6d63; stroke-width: 3; stroke-linecap: round; fill: none; }
+.sc-twig { stroke: #6f9a62; stroke-width: 2; fill: none; }
+.sc-node { cursor: pointer; outline: none; }
+.sc-node circle, .sc-node ellipse { stroke: var(--sc-desk); stroke-width: 2; transition: transform 0.2s; transform-box: fill-box; transform-origin: center; }
+.sc-node-question > circle { fill: var(--sc-teal); }
+.sc-node-cover > circle, .sc-node-learned > circle { fill: var(--sc-light); }
+.sc-node-branch ellipse { fill: var(--sc-leaf); stroke: var(--sc-leaf-dark); stroke-width: 1.5; }
+.sc-node text { fill: #fff; font: 700 11px var(--sc-ui); pointer-events: none; }
+.sc-node.on circle, .sc-node.on ellipse { fill: var(--sc-hl); transform: scale(1.4); }
+.sc-node.on text { fill: #2b2510; }
+.sc-node:focus-visible circle, .sc-node:focus-visible ellipse { stroke: #fff; stroke-width: 3; }
+.sc-overlay .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sc-hint { margin: 2px 0 0; text-align: center; font: 13px var(--sc-ui); color: var(--sc-dim); }
+.sc-hint-phone { display: none; }
+
+.sc-btn:focus-visible, .sc-nav:focus-visible, .sc-full > summary:focus-visible { outline: 3px solid var(--sc-hl); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  .sc-overlay { --sc-w: calc(100vw - 28px); --sc-h: clamp(380px, calc(100vh - 290px), 640px); }
+  .sc-bar { padding: 12px 14px 0; gap: 8px; }
+  .sc-name { flex-basis: 100%; white-space: normal; }
+  .sc-btn { padding: 6px 10px; }
+  .sc-inner { padding: 24px 20px 16px; }
+  .sc-card h2 { font-size: 21px; }
+  .sc-cover h2 { font-size: 27px; }
+  .sc-card[data-d="-1"] { transform: translateX(calc(-100vw)); opacity: 0; }
+  .sc-card[data-d="1"] { transform: translateX(100vw); opacity: 0; }
+  .sc-nav { display: none; }
+  .sc-hint-wide { display: none; }
+  .sc-hint-phone { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-card, .sc-node circle, .sc-node ellipse { transition: none; }
+}
+
+/* Print and Save as PDF: every card, one per page, and nothing else. */
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  body.sc-open > *:not(.sc-overlay) { display: none !important; }
+  body.sc-open { overflow: visible; }
+  .sc-overlay { position: static; overflow: visible; background: #fff; }
+  .sc-bar, .sc-note, .sc-spine, .sc-nav, .sc-full, .diagram-tools { display: none !important; }
+  .sc-stage { height: auto; overflow: visible; perspective: none; margin: 0; max-width: none; }
+  .sc-card,
+  .sc-card[data-d] {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    min-height: 150mm;
+    margin: 0;
+    transform: none;
+    opacity: 1;
+    filter: none;
+    box-shadow: none;
+    border: 1px solid #d8d2c4;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .sc-card:last-of-type { break-after: auto; }
+  .sc-inner { height: auto; min-height: 150mm; }
+  .sc-body { overflow: visible; }
+}

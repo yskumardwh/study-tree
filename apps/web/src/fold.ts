@@ -53,7 +53,7 @@ export function foldedQuestions(messages: Message[], f: FoldState): Set<string> 
 }
 
 /** Markdown as one line of plain text: no code, tables, list marks or emphasis. */
-function plainText(markdown: string): string {
+export function plainText(markdown: string): string {
   return markdown
     .replace(/```[\s\S]*?(```|$)/g, " ")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")

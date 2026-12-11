@@ -11,6 +11,7 @@ import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
+import { StudyCards, type CardsSource } from "./StudyCards.tsx";
 import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
 import { buildOutline, visibleOutline } from "./outline.ts";
 import { Composer, MessageList } from "./parts.tsx";
@@ -129,6 +130,8 @@ export function App() {
   }, [largeText]);
   // B: the branch whose test was asked for from Revision.
   const [quizFor, setQuizFor] = useState<string | null>(null);
+  /** E: the study cards on screen, if open. */
+  const [cards, setCards] = useState<CardsSource | null>(null);
   // One-shot: once that branch is showing, its test has started (the child starts it before this runs).
   useEffect(() => {
     if (quizFor && branch?.thread.id === quizFor) setQuizFor(null);
@@ -798,6 +801,19 @@ export function App() {
   );
   const week = studyWeek(askedAt);
 
+  /** E: study cards. On a phone it sits on the title's second line, so the chat name keeps its room. */
+  const cardsButton = open && questions > 0 ? (
+    <button
+      type="button"
+      className="cards-btn"
+      title="See this chat as study cards: copy, download, print"
+      onClick={() => setCards({ kind: "chat", conversation: open.conversation, messages: open.messages, branches: open.branches })}
+    >
+      <span className="cards-ic" aria-hidden="true" />
+      Study cards
+    </button>
+  ) : null;
+
   return (
     <div
       className={shellClass}
@@ -877,7 +893,8 @@ export function App() {
                 </button>
               </header>
             )}
-            <RevisionPage items={revision} onOpen={(i, quiz) => void openFromRevision(i, quiz)} onChanged={changedOnRevision} />
+            <RevisionPage items={revision} onOpen={(i, quiz) => void openFromRevision(i, quiz)} onChanged={changedOnRevision}
+              onCards={(name, items) => setCards({ kind: "topic", name, items })} />
           </>
         ) : (
         <>
@@ -921,6 +938,7 @@ export function App() {
                   </span>
                 )}
                 <span className="head-break" aria-hidden="true" />
+                {phone && cardsButton}
                 {open && folded.size > 0 && (
                   <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
                     {folded.size} folded · Unfold all
@@ -946,6 +964,7 @@ export function App() {
               <span className="sr-only">Large text</span>
             </button>
           )}
+          {!phone && cardsButton}
           {open && (
             <div className="view-toggle" role="group" aria-label="View">
               <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>Chat</button>
@@ -1044,6 +1063,7 @@ export function App() {
         )}
       </main>
 
+      {cards && <StudyCards source={cards} onClose={() => setCards(null)} />}
       {branch && !marginOn && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
       {margin?.arrow && (
         <svg className="mb-arrow" aria-hidden="true">
