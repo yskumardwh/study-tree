@@ -44,6 +44,10 @@ export const Thread = z.object({
   parentThreadId: z.string().nullable(),
   anchor: Anchor.nullable(),
   title: z.string(),
+  /** Step 5: the topic tag (suggested with the key points, editable). */
+  topic: z.string().nullable(),
+  /** Step 5 (F6): when you last revised this branch. */
+  lastRevisedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type Thread = z.infer<typeof Thread>;
@@ -88,10 +92,24 @@ export type CreateBranchBody = z.infer<typeof CreateBranchBody>;
 export const ThreadResponse = z.object({ thread: Thread });
 export type ThreadResponse = z.infer<typeof ThreadResponse>;
 
-export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message) });
+/** Step 5 (F5): what you learned in a branch. */
+export const KeyPoints = z.object({
+  threadId: z.string(),
+  points: z.array(z.string()),
+  /** The branch's last message when these were made; a newer message means they can be made again. */
+  fromMessageId: z.string(),
+  createdAt: z.string(),
+});
+export type KeyPoints = z.infer<typeof KeyPoints>;
+
+export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message), keyPoints: KeyPoints.nullable() });
 export type ThreadDetail = z.infer<typeof ThreadDetail>;
 
-export const RenameThreadBody = z.object({ title: z.string().trim().min(1).max(120) });
+/** Rename a branch, or set its topic ("" clears it). */
+export const RenameThreadBody = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  topic: z.string().trim().max(40).optional(),
+}).refine((b) => b.title !== undefined || b.topic !== undefined, "Nothing to change.");
 export type RenameThreadBody = z.infer<typeof RenameThreadBody>;
 
 /** Events on the answer stream (server-sent events), in order: user, delta*, then done or error. */
@@ -151,3 +169,21 @@ export type SearchResponse = z.infer<typeof SearchResponse>;
 /** Study week (8e): when you asked something in the last 8 days. */
 export const ActivityResponse = z.object({ askedAt: z.array(z.string()) });
 export type ActivityResponse = z.infer<typeof ActivityResponse>;
+
+/** Step 5 (F5): the key points and the branch (its topic may have been filled in). */
+export const KeyPointsResponse = z.object({ keyPoints: KeyPoints, thread: Thread });
+export type KeyPointsResponse = z.infer<typeof KeyPointsResponse>;
+
+/** Step 5 (F6): every branch in every chat, for the revision page. */
+export const RevisionItem = z.object({
+  thread: Thread,
+  conversationId: z.string(),
+  conversationTitle: z.string(),
+  emoji: z.string().nullable(),
+  keyPoints: KeyPoints.nullable(),
+  /** Answers in the branch: a branch with none has nothing to make key points from. */
+  answers: z.number().int(),
+});
+export type RevisionItem = z.infer<typeof RevisionItem>;
+export const RevisionResponse = z.object({ items: z.array(RevisionItem) });
+export type RevisionResponse = z.infer<typeof RevisionResponse>;

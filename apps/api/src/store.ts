@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type RevisionItem, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -10,7 +10,11 @@ interface ConversationRow {
 }
 interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
-  parent_thread_id: string | null; anchor: Anchor | null; title: string; created_at: Date;
+  parent_thread_id: string | null; anchor: Anchor | null; title: string; topic: string | null;
+  last_revised_at: Date | null; created_at: Date;
+}
+interface KeyPointsRow {
+  thread_id: string; points: string[]; from_message_id: string; created_at: Date;
 }
 interface MessageRow {
   id: string; thread_id: string; role: "user" | "assistant"; content: string;
@@ -37,7 +41,11 @@ const CONVERSATION_SELECT = `
   FROM conversations c`;
 const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
-  anchor: r.anchor, title: r.title, createdAt: r.created_at.toISOString(),
+  anchor: r.anchor, title: r.title, topic: r.topic, lastRevisedAt: r.last_revised_at?.toISOString() ?? null,
+  createdAt: r.created_at.toISOString(),
+});
+const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
+  threadId: r.thread_id, points: r.points, fromMessageId: r.from_message_id, createdAt: r.created_at.toISOString(),
 });
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
@@ -117,6 +125,83 @@ export class Store {
   async renameThread(id: string, title: string): Promise<Thread | null> {
     const res = await this.db.query<ThreadRow>("UPDATE threads SET title = $2 WHERE id = $1 RETURNING *", [id, title]);
     return res.rows[0] ? toThread(res.rows[0]) : null;
+  }
+
+  /** Step 5: your topic for a branch ("" clears it). */
+  async setTopic(id: string, topic: string): Promise<Thread | null> {
+    const res = await this.db.query<ThreadRow>(
+      "UPDATE threads SET topic = NULLIF($2, '') WHERE id = $1 RETURNING *", [id, topic],
+    );
+    return res.rows[0] ? toThread(res.rows[0]) : null;
+  }
+
+  /** Step 5: a suggested topic fills an empty one; a topic you set is kept. */
+  async suggestTopic(id: string, topic: string): Promise<Thread> {
+    const res = await this.db.query<ThreadRow>(
+      "UPDATE threads SET topic = COALESCE(topic, NULLIF($2, '')) WHERE id = $1 RETURNING *", [id, topic],
+    );
+    return toThread(res.rows[0]!);
+  }
+
+  async markRevised(id: string): Promise<Thread | null> {
+    const res = await this.db.query<ThreadRow>(
+      "UPDATE threads SET last_revised_at = now() WHERE id = $1 RETURNING *", [id],
+    );
+    return res.rows[0] ? toThread(res.rows[0]) : null;
+  }
+
+  /** All topics in use, most used first: Claude is asked to reuse one when it fits. */
+  async topics(): Promise<string[]> {
+    const res = await this.db.query<{ topic: string }>(
+      "SELECT topic FROM threads WHERE topic IS NOT NULL GROUP BY topic ORDER BY count(*) DESC, topic LIMIT 40",
+    );
+    return res.rows.map((r) => r.topic);
+  }
+
+  async getKeyPoints(threadId: string): Promise<KeyPoints | null> {
+    const res = await this.db.query<KeyPointsRow>("SELECT * FROM key_points WHERE thread_id = $1", [threadId]);
+    return res.rows[0] ? toKeyPoints(res.rows[0]) : null;
+  }
+
+  async saveKeyPoints(
+    threadId: string, points: string[], fromMessageId: string,
+    usage: { model: string | null; inputTokens: number | null; outputTokens: number | null },
+  ): Promise<KeyPoints> {
+    const res = await this.db.query<KeyPointsRow>(
+      `INSERT INTO key_points (thread_id, points, from_message_id, model, input_tokens, output_tokens)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (thread_id) DO UPDATE SET points = $2, from_message_id = $3, model = $4,
+         input_tokens = $5, output_tokens = $6, created_at = now()
+       RETURNING *`,
+      [threadId, JSON.stringify(points), fromMessageId, usage.model, usage.inputTokens, usage.outputTokens],
+    );
+    return toKeyPoints(res.rows[0]!);
+  }
+
+  /** Step 5 (F6): every branch, with its chat and key points. */
+  async revisionItems(): Promise<RevisionItem[]> {
+    const res = await this.db.query<ThreadRow & {
+      c_title: string; c_emoji: string | null; answers: number;
+      k_points: string[] | null; k_from: string | null; k_created: Date | null;
+    }>(
+      `SELECT t.*, c.title AS c_title, c.emoji AS c_emoji,
+         (SELECT count(*)::int FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete') AS answers,
+         k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created
+       FROM threads t JOIN conversations c ON c.id = t.conversation_id
+       LEFT JOIN key_points k ON k.thread_id = t.id
+       WHERE t.kind = 'branch'
+       ORDER BY t.created_at DESC`,
+    );
+    return res.rows.map((r) => ({
+      thread: toThread(r),
+      conversationId: r.conversation_id,
+      conversationTitle: r.c_title,
+      emoji: r.c_emoji,
+      answers: r.answers,
+      keyPoints: r.k_points && r.k_from && r.k_created
+        ? { threadId: r.id, points: r.k_points, fromMessageId: r.k_from, createdAt: r.k_created.toISOString() }
+        : null,
+    }));
   }
 
   /** A branch is named after the learner's first question in it (F3), unless they renamed it already. */

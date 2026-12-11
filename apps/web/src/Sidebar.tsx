@@ -32,6 +32,9 @@ export interface SidebarProps {
   /** Width in px; null on a phone, where the panel is a drawer and cannot be resized. */
   width: number | null;
   onWidth: (w: number, done: boolean) => void;
+  /** Step 5 (F6): the revision page. */
+  revision: { on: boolean; withPoints: number; due: number };
+  onRevision: () => void;
 }
 
 const EMOJIS = [
@@ -159,6 +162,19 @@ export function Sidebar(p: SidebarProps) {
         Search chats and questions <kbd>Ctrl K</kbd>
       </button>
 
+      <button
+        type="button"
+        className={p.revision.on ? "rev-btn on" : "rev-btn"}
+        aria-current={p.revision.on ? "page" : undefined}
+        onClick={p.onRevision}
+      >
+        <RevisionIcon />
+        Revision
+        <span className={p.revision.due > 0 ? "rev-count due" : "rev-count"}>
+          {p.revision.due > 0 ? `${p.revision.due} to revise` : p.revision.withPoints}
+        </span>
+      </button>
+
       <nav aria-label="Chats">
         <h2 className="sr-only">Chats</h2>
         {p.conversations.length === 0 && <p className="muted">No chats yet. Start one with +.</p>}
@@ -269,6 +285,15 @@ export function Sidebar(p: SidebarProps) {
   );
 }
 
+/** Stacked cards with a leaf: the revision page. */
+export const RevisionIcon = () => (
+  <svg className="rev-ic" viewBox="0 0 18 18" aria-hidden="true">
+    <rect x="2.5" y="5" width="11" height="10" rx="2" />
+    <path d="M5 2.8h8.5a2 2 0 0 1 2 2V12" />
+    <path className="rev-leaf" d="M6 11.5c0-2.6 1.8-4 4.5-4 0 2.6-1.8 4-4.5 4Z" />
+  </svg>
+);
+
 /** 8f: the folded sidebar. */
 export function Rail(p: {
   conversations: Conversation[];
@@ -277,6 +302,8 @@ export function Rail(p: {
   onNewChat: () => void;
   onSearch: () => void;
   onOpen: (id: string) => void;
+  onRevision: () => void;
+  revisionOn: boolean;
 }) {
   const shown = [...p.conversations.filter((c) => c.pinned), ...p.conversations.filter((c) => !c.pinned)].slice(0, 12);
   return (
@@ -287,6 +314,15 @@ export function Rail(p: {
       <button type="button" className="r-btn plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>+</button>
       <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>
         <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M9.2 9.2 12.5 12.5" /></svg>
+      </button>
+      <button
+        type="button"
+        className={p.revisionOn ? "r-btn on" : "r-btn"}
+        aria-label="Revision"
+        title="Revision"
+        onClick={p.onRevision}
+      >
+        <RevisionIcon />
       </button>
       <nav aria-label="Chat shortcuts" className="r-chats">
         {shown.map((c) => (

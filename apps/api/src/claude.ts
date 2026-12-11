@@ -1,4 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
 import {
   AnswerRefusedError,
   ProviderSetupError,
@@ -9,6 +11,7 @@ import {
   type ChatProvider,
   type ChatTurn,
   type Effort,
+  type KeyPointsInput,
   type KeyPointsResult,
 } from "./provider.ts";
 
@@ -91,9 +94,57 @@ export class ClaudeProvider implements ChatProvider {
     return parseChatName(text);
   }
 
-  async keyPoints(_branch: ChatTurn[]): Promise<KeyPointsResult> {
-    throw new Error("Key points arrive in step 5.");
+  /**
+   * Step 5 (F5): key points from the branch only, forced into { points, topic } by structured output
+   * (the plan: no free-text parsing). One short call per click on "What I learned".
+   */
+  async keyPoints(input: KeyPointsInput): Promise<KeyPointsResult> {
+    try {
+      const res = await this.client.messages.parse({
+        model: this.model,
+        max_tokens: 2000,
+        output_config: { effort: "low", format: zodOutputFormat(KeyPointsSchema) },
+        system: keyPointsSystem(input.topics),
+        messages: [{ role: "user", content: branchTranscript(input) }],
+      });
+      if (res.stop_reason === "refusal") throw new AnswerRefusedError("Claude declined to make key points for this branch.");
+      const out = res.parsed_output;
+      const points = (out?.points ?? []).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 5);
+      const topic = (out?.topic ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+      if (points.length === 0) throw new ShownError("Couldn't make key points just now. Try again.");
+      return { points, topic, model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+    } catch (err) {
+      if (err instanceof ShownError || err instanceof AnswerRefusedError) throw err;
+      if (isAuthProblem(err)) {
+        throw new ProviderSetupError(
+          "Claude is not signed in. Run `ant auth login` (or set ANTHROPIC_API_KEY in .env), then restart the server.",
+        );
+      }
+      throw new ShownError(plainApiProblem(err) ?? "Couldn't make key points just now. Try again.");
+    }
   }
+}
+
+const KeyPointsSchema = z.object({ points: z.array(z.string()), topic: z.string() });
+
+function keyPointsSystem(topics: string[]): string {
+  return [
+    "You write revision notes for a learner, from a short side conversation they had while studying.",
+    "Write 3 to 5 key points. Each point is one short sentence in plain words: a fact or idea worth remembering.",
+    "Write what was learned, not what was said: never start with 'The learner asked' or 'The conversation'.",
+    "Then a topic tag of 1 to 3 words, like 'RAG' or 'AWS certification'.",
+    topics.length
+      ? `Topics already in use: ${topics.join(", ")}. Reuse one of them when it fits; make a new one only if none does.`
+      : "",
+  ].filter(Boolean).join(" ");
+}
+
+/** The branch as plain text, newest part kept if it is long. */
+export function branchTranscript(input: KeyPointsInput): string {
+  const lines = [`They highlighted: «${input.quote.slice(0, 1500)}»`];
+  for (const t of input.turns) lines.push(`${t.role === "user" ? "Learner" : "Teacher"}: ${t.content}`);
+  const text = lines.join("\n\n");
+  return text.length > 40000 ? `${lines[0]}\n\n…\n\n${text.slice(-38000)}` : text;
 }
 
 export function parseChatName(text: string): ChatName {

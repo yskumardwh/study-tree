@@ -2664,3 +2664,311 @@ nav {
   width: 18px;
   height: 18px;
 }
+
+/* ================= Step 5: what I learned (F5) and the revision page (F6) ================= */
+.leaf-ic {
+  display: inline-block;
+  width: 13px;
+  height: 9px;
+  border-radius: 9px 1px;
+  background: var(--hl);
+  border: 1px solid var(--hl-edge);
+  flex: none;
+}
+
+.learn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--hl-edge);
+  border-radius: 9px;
+  background: var(--hl-soft);
+  color: var(--ink);
+  font: 600 14px var(--font-ui);
+  cursor: pointer;
+}
+
+.learn-btn:hover:not(:disabled) {
+  background: var(--hl);
+}
+
+.learn-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.learn-btn.small {
+  height: 32px;
+  font-size: 13px;
+  margin: 4px 0 8px;
+}
+
+.learned {
+  margin: 18px 0 8px;
+  padding: 14px 16px 12px;
+  border: 1px solid #ecd89a;
+  border-left: 4px solid var(--hl-edge);
+  border-radius: 10px;
+  background: #fffbea;
+}
+
+.learned.empty-learned {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px dashed var(--line-strong);
+  border-left: 1px dashed var(--line-strong);
+  background: none;
+}
+
+.learned h3 {
+  margin: 0 0 6px;
+  font: 700 16px var(--font-read);
+}
+
+.learned ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  font: 15.5px/1.55 var(--font-read);
+}
+
+.learned li + li {
+  margin-top: 4px;
+}
+
+.learn-hint {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.learn-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.topic-chip {
+  border: 1px solid #e2cf8f;
+  background: #fff;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.topic-chip:hover {
+  border-color: var(--hl-edge);
+}
+
+.topic-edit {
+  display: flex;
+  gap: 6px;
+}
+
+.topic-edit input {
+  width: 150px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font: 13.5px var(--font-ui);
+}
+
+.topic-edit button,
+.remake,
+.ghost-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  border-radius: 7px;
+  padding: 4px 12px;
+  font: 600 13px var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.remake {
+  margin-left: auto;
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+/* Sidebar entry for the revision page. */
+.rev-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  background: none;
+  color: var(--s-ink);
+  font: 600 14px var(--font-ui-side);
+  cursor: pointer;
+}
+
+.rev-btn:hover {
+  background: var(--s-hover);
+}
+
+.rev-btn.on {
+  background: var(--s-on);
+  border-color: var(--s-mint);
+}
+
+.rev-ic {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.rev-ic .rev-leaf {
+  fill: var(--s-leaf, var(--hl));
+  stroke: none;
+}
+
+.rev-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--s-muted);
+}
+
+.rev-count.due {
+  color: #1d3832;
+  background: var(--s-leaf);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+/* The revision page. */
+.revision {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 28px 40px 48px;
+}
+
+.rev-head h1 {
+  margin: 0;
+  font: 700 26px var(--font-read);
+}
+
+.rev-head p {
+  margin: 4px 0 14px;
+  color: var(--muted);
+}
+
+.rev-empty {
+  max-width: 560px;
+  font: 16px/1.6 var(--font-read);
+  color: var(--ink-soft);
+}
+
+.rev-group {
+  margin-top: 26px;
+}
+
+.rev-group h2 {
+  margin: 0 0 12px;
+  font: 700 19px var(--font-read);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.rev-group h2 small {
+  font: 600 12.5px var(--font-ui);
+  color: var(--muted);
+}
+
+.rev-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+
+.rev-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--hl-edge);
+  border-radius: 10px;
+  padding: 14px 16px 12px;
+  box-shadow: var(--shadow);
+}
+
+.rev-card h3 {
+  margin: 0;
+  font: 700 16.5px/1.35 var(--font-read);
+}
+
+.rev-from {
+  margin: 3px 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rev-card ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font: 15px/1.55 var(--font-read);
+  color: var(--ink);
+}
+
+.rev-card li + li {
+  margin-top: 3px;
+}
+
+.rev-card footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rev-when {
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.rev-when.due {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.open-btn {
+  border: 0;
+  border-radius: 7px;
+  background: var(--teal);
+  color: #fff;
+  padding: 5px 13px;
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+}
+
+.open-btn:hover {
+  background: var(--teal-ink);
+}
+
+@media (max-width: 699px) {
+  .revision {
+    padding: 16px;
+  }
+
+  .rev-cards {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { DRAW_IT_QUESTION, type Message, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
+import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
 
 /**
@@ -35,6 +36,10 @@ export function BranchPanel(props: {
   /** Item 7: the panel's width in px (null: the layout's default). */
   width: number | null;
   onWidth: (w: number) => void;
+  /** Step 5 (F5). */
+  keyPoints: KeyPoints | null;
+  onKeyPoints: (keyPoints: KeyPoints, thread: Thread) => void;
+  onThread: (thread: Thread) => void;
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -178,6 +183,16 @@ export function BranchPanel(props: {
           onDrawIt={() => props.onSend(DRAW_IT_QUESTION)}
         />
         {props.error && <p role="alert" className="error">{props.error}</p>}
+        {!isNew && (
+          <KeyPointsCard
+            thread={thread}
+            keyPoints={props.keyPoints}
+            lastMessageId={props.messages.filter((m) => !m.id.startsWith("local-")).at(-1)?.id ?? null}
+            canMake={props.streaming === null && props.messages.some((m) => m.role === "assistant" && m.status === "complete")}
+            onMade={props.onKeyPoints}
+            onThread={props.onThread}
+          />
+        )}
         <div ref={endRef} />
       </div>
 

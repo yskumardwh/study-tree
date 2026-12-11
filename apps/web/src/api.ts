@@ -5,6 +5,8 @@ import {
   ConversationResponse,
   CreatedConversation,
   HealthResponse,
+  KeyPointsResponse,
+  RevisionResponse,
   SearchResponse,
   StreamEvent,
   ThreadDetail,
@@ -50,6 +52,13 @@ export const api = {
   activity: () => getJson("/api/activity", ActivityResponse),
   renameThread: (id: string, title: string) =>
     getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { title })),
+  /** Step 5: your topic for a branch ("" clears it). */
+  setTopic: (id: string, topic: string) =>
+    getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { topic })),
+  /** Step 5 (F5): one billed Claude call. */
+  makeKeyPoints: (id: string) => getJson(`/api/threads/${id}/key-points`, KeyPointsResponse, { method: "POST" }),
+  markRevised: (id: string) => getJson(`/api/threads/${id}/revised`, ThreadResponse, { method: "POST" }),
+  revision: () => getJson("/api/revision", RevisionResponse),
 };
 
 /**

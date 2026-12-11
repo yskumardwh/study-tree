@@ -117,7 +117,7 @@ describe("POST /api/threads/:id/messages", () => {
         yield "Half an ans";
         throw new Error("network down");
       },
-      keyPoints: async () => ({ points: [], topic: "" }),
+      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const app = buildApp({ provider: failing, store });
@@ -139,7 +139,7 @@ describe("POST /api/threads/:id/messages", () => {
       async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
       },
-      keyPoints: async () => ({ points: [], topic: "" }),
+      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const app = buildApp({ provider: refusing, store });
@@ -184,7 +184,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(2); // 1: tables; 2: emoji, title source, pinned
+    expect(res.rows[0]?.n).toBe(3); // 1: tables; 2: emoji, title source, pinned; 3: key points
   });
 
   it("titles long questions to 60 characters", () => {
@@ -350,7 +350,7 @@ describe("try again (fix 5)", () => {
       async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
         throw new Error("no credits");
       },
-      keyPoints: async () => ({ points: [], topic: "" }),
+      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const broken = buildApp({ provider: failing, store });
@@ -491,5 +491,68 @@ describe("parseChatName (4a)", () => {
     expect(parseChatName('Sure:\n{"title":"RAG basics","emoji":"🔎"}\n')).toEqual({ title: "RAG basics", emoji: "🔎" });
     expect(() => parseChatName("no json")).toThrow();
     expect(() => parseChatName('{"title": "", "emoji": "x"}')).toThrow();
+  });
+});
+
+describe("step 5: key points (F5) and the revision page (F6)", () => {
+  async function branchWith(app: ReturnType<typeof buildApp>, question: string) {
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is RAG" } });
+    const answer = (await store.listMessages(mainThread.id))[1]!;
+    const { thread } = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 0, end: 4, quote: "Fake" } })).json();
+    if (question) await app.inject({ method: "POST", url: `/api/threads/${thread.id}/messages`, payload: { content: question } });
+    return thread as { id: string };
+  }
+
+  it("makes key points from the branch, fills an empty topic, keeps your own topic, and remakes on request", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const empty = await branchWith(app, "");
+    const none = await app.inject({ method: "POST", url: `/api/threads/${empty.id}/key-points` });
+    expect(none.statusCode).toBe(400); // nothing to learn from yet
+
+    const b = await branchWith(app, "why chunks? [topic:RAG]");
+    const made = (await app.inject({ method: "POST", url: `/api/threads/${b.id}/key-points` })).json();
+    expect(made.keyPoints.points).toEqual(["This branch had 2 messages.", "It started from: Fake", "Fake point three."]);
+    expect(made.thread.topic).toBe("RAG");
+    const detail = (await app.inject({ method: "GET", url: `/api/threads/${b.id}` })).json();
+    expect(detail.keyPoints.fromMessageId).toBe(detail.messages.at(-1).id);
+
+    await app.inject({ method: "PATCH", url: `/api/threads/${b.id}`, payload: { topic: "Retrieval" } });
+    await app.inject({ method: "POST", url: `/api/threads/${b.id}/messages`, payload: { content: "and overlap?" } });
+    const again = (await app.inject({ method: "POST", url: `/api/threads/${b.id}/key-points` })).json();
+    expect(again.keyPoints.points[0]).toBe("This branch had 4 messages.");
+    expect(again.thread.topic).toBe("Retrieval"); // your topic wins over the suggestion
+    const cleared = (await app.inject({ method: "PATCH", url: `/api/threads/${b.id}`, payload: { topic: "" } })).json();
+    expect(cleared.thread.topic).toBeNull();
+  });
+
+  it("shows a failure to make key points as a message, and saves nothing", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const b = await branchWith(app, "tell me [points-fail]");
+    const res = await app.inject({ method: "POST", url: `/api/threads/${b.id}/key-points` });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toMatch(/Try again/);
+    expect(await store.getKeyPoints(b.id)).toBeNull();
+  });
+
+  it("lists every branch for revision, with its chat and key points; marks a branch revised", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const b = await branchWith(app, "revise me [topic:Testing]");
+    await app.inject({ method: "POST", url: `/api/threads/${b.id}/key-points` });
+    const items = (await app.inject({ method: "GET", url: "/api/revision" })).json().items;
+    const mine = items.find((i: { thread: { id: string } }) => i.thread.id === b.id);
+    expect(mine).toMatchObject({ answers: 1, emoji: null, thread: { topic: "Testing", lastRevisedAt: null } });
+    expect(mine.keyPoints.points).toHaveLength(3);
+    const revised = (await app.inject({ method: "POST", url: `/api/threads/${b.id}/revised` })).json();
+    expect(revised.thread.lastRevisedAt).not.toBeNull();
+  });
+
+  it("asks Claude to reuse existing topics, and sends only the branch", async () => {
+    const { branchTranscript } = await import("./claude.ts");
+    const text = branchTranscript({ quote: "chunk by meaning", topics: [], turns: [
+      { role: "user", content: "why?" }, { role: "assistant", content: "Because." },
+    ] });
+    expect(text).toBe("They highlighted: «chunk by meaning»\n\nLearner: why?\n\nTeacher: Because.");
   });
 });

@@ -9,6 +9,8 @@ import {
   CreateBranchBody,
   CreatedConversation,
   HealthResponse,
+  KeyPointsResponse,
+  RevisionResponse,
   RenameThreadBody,
   SendMessageBody,
   ThreadDetail,
@@ -17,7 +19,7 @@ import {
   type StreamEvent,
 } from "@study-tree/contracts";
 import { buildBranchContext, buildMainContext } from "./context.ts";
-import { ShownError, type ChatProvider } from "./provider.ts";
+import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
 
 export function buildApp(deps: { provider: ChatProvider; store: Store }): FastifyInstance {
@@ -105,19 +107,62 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   app.get<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
     const thread = await store.getThread(req.params.threadId);
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
-    return ThreadDetail.parse({ thread, messages: await store.listMessages(thread.id) });
+    return ThreadDetail.parse({
+      thread, messages: await store.listMessages(thread.id), keyPoints: await store.getKeyPoints(thread.id),
+    });
   });
 
   /** Branch titles are editable (F3). */
   app.patch<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
     const parsed = RenameThreadBody.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters." });
+    if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters, a topic up to 40." });
     const thread = await store.getThread(req.params.threadId);
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
     if (thread.kind !== "branch") return reply.code(400).send({ error: "Only branch titles can be edited." });
-    const renamed = await store.renameThread(thread.id, parsed.data.title);
-    return ThreadResponse.parse({ thread: renamed });
+    let changed = thread;
+    if (parsed.data.title !== undefined) changed = (await store.renameThread(thread.id, parsed.data.title))!;
+    if (parsed.data.topic !== undefined) changed = (await store.setTopic(thread.id, parsed.data.topic))!;
+    return ThreadResponse.parse({ thread: changed });
   });
+
+  /**
+   * Step 5 (F5): "What I learned". Key points from the branch's own messages (and the words you highlighted),
+   * saved with the branch. Asked again, it remakes them from the branch as it is now. One billed call per click.
+   */
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/key-points", async (req, reply) => {
+    const thread = await store.getThread(req.params.threadId);
+    if (!thread) return reply.code(404).send({ error: "Thread not found" });
+    if (thread.kind !== "branch") return reply.code(400).send({ error: "Key points are made for branches." });
+    const messages = (await store.listMessages(thread.id)).filter((m) => m.status === "complete");
+    if (!messages.some((m) => m.role === "assistant")) {
+      return reply.code(400).send({ error: "Ask something in this branch first: there is nothing to learn from yet." });
+    }
+    try {
+      const made = await provider.keyPoints({
+        quote: thread.anchor?.quote ?? "",
+        turns: messages.map((m) => ({ role: m.role, content: m.content })),
+        topics: await store.topics(),
+      });
+      const keyPoints = await store.saveKeyPoints(thread.id, made.points, messages.at(-1)!.id, made);
+      const withTopic = await store.suggestTopic(thread.id, made.topic);
+      return KeyPointsResponse.parse({ keyPoints, thread: withTopic });
+    } catch (err) {
+      if (err instanceof ShownError || err instanceof ProviderSetupError || err instanceof AnswerRefusedError) {
+        return reply.code(502).send({ error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  /** Step 5 (F6): you revised this branch. */
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/revised", async (req, reply) => {
+    const thread = await store.markRevised(req.params.threadId);
+    if (!thread) return reply.code(404).send({ error: "Thread not found" });
+    return ThreadResponse.parse({ thread });
+  });
+
+  /** Step 5 (F6): the revision page. */
+  app.get("/api/revision", async () => RevisionResponse.parse({ items: await store.revisionItems() }));
 
   /**
    * Send a question and stream the answer as server-sent events.

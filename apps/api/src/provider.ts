@@ -27,9 +27,22 @@ export interface ChatName {
   emoji: string;
 }
 
+/** Step 5 (F5): what Claude gets to make key points from: only the branch. */
+export interface KeyPointsInput {
+  /** The words you highlighted. */
+  quote: string;
+  /** The branch's questions and answers, in order. */
+  turns: ChatTurn[];
+  /** Topics already in use, so the suggestion reuses one when it fits. */
+  topics: string[];
+}
+
 export interface KeyPointsResult {
   points: string[];
   topic: string;
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
 }
 
 /** An error whose message is safe and useful to show to the learner as it is. */
@@ -44,7 +57,7 @@ export interface ChatProvider {
   readonly model: string | null;
   /** Yields text pieces as they arrive; returns token usage when finished. */
   streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult>;
-  keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult>;
+  keyPoints(input: KeyPointsInput): Promise<KeyPointsResult>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
   nameChat(question: string, answer: string): Promise<ChatName>;
 }
@@ -81,10 +94,15 @@ export class FakeProvider implements ChatProvider {
     return { title: words.slice(0, 6).join(" "), emoji: "🌱" };
   }
 
-  async keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult> {
+  async keyPoints(input: KeyPointsInput): Promise<KeyPointsResult> {
+    const first = input.turns.find((t) => t.role === "user")?.content ?? "";
+    // Test hooks: "[points-fail]" in the first question fails; "[topic:X]" suggests topic X.
+    if (first.includes("[points-fail]")) throw new ShownError("Couldn't make key points just now. Try again.");
+    const topic = /\[topic:([^\]]+)\]/.exec(first)?.[1] ?? input.topics[0] ?? "Fake topic";
     return {
-      points: [`This branch had ${branch.length} messages.`, "Fake point two.", "Fake point three."],
-      topic: "Fake topic",
+      points: [`This branch had ${input.turns.length} messages.`, `It started from: ${input.quote}`, "Fake point three."],
+      topic,
+      model: null, inputTokens: null, outputTokens: null,
     };
   }
 }

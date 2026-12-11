@@ -54,6 +54,22 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE conversations ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT false;
     `,
   },
+  {
+    // Step 5 (F5): "What I learned". One row per branch; the topic tag lives on threads.topic (already there).
+    // from_message_id: the branch's last message when the points were made, so the app can offer "Make again".
+    id: 3,
+    sql: `
+      CREATE TABLE key_points (
+        thread_id        TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+        points           JSONB NOT NULL,
+        from_message_id  TEXT NOT NULL,
+        model            TEXT,
+        input_tokens     INTEGER,
+        output_tokens    INTEGER,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

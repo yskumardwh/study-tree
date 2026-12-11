@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type Message, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
 import { MarginNotes } from "./MarginNotes.tsx";
 import { readPlaces, savePlace, type Place } from "./places.ts";
+import { isDue, RevisionPage } from "./RevisionPage.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
 import { buildOutline, visibleOutline } from "./outline.ts";
@@ -25,6 +26,7 @@ interface Open {
 interface OpenBranch {
   thread: Thread;
   messages: Message[];
+  keyPoints?: KeyPoints | null;
 }
 
 const LAST_CHAT = "study-tree:last-conversation";
@@ -92,6 +94,9 @@ export function App() {
   const [askedAt, setAskedAt] = useState<string[]>([]);
   const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
   const [sideW, setSideW] = useState(() => savedSideWidth());
+  // Step 5 (F6): the revision page replaces the chat while it is open.
+  const [page, setPage] = useState<"chat" | "revision">("chat");
+  const [revision, setRevision] = useState<RevisionItem[] | null>(null);
   const phone = usePhone();
   const streams = useStreams();
   const colRef = useRef<HTMLDivElement | null>(null);
@@ -168,6 +173,10 @@ export function App() {
     }
   }, []);
 
+  const refreshRevision = useCallback(() => {
+    api.revision().then((r) => setRevision(r.items)).catch(() => undefined);
+  }, []);
+
   const refreshActivity = useCallback(() => {
     api.activity().then((a) => setAskedAt(a.askedAt)).catch(() => undefined);
   }, []);
@@ -187,7 +196,8 @@ export function App() {
       })
       .catch(() => setLoadError("Could not load your chats. Is the server running?"));
     refreshActivity();
-  }, [refreshList, openConversation, refreshActivity]);
+    refreshRevision();
+  }, [refreshList, openConversation, refreshActivity, refreshRevision]);
 
   // 4a for chats from before naming existed: named when you open them (if they have a real question).
   useEffect(() => {
@@ -347,9 +357,34 @@ export function App() {
     setDrawer(false);
   }
 
+  /** Step 5 (F6): open a branch from the revision page; that counts as revising it. */
+  async function openFromRevision(item: RevisionItem) {
+    setPage("chat");
+    setView("chat");
+    if (item.conversationId !== open?.conversation.id) await openConversation(item.conversationId);
+    const seq = ++branchSeq.current;
+    const [detail, revised] = await Promise.all([
+      api.getThread(item.thread.id).catch(() => null),
+      api.markRevised(item.thread.id).catch(() => null),
+    ]);
+    if (detail && seq === branchSeq.current) showBranch({ ...detail, thread: revised?.thread ?? detail.thread });
+    if (revised) replaceBranchThread(revised.thread);
+    refreshRevision();
+  }
+
+  function changedOnRevision(threadId: string, change: { keyPoints?: KeyPoints; thread?: Thread }) {
+    setRevision((items) => items?.map((i) => (i.thread.id === threadId
+      ? { ...i, ...(change.thread ? { thread: change.thread } : {}), ...(change.keyPoints ? { keyPoints: change.keyPoints } : {}) }
+      : i)) ?? null);
+    if (change.thread) replaceBranchThread(change.thread);
+    const kp = change.keyPoints;
+    if (kp) setBranch((b) => (b && b.thread.id === threadId ? { ...b, keyPoints: kp } : b));
+  }
+
   /** 8b: open what search found. */
   async function pickHit(hit: SearchHit) {
     setSearching(false);
+    setPage("chat");
     if (hit.conversationId !== open?.conversation.id) await openConversation(hit.conversationId);
     if (hit.messageId) jumpTo(hit.messageId);
     if (hit.threadId) {
@@ -415,6 +450,7 @@ export function App() {
 
   async function newChat() {
     setDrawer(false);
+    setPage("chat");
     await startChat();
     await refreshList();
   }
@@ -446,7 +482,7 @@ export function App() {
     const tid = branch.thread.id;
     await streams.run(tid, body, {
       onUser: (m, t) => {
-        setBranch((b) => (b && b.thread.id === tid ? { thread: t, messages: withMessage(b.messages, m) } : b));
+        setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: t, messages: withMessage(b.messages, m) } : b));
         replaceBranchThread(t);
       },
       onAnswer: (m) =>
@@ -475,7 +511,8 @@ export function App() {
     try {
       const { thread } = await api.createBranch(open.mainThread.id, { messageId, start, end, quote });
       setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
-      if (seq === branchSeq.current) showBranch({ thread, messages: [] });
+      if (seq === branchSeq.current) showBranch({ thread, messages: [], keyPoints: null });
+      refreshRevision();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
@@ -519,6 +556,7 @@ export function App() {
   function jumpTo(messageId: string) {
     setView("chat");
     setDrawer(false);
+    setPage("chat");
     requestAnimationFrame(() => {
       const el = document.getElementById(`msg-${messageId}`);
       if (!el) return;
@@ -595,7 +633,18 @@ export function App() {
           onFold={() => (phone ? setDrawer(false) : showSidebar(false))}
           onOpen={(id) => {
             setDrawer(false); // only when you pick a chat: the start-up open must not close a drawer you just opened
+            setPage("chat");
             void openConversation(id);
+          }}
+          revision={{
+            on: page === "revision",
+            withPoints: (revision ?? []).filter((i) => i.keyPoints).length,
+            due: (revision ?? []).filter((i) => isDue(i)).length,
+          }}
+          onRevision={() => {
+            setDrawer(false);
+            setPage("revision");
+            refreshRevision();
           }}
           onResume={() => void resumeReading()}
           onJump={jumpTo}
@@ -621,11 +670,32 @@ export function App() {
           onUnfold={() => showSidebar(true)}
           onNewChat={() => void newChat()}
           onSearch={() => setSearching(true)}
-          onOpen={(id) => void openConversation(id)}
+          onOpen={(id) => {
+            setPage("chat");
+            void openConversation(id);
+          }}
+          revisionOn={page === "revision"}
+          onRevision={() => {
+            setPage("revision");
+            refreshRevision();
+          }}
         />
       )}
 
       <main className="main">
+        {page === "revision" ? (
+          <>
+            {phone && (
+              <header className="head">
+                <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
+                  ☰
+                </button>
+              </header>
+            )}
+            <RevisionPage items={revision} onOpen={(i) => void openFromRevision(i)} onChanged={changedOnRevision} />
+          </>
+        ) : (
+        <>
         <header className="head">
           {phone && (
             <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
@@ -735,6 +805,8 @@ export function App() {
             />
           </>
         )}
+        </>
+        )}
       </main>
 
       {branch && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
@@ -752,6 +824,16 @@ export function App() {
           onStop={() => streams.stop(branch.thread.id)}
           onRename={renameBranch}
           onClose={closeBranch}
+          keyPoints={branch.keyPoints ?? null}
+          onKeyPoints={(keyPoints, thread) => {
+            setBranch((b) => (b && b.thread.id === thread.id ? { ...b, keyPoints } : b));
+            replaceBranchThread(thread);
+            refreshRevision();
+          }}
+          onThread={(thread) => {
+            replaceBranchThread(thread);
+            refreshRevision();
+          }}
           width={branchW}
           onWidth={setBranchW}
         />
