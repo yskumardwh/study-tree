@@ -3493,3 +3493,210 @@ nav {
 .branch.as-card .branch-head {
   background: var(--card);
 }
+
+/* ================= 11 Dec, evening: fold any question (Part 1), leaves and peek (A) ================= */
+
+/* Part 1: a fold button on every question. */
+.msg.user.can-fold {
+  position: relative;
+}
+
+.msg.user.can-fold .q {
+  padding-right: 84px;
+}
+
+.fold-q {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  padding: 3px 8px;
+  font: 600 12px var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.msg.user.can-fold:hover .fold-q,
+.fold-q:focus-visible {
+  opacity: 1;
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+
+.fold-q:hover {
+  color: var(--ink);
+}
+
+/* A: a twig beside the line, one leaf per branch from those words. */
+.twig {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  border: 0;
+  background: none;
+  padding: 0 3px 0 0;
+  cursor: pointer;
+}
+
+.twig .stem {
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: #9bb58c;
+}
+
+.leaf {
+  display: inline-block;
+  flex: none;
+  width: 15px;
+  height: 10px;
+  border-radius: 10px 1px;
+  background: #8cc070;
+  border: 1px solid #5e8f4a;
+  transition: transform 0.15s;
+}
+
+.leaf.l1 {
+  transform: rotate(-16deg);
+  background: #a5cf84;
+}
+
+.leaf.l2 {
+  transform: rotate(14deg);
+  background: #7cb262;
+}
+
+.twig .more {
+  font: 600 10.5px var(--font-ui);
+  color: #4f7f3f;
+  margin-left: 2px;
+}
+
+.twig:hover .leaf,
+.twig.lit .leaf {
+  background: #6fae52;
+  border-color: #3f6f31;
+}
+
+.twig.lit .stem {
+  background: #5e8f4a;
+}
+
+.twig.compact .leaf {
+  width: 13px;
+  height: 9px;
+}
+
+/* A: the peek. */
+.peek {
+  position: fixed;
+  z-index: 30;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(40 35 25 / 18%), 0 1px 3px rgb(40 35 25 / 8%);
+  padding: 10px 14px 6px;
+  font: 13.5px/1.45 var(--font-ui);
+  color: var(--ink);
+}
+
+.peek-hd {
+  margin: 0 0 4px;
+  font: italic 13px var(--font-read);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek-item {
+  border-top: 1px solid #f0ece4;
+  padding: 7px 0 8px;
+}
+
+.peek-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: 600 13.5px var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.peek-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek-go {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--teal);
+}
+
+.peek-open:hover .peek-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.peek-open.here .peek-name {
+  color: var(--teal);
+}
+
+.peek-ans {
+  margin: 3px 0 0 23px;
+  font: 14px/1.5 var(--font-read);
+  color: var(--ink-soft);
+}
+
+.peek-ans.none {
+  font: italic 13px var(--font-ui);
+  color: var(--muted);
+}
+
+.peek-points {
+  margin: 3px 0 0 23px;
+  padding-left: 16px;
+  font: 13.5px/1.45 var(--font-read);
+  color: var(--ink-soft);
+}
+
+.peek-add {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #f0ece4;
+  background: none;
+  padding: 7px 0 4px;
+  text-align: left;
+  font: 600 13px var(--font-ui);
+  color: var(--teal);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek-add:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+::highlight(branch-hover) {
+  background-color: #ffd54a;
+}

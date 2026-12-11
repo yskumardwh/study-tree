@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import type { Message, Thread } from "@study-tree/contracts";
 import { AnswerText } from "./AnswerText.tsx";
@@ -25,6 +26,8 @@ export function MessageList(props: {
   /** Long chats 1a: questions folded to one line (their answers are not shown). */
   folded?: Set<string>;
   onUnfold?: (questionId: string) => void;
+  /** Part 1 (11 Dec, evening): fold any question by hand. */
+  onFold?: (questionId: string) => void;
 }) {
   const busy = props.streaming !== null;
   const main = props.highlightable === true;
@@ -64,7 +67,7 @@ export function MessageList(props: {
                   {sideChats.slice(0, 2).map((b) => (
                     <button key={b.id} type="button" className="fold-chip" onClick={() => props.onOpenBranch?.(b)}>
                       <span className="leaf-ic" aria-hidden="true" />
-                      Branch: {b.title}
+                      Branch: {branchName(b)}
                     </button>
                   ))}
                   {sideChats.length > 2 && (
@@ -81,9 +84,20 @@ export function MessageList(props: {
           <article
             key={m.id}
             id={`msg-${m.id}`}
-            className={`msg ${m.role}${main && m.role === "user" && number === 1 ? " first" : ""}`}
+            className={`msg ${m.role}${main && m.role === "user" && number === 1 ? " first" : ""}${main && m.role === "user" && props.onFold ? " can-fold" : ""}`}
             aria-label={m.role === "user" ? "Your message" : "Answer"}
           >
+            {main && m.role === "user" && props.onFold && !(busy && next === undefined) && (
+              <button
+                type="button"
+                className="fold-q"
+                aria-label={`Fold question ${number}`}
+                title="Fold this question and its answer to one line"
+                onClick={() => props.onFold?.(m.id)}
+              >
+                <span aria-hidden="true">˅</span> Fold
+              </button>
+            )}
             <div className="who">{m.role === "user" ? "You" : "AI"}</div>
             {m.role === "user" ? (
               <>
@@ -118,7 +132,7 @@ export function MessageList(props: {
                   <div className="after">
                     {branches.map((b) => (
                       <button key={b.id} type="button" className="branch-note" onClick={() => props.onOpenBranch?.(b)}>
-                        Branch: {b.title}
+                        Branch: {branchName(b)}
                       </button>
                     ))}
                     {props.onDrawIt && !busy && lastIsAnswer && m === lastAnswer && m.status === "complete" && !hasDiagram(m.content) && (

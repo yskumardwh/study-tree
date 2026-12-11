@@ -70,6 +70,13 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Branch names (11 Dec): a name you typed is kept as it is; an automatic one may be shown with its words.
+    id: 4,
+    sql: `
+      ALTER TABLE threads ADD COLUMN title_source TEXT NOT NULL DEFAULT 'auto' CHECK (title_source IN ('auto','user'));
+    `,
+  },
 ];
 
 export type Db = PGlite;

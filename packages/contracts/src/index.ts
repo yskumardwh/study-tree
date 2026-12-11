@@ -44,6 +44,8 @@ export const Thread = z.object({
   parentThreadId: z.string().nullable(),
   anchor: Anchor.nullable(),
   title: z.string(),
+  /** "user" once you renamed it; "auto" for a name made from your first question. */
+  titleSource: z.enum(["auto", "user"]),
   /** Step 5: the topic tag (suggested with the key points, editable). */
   topic: z.string().nullable(),
   /** Step 5 (F6): when you last revised this branch. */
@@ -183,6 +185,8 @@ export const RevisionItem = z.object({
   keyPoints: KeyPoints.nullable(),
   /** Answers in the branch: a branch with none has nothing to make key points from. */
   answers: z.number().int(),
+  /** The start of the branch's first answer (for the peek in the margin). */
+  firstAnswer: z.string().nullable(),
 });
 export type RevisionItem = z.infer<typeof RevisionItem>;
 export const RevisionResponse = z.object({ items: z.array(RevisionItem) });

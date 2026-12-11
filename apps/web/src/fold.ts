@@ -1,37 +1,53 @@
 import type { Message } from "@study-tree/contracts";
 
 /**
- * Long chats 1a (11 Dec): older exchanges fold to one line once you have moved on.
- * All but the last two questions are folded, unless you unfolded them (or went to them from the outline, map,
- * search, revision page or a branch). What you unfolded is kept per chat in this browser until "Fold older".
+ * Long chats (11 Dec): older exchanges fold to one line once you have moved on, and any question can be folded by hand.
+ * All but the last two questions are folded unless you opened them; any question you fold by hand stays folded.
+ * Both are kept per chat in this browser. "Unfold all" opens everything; "Fold older" refolds the older ones.
  */
 const KEY = (chatId: string) => `study-tree:unfolded:${chatId}`;
-/** How many of the latest questions always stay open. */
+/** How many of the latest questions are open unless you fold them. */
 export const KEEP_OPEN = 2;
 
-export function readUnfolded(chatId: string): Set<string> {
+export interface FoldState {
+  /** Question or answer ids you opened (or went to). */
+  open: Set<string>;
+  /** Question ids you folded by hand. */
+  closed: Set<string>;
+}
+
+const strings = (v: unknown) => new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+export function readFold(chatId: string): FoldState {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY(chatId)) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    const v = JSON.parse(localStorage.getItem(KEY(chatId)) ?? "null");
+    if (Array.isArray(v)) return { open: strings(v), closed: new Set() }; // the first version kept only what was opened
+    return { open: strings(v?.open), closed: strings(v?.closed) };
   } catch {
-    return new Set();
+    return { open: new Set(), closed: new Set() };
   }
 }
 
-export function saveUnfolded(chatId: string, ids: Set<string>) {
-  if (ids.size === 0) localStorage.removeItem(KEY(chatId));
-  else localStorage.setItem(KEY(chatId), JSON.stringify([...ids]));
+export function saveFold(chatId: string, f: FoldState) {
+  if (f.open.size === 0 && f.closed.size === 0) localStorage.removeItem(KEY(chatId));
+  else localStorage.setItem(KEY(chatId), JSON.stringify({ open: [...f.open], closed: [...f.closed] }));
 }
 
-/** The question ids that are folded now. A question counts as unfolded if its id or its answer's id was opened. */
-export function foldedQuestions(messages: Message[], unfolded: Set<string>): Set<string> {
+/** The answer right after a question, if there is one. */
+export function answerOf(messages: Message[], questionId: string): Message | undefined {
+  const i = messages.findIndex((m) => m.id === questionId);
+  const next = messages[i + 1];
+  return next?.role === "assistant" ? next : undefined;
+}
+
+/** The question ids that are folded now. Opening (a question or its answer) wins over folding. */
+export function foldedQuestions(messages: Message[], f: FoldState): Set<string> {
   const questions = messages.filter((m) => m.role === "user");
   const folded = new Set<string>();
   questions.forEach((q, i) => {
-    if (i >= questions.length - KEEP_OPEN) return;
-    const next = messages[messages.indexOf(q) + 1];
-    const answerId = next?.role === "assistant" ? next.id : null;
-    if (!unfolded.has(q.id) && !(answerId && unfolded.has(answerId))) folded.add(q.id);
+    const a = answerOf(messages, q.id);
+    if (f.open.has(q.id) || (a && f.open.has(a.id))) return;
+    if (f.closed.has(q.id) || i < questions.length - KEEP_OPEN) folded.add(q.id);
   });
   return folded;
 }

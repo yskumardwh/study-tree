@@ -10,7 +10,7 @@ interface ConversationRow {
 }
 interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
-  parent_thread_id: string | null; anchor: Anchor | null; title: string; topic: string | null;
+  parent_thread_id: string | null; anchor: Anchor | null; title: string; title_source: "auto" | "user"; topic: string | null;
   last_revised_at: Date | null; created_at: Date;
 }
 interface KeyPointsRow {
@@ -41,7 +41,7 @@ const CONVERSATION_SELECT = `
   FROM conversations c`;
 const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
-  anchor: r.anchor, title: r.title, topic: r.topic, lastRevisedAt: r.last_revised_at?.toISOString() ?? null,
+  anchor: r.anchor, title: r.title, titleSource: r.title_source, topic: r.topic, lastRevisedAt: r.last_revised_at?.toISOString() ?? null,
   createdAt: r.created_at.toISOString(),
 });
 const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
@@ -123,7 +123,7 @@ export class Store {
   }
 
   async renameThread(id: string, title: string): Promise<Thread | null> {
-    const res = await this.db.query<ThreadRow>("UPDATE threads SET title = $2 WHERE id = $1 RETURNING *", [id, title]);
+    const res = await this.db.query<ThreadRow>("UPDATE threads SET title = $2, title_source = 'user' WHERE id = $1 RETURNING *", [id, title]);
     return res.rows[0] ? toThread(res.rows[0]) : null;
   }
 
@@ -181,11 +181,13 @@ export class Store {
   /** Step 5 (F6): every branch, with its chat and key points. */
   async revisionItems(): Promise<RevisionItem[]> {
     const res = await this.db.query<ThreadRow & {
-      c_title: string; c_emoji: string | null; answers: number;
+      c_title: string; c_emoji: string | null; answers: number; first_answer: string | null;
       k_points: string[] | null; k_from: string | null; k_created: Date | null;
     }>(
       `SELECT t.*, c.title AS c_title, c.emoji AS c_emoji,
          (SELECT count(*)::int FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete') AS answers,
+         (SELECT left(m.content, 600) FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete'
+           ORDER BY m.created_at, m.id LIMIT 1) AS first_answer,
          k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created
        FROM threads t JOIN conversations c ON c.id = t.conversation_id
        LEFT JOIN key_points k ON k.thread_id = t.id
@@ -198,6 +200,7 @@ export class Store {
       conversationTitle: r.c_title,
       emoji: r.c_emoji,
       answers: r.answers,
+      firstAnswer: r.first_answer,
       keyPoints: r.k_points && r.k_from && r.k_created
         ? { threadId: r.id, points: r.k_points, fromMessageId: r.k_from, createdAt: r.k_created.toISOString() }
         : null,

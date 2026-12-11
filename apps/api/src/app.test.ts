@@ -184,7 +184,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(3); // 1: tables; 2: emoji, title source, pinned; 3: key points
+    expect(res.rows[0]?.n).toBe(4); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source
   });
 
   it("titles long questions to 60 characters", () => {
@@ -554,5 +554,23 @@ describe("step 5: key points (F5) and the revision page (F6)", () => {
       { role: "user", content: "why?" }, { role: "assistant", content: "Because." },
     ] });
     expect(text).toBe("They highlighted: «chunk by meaning»\n\nLearner: why?\n\nTeacher: Because.");
+  });
+});
+
+describe("branch names and the margin peek (11 Dec)", () => {
+  it("marks a renamed branch as yours, and gives the revision list each branch's first answer", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is RAG" } });
+    const answer = (await store.listMessages(mainThread.id))[1]!;
+    const { thread } = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 0, end: 4, quote: "Fake" } })).json();
+    expect(thread.titleSource).toBe("auto");
+    await app.inject({ method: "POST", url: `/api/threads/${thread.id}/messages`, payload: { content: "explain" } });
+    const item = (await app.inject({ method: "GET", url: "/api/revision" })).json().items
+      .find((i: { thread: { id: string } }) => i.thread.id === thread.id);
+    expect(item.firstAnswer).toMatch(/^Fake answer to: /);
+    const renamed = (await app.inject({ method: "PATCH", url: `/api/threads/${thread.id}`, payload: { title: "Mine" } })).json();
+    expect(renamed.thread.titleSource).toBe("user");
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { branchName } from "./names.ts";
 import type { Thread } from "@study-tree/contracts";
 import { shorten, type OutlineItem } from "./outline.ts";
 
@@ -310,11 +311,11 @@ export function ChatMap(props: {
                 onPointerCancel={cardUp}
                 onKeyDown={(e) => cardKey(e, b.id)}
                 onClick={onCard(() => props.onOpenBranch(b))}
-                aria-label={`Branch: ${b.title}`}
+                aria-label={`Branch: ${branchName(b)}`}
                 aria-current={b.id === props.openBranchId ? "true" : undefined}
               >
                 <small>Branch from “{shorten(b.anchor?.quote ?? "", 26)}”</small>
-                <span>{shorten(b.title, 70)}</span>
+                <span>{shorten(branchName(b), 70)}</span>
               </button>
             )),
           )}

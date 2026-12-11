@@ -4,8 +4,9 @@ import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
-import { groupKey, MarginNotes, type BranchInfo } from "./MarginNotes.tsx";
-import { foldedQuestions, readUnfolded, saveUnfolded } from "./fold.ts";
+import { groupKey, MarginNotes, type BranchInfo, type Peek } from "./MarginNotes.tsx";
+import { answerOf, foldedQuestions, gistOf, readFold, saveFold } from "./fold.ts";
+import { branchName } from "./names.ts";
 import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
@@ -118,6 +119,8 @@ export function App() {
   const [stickyQ, setStickyQ] = useState<{ id: string; number: string; text: string } | null>(null);
   // 2a: the highlight under the mouse (its words and its note light up together).
   const [hoverKey, setHoverKey] = useState<string | null>(null);
+  // A: the peek beside a highlight's leaves.
+  const [peek, setPeek] = useState<Peek | null>(null);
   const [revision, setRevision] = useState<RevisionItem[] | null>(null);
   const phone = usePhone();
   const [winW, setWinW] = useState(() => window.innerWidth);
@@ -162,10 +165,11 @@ export function App() {
   /** 1a: show a folded question (by its id or its answer's id). Everything that takes you somewhere calls this. */
   const reveal = useCallback((chatId: string, messageId: string | null | undefined) => {
     if (!messageId) return;
-    const ids = readUnfolded(chatId);
-    if (ids.has(messageId)) return;
-    ids.add(messageId);
-    saveUnfolded(chatId, ids);
+    const f = readFold(chatId);
+    if (f.open.has(messageId)) return;
+    f.open.add(messageId);
+    f.closed.delete(messageId);
+    saveFold(chatId, f);
     setFoldVer((v) => v + 1);
   }, []);
 
@@ -243,8 +247,11 @@ export function App() {
   }, [open?.conversation.id, nameIfNeeded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mainStreaming = streams.streamingOf(open?.mainThread.id);
-  const unfolded = useMemo(() => (open ? readUnfolded(open.conversation.id) : new Set<string>()), [open?.conversation.id, foldVer]); // eslint-disable-line react-hooks/exhaustive-deps
-  const folded = useMemo(() => foldedQuestions(open?.messages ?? [], unfolded), [open?.messages, unfolded]);
+  const foldState = useMemo(() => (open ? readFold(open.conversation.id) : { open: new Set<string>(), closed: new Set<string>() }), [open?.conversation.id, foldVer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const folded = useMemo(() => foldedQuestions(open?.messages ?? [], foldState), [open?.messages, foldState]);
+  const questionIds = (open?.messages ?? []).filter((m) => m.role === "user").map((m) => m.id);
+  /** Part 1: older questions (all but the last two) that are open now: "Fold older" folds them. */
+  const olderOpen = questionIds.slice(0, -2).some((id) => !folded.has(id));
   /** Is this message (a question or an answer) inside a folded exchange right now? Unknown messages count as hidden. */
   function hiddenNow(messageId: string): boolean {
     const ms = open?.messages ?? [];
@@ -259,12 +266,24 @@ export function App() {
   }
   function unfoldAll() {
     if (!open) return;
-    saveUnfolded(open.conversation.id, new Set(open.messages.filter((m) => m.role === "user").map((m) => m.id)));
+    saveFold(open.conversation.id, { open: new Set(questionIds), closed: new Set() });
     setFoldVer((v) => v + 1);
   }
   function foldOlder() {
     if (!open) return;
-    saveUnfolded(open.conversation.id, new Set());
+    // Forget what you opened (older questions fold again); what you folded by hand stays folded.
+    saveFold(open.conversation.id, { open: new Set(), closed: readFold(open.conversation.id).closed });
+    setFoldVer((v) => v + 1);
+  }
+  /** Part 1: fold any one question by hand (it stays folded until you open it). */
+  function foldOne(questionId: string) {
+    if (!open) return;
+    const f = readFold(open.conversation.id);
+    f.closed.add(questionId);
+    f.open.delete(questionId);
+    const a = answerOf(open.messages, questionId);
+    if (a) f.open.delete(a.id);
+    saveFold(open.conversation.id, f);
     setFoldVer((v) => v + 1);
   }
   // Side-space A: a branch opens in the margin when the chat area has room for it beside the column.
@@ -272,7 +291,10 @@ export function App() {
   const margin = useMarginBranch(marginOn, msgsRef, marks, branch?.thread.id ?? null);
   // 2a: answers and key points per branch, for the margin notes.
   const branchInfo = useMemo(
-    () => new Map<string, BranchInfo>((revision ?? []).map((i) => [i.thread.id, { answers: i.answers, points: i.keyPoints?.points ?? null }])),
+    () => new Map<string, BranchInfo>((revision ?? []).map((i) => [
+      i.thread.id,
+      { answers: i.answers, points: i.keyPoints?.points ?? null, gist: i.firstAnswer ? gistOf(i.firstAnswer) : null },
+    ])),
     [revision],
   );
   // Opening a branch in the margin brings its highlight into view, so the card sits beside it.
@@ -346,6 +368,10 @@ export function App() {
     if (!branch) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]") || drawer) return;
+      if (document.querySelector(".peek")) {
+        setPeek(null); // Esc closes the peek first
+        return;
+      }
       closeBranch();
     };
     window.addEventListener("keydown", onKey);
@@ -706,7 +732,12 @@ export function App() {
   function onMsgsClick(e: MouseEvent<HTMLDivElement>) {
     if (!window.getSelection()?.isCollapsed) return; // the learner is selecting, not clicking a mark
     const hit = markAt(marksRef.current, e.clientX, e.clientY);
-    if (hit) void openBranch(hit.branch);
+    if (!hit) return;
+    // A: words with one branch open it; words with several show the peek, so you can choose.
+    const key = groupKey(hit.branch);
+    const same = marksRef.current.filter((m) => groupKey(m.branch) === key);
+    if (same.length > 1) setPeek({ key, pinned: true });
+    else void openBranch(hit.branch);
   }
 
   function onMsgsMove(e: MouseEvent<HTMLDivElement>) {
@@ -866,7 +897,7 @@ export function App() {
                     {folded.size} folded · Unfold all
                   </button>
                 )}
-                {open && folded.size < questions - 2 && (
+                {open && olderOpen && (
                   <button type="button" className="fold-all" onClick={foldOlder} title="Fold all but the last two questions">
                     Fold older
                   </button>
@@ -899,6 +930,7 @@ export function App() {
               title={markHover ? `Open branch: ${markHover}` : undefined}
               onScroll={() => {
                 setPending(msgsRef.current ? readHighlight(msgsRef.current) : null);
+                setPeek(null);
                 trackReading();
               }}
               onClick={onMsgsClick}
@@ -934,6 +966,7 @@ export function App() {
                   highlightable
                   folded={folded}
                   onUnfold={(id) => open && reveal(open.conversation.id, id)}
+                  onFold={foldOne}
                 />
                 {mainError && <p role="alert" className="error">{mainError}</p>}
                 <div ref={endRef} />
@@ -946,9 +979,12 @@ export function App() {
                 onOpen={(t) => void openBranch(t)}
                 onAskAnother={askAnother}
                 info={branchInfo}
+                nameOf={branchName}
                 compact={marginOn}
                 hoverKey={hoverKey}
                 onHover={setHoverKey}
+                peek={peek}
+                onPeek={setPeek}
               />
             </div>
 

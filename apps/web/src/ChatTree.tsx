@@ -1,4 +1,5 @@
 import type { Thread } from "@study-tree/contracts";
+import { branchName } from "./names.ts";
 import { shorten, type OutlineItem } from "./outline.ts";
 
 /**
@@ -21,12 +22,12 @@ export function ChatTree(props: {
         type="button"
         className={b.id === props.openBranchId ? "row br here" : "row br"}
         aria-current={b.id === props.openBranchId ? "true" : undefined}
-        aria-label={`Branch: ${b.title}`}
+        aria-label={`Branch: ${branchName(b)}`}
         onClick={() => props.onOpenBranch(b)}
-        title={b.title}
+        title={branchName(b)}
       >
         <span className="leaf" aria-hidden="true" />
-        <span className="txt">{b.title}</span>
+        <span className="txt">{branchName(b)}</span>
       </button>
     </li>
   );

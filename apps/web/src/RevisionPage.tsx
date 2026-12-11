@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { branchName } from "./names.ts";
 import type { KeyPoints, RevisionItem, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { ago } from "./places.ts";
@@ -84,8 +85,8 @@ export function RevisionPage(props: {
           </h2>
           <div className="rev-cards">
             {groups.get(name)!.map((i) => (
-              <article key={i.thread.id} className="rev-card" aria-label={i.thread.title}>
-                <h3>{i.thread.title}</h3>
+              <article key={i.thread.id} className="rev-card" aria-label={branchName(i.thread)}>
+                <h3>{branchName(i.thread)}</h3>
                 <p className="rev-from">
                   <span aria-hidden="true">{i.emoji ?? "📄"}</span> {i.conversationTitle}
                 </p>

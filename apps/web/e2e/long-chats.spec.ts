@@ -96,22 +96,30 @@ test("1b: inside a long answer the question stays in view, and takes you back to
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeInViewport();
 });
 
-test("2a, 2b: two branches on the same words share one numbered note; Ask another; tabs switch in the card", async ({ page }) => {
+test("A, 2b: two branches on the same words share one twig and one peek; Ask another; tabs switch in the card", async ({ page }) => {
   await newChat(page);
   await ask(page, `share ${Date.now()}`);
   await branchWith(page, 0, "one");
   await branch(page).getByRole("button", { name: "Close branch" }).click();
   await branchWith(page, 0, "two");
   await branch(page).getByRole("button", { name: "Close branch" }).click();
-  const note = page.locator(".sn");
-  await expect(note).toHaveCount(1);
-  await expect(page.locator(".sn-badge")).toHaveCount(1);
-  await expect(note.locator(".sn-title")).toHaveText(["Fake: one", "Fake: two"]);
-  await expect(note.locator(".sn-row small").first()).toHaveText("1 answer");
-  await page.locator(".sn-badge").hover();
-  await expect(note).toHaveClass(/\bon\b/);
-
-  await note.locator(".sn-row").first().click();
+  const twig = page.locator(".twig");
+  await expect(twig).toHaveCount(1);
+  await expect(twig.locator(".leaf")).toHaveCount(2);
+  await twig.hover(); // hovering opens the peek after a moment
+  const peek = page.getByRole("dialog", { name: "Branches from “Fake”" });
+  await expect(peek.locator(".peek-name")).toHaveText(["Fake: one", "Fake: two"]);
+  await expect(peek.locator(".peek-ans")).toHaveCount(2);
+  await page.mouse.move(5, 5);
+  await expect(peek).toHaveCount(0); // and closes when you move away
+  // Clicking words with two branches shows the peek, so you can choose.
+  const words = (await page.getByRole("main").getByRole("article", { name: "Answer" }).first().locator("[data-highlightable]").boundingBox())!;
+  await page.mouse.click(words.x + 8, words.y + 12);
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await twig.click();
+  await peek.locator(".peek-open").first().click();
   const tabs = branch(page).getByRole("navigation", { name: "Branches from these words" });
   await expect(tabs.getByRole("button")).toHaveText(["Fake: one", "Fake: two", "+ Ask another"]);
   await tabs.getByRole("button", { name: "Fake: two" }).click();
@@ -121,4 +129,21 @@ test("2a, 2b: two branches on the same words share one numbered note; Ask anothe
   await branch(page).getByRole("textbox", { name: "Your question about the highlight" }).fill("three");
   await branch(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(tabs.getByRole("button")).toHaveText(["Fake: one", "Fake: two", "Fake: three", "+ Ask another"]);
+});
+
+test("Part 1: any question can be folded by hand, the latest too; it stays folded after a reload", async ({ page }) => {
+  await newChat(page);
+  const stamp = Date.now();
+  await ask(page, `hand one ${stamp}`);
+  await ask(page, `hand two ${stamp}`);
+  await expect(folded(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Fold question 2" }).click();
+  await expect(folded(page)).toHaveCount(1);
+  await expect(folded(page).locator(".q-text")).toHaveText(`hand two ${stamp}`);
+  await page.reload();
+  await expect(folded(page)).toHaveCount(1);
+  await folded(page).getByRole("button").first().click();
+  await expect(folded(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Fold question 1" }).click();
+  await expect(folded(page).locator(".q-text")).toHaveText(`hand one ${stamp}`);
 });

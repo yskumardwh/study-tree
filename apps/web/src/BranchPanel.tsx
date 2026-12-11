@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { branchName } from "./names.ts";
 import { DRAW_IT_QUESTION, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
@@ -147,7 +148,7 @@ export function BranchPanel(props: {
               className={s.id === thread.id ? "on" : undefined}
               onClick={() => s.id !== thread.id && props.onPickSibling(s)}
             >
-              {s.title}
+              {branchName(s)}
             </button>
           ))}
         <button type="button" className="add" onClick={props.onAskAnother} title="Start another branch on the same words">
@@ -175,7 +176,7 @@ export function BranchPanel(props: {
             </form>
           ) : (
             <>
-              <h2>{thread.title}</h2>
+              <h2>{branchName(thread)}</h2>
               <button type="button" className="icon" aria-label="Rename branch" title="Rename branch" onClick={() => setEditing(true)}>
                 ✎
               </button>

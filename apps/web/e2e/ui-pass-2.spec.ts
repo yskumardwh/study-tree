@@ -61,19 +61,21 @@ test("1: your question is a title strip; Claude's headings stay at reading size"
   expect(sizes.heading).toBe(sizes.body);
 });
 
-test("2: a branch gets a numbered margin note; the note opens it; with the card open only the number shows", async ({ page }) => {
+test("2: a branch gets a leaf in the margin; its peek opens it; with the card open the leaf is small", async ({ page }) => {
   await newChat(page);
   await ask(page, `margin tabs ${Date.now()}`);
   const panel = await branchOn(page, 0, "Fake", "why tabs?");
   await panel.getByRole("button", { name: "Close branch" }).click();
-  const note = page.locator(".sn");
-  await expect(note.locator(".sn-title")).toHaveText("Fake: why tabs?"); // a short question is joined to the highlighted words
-  await expect(note.locator(".sn-num")).toHaveText("1");
-  await expect(page.locator(".sn-badge")).toHaveText("1");
-  await note.locator(".sn-row").click();
+  const twig = page.locator(".twig");
+  await expect(twig.locator(".leaf")).toHaveCount(1);
+  await twig.click();
+  const peek = page.getByRole("dialog", { name: "Branches from “Fake”" });
+  await expect(peek.locator(".peek-name")).toHaveText("Fake: why tabs?"); // a short question is joined to the highlighted words
+  await expect(peek.locator(".peek-ans")).toContainText("Fake answer to:");
+  await peek.getByRole("button", { name: /Fake: why tabs?/ }).click();
   await expect(panel).toBeVisible();
-  await expect(note).toHaveCount(0); // the card fills the margin: no notes, just the number
-  await expect(page.locator(".sn-badge.on")).toHaveCount(1);
+  await expect(peek).toHaveCount(0);
+  await expect(page.locator(".twig.compact")).toHaveCount(1); // the card fills the margin
   await expect(page.locator(".mb-arrow")).toBeVisible();
 });
 

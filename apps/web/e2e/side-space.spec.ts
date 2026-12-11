@@ -51,7 +51,7 @@ test("A: on a wide screen the branch is a card in the margin, beside its highlig
   await expect(card.getByRole("article", { name: "Answer" })).toContainText("why?");
   await card.getByRole("button", { name: "Close branch" }).click();
   await expect(card).toHaveCount(0);
-  await expect(page.locator(".sn")).toHaveCount(1); // back to a margin note
+  await expect(page.locator(".twig")).toHaveCount(1); // back to a leaf in the margin
 });
 
 test("A: where there is no room the branch is still the side panel", async ({ page }) => {
@@ -81,7 +81,7 @@ test("1: long code spreads into the left margin; short code stays in the column;
   expect(scroll).toBeLessThanOrEqual(0);
 });
 
-test("2: a branch's key points show in its margin note", async ({ page }) => {
+test("2: a branch's key points show in its peek", async ({ page }) => {
   await newChat(page);
   await ask(page, `notes ${Date.now()}`);
   await select(page);
@@ -91,9 +91,10 @@ test("2: a branch's key points show in its margin note", async ({ page }) => {
   await branch(page).getByRole("button", { name: "What I learned" }).click();
   await expect(branch(page).getByRole("region", { name: "What I learned" }).getByRole("listitem")).toHaveCount(3);
   await branch(page).getByRole("button", { name: "Close branch" }).click();
-  const note = page.locator(".sn");
-  await expect(note.locator(".sn-points li")).toHaveText(["This branch had 2 messages.", "It started from: Fake", "Fake point three."]);
-  await note.locator(".sn-points").click();
+  await page.locator(".twig").click();
+  const peek = page.getByRole("dialog", { name: /Branches from/ });
+  await expect(peek.locator(".peek-points li")).toHaveText(["This branch had 2 messages.", "It started from: Fake", "Fake point three."]);
+  await peek.locator(".peek-open").click();
   await expect(branch(page)).toBeVisible();
 });
 
