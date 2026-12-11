@@ -196,3 +196,15 @@ test("10: on a narrow window a shade sits behind the branch; clicking it closes 
   await page.mouse.click(40, 400); // on the shade, left of the panel
   await expect(panel).toBeHidden();
 });
+
+test("only the chat scrolls, never the whole page, even in a long chat", async ({ page }) => {
+  // Hidden screen-reader labels ("You", "AI", diagram text) once stretched the page in long chats: two scrollbars.
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await newChat(page);
+  const stamp = Date.now();
+  for (let i = 1; i <= 5; i++) await ask(page, `long chat ${i} ${stamp}`);
+  await ask(page, `and a diagram [diagram] ${stamp}`);
+  await expect(page.getByRole("main").getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("main").locator(".msgs").evaluate((el) => el.scrollTo(0, 0));
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(500);
+});

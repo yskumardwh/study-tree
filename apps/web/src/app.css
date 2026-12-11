@@ -75,10 +75,12 @@ button {
 }
 
 /* ---------- Layout ---------- */
+/* The app fills the window and never scrolls as a page; only the chat, the branch and the sidebar list scroll. */
 .shell {
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   height: 100vh;
+  overflow: hidden;
 }
 
 .shell.no-side {
@@ -399,6 +401,8 @@ nav {
 .msgs {
   flex: 1;
   overflow: auto;
+  /* Screen-reader-only text inside (position: absolute) stays in here instead of stretching the page. */
+  position: relative;
   padding: 8px 24px 32px;
 }
 
