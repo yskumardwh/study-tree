@@ -380,3 +380,47 @@ describe("try again (fix 5)", () => {
     expect(again.statusCode).toBe(400);
   });
 });
+
+describe("chat names (UX review item 2)", () => {
+  async function ask(app: ReturnType<typeof buildApp>, threadId: string, content: string) {
+    const res = await app.inject({ method: "POST", url: `/api/threads/${threadId}/messages`, payload: { content } });
+    return parseEvents(res.payload).find((e) => e.type === "done");
+  }
+
+  it("skips greetings and one-word replies, then names the chat after the first real question", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const hi = await ask(app, mainThread.id, "Hi!");
+    expect(hi?.type === "done" && hi.conversation.title).toBe("New chat");
+    const real = await ask(app, mainThread.id, "what is RAG");
+    expect(real?.type === "done" && real.conversation.title).toBe("what is RAG");
+    const later = await ask(app, mainThread.id, "and how do embeddings work?");
+    expect(later?.type === "done" && later.conversation.title).toBe("what is RAG");
+  });
+
+  it("can be renamed, and a name you gave is kept", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const res = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { title: "  RAG notes " } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().conversation.title).toBe("RAG notes");
+    const done = await ask(app, mainThread.id, "what is RAG");
+    expect(done?.type === "done" && done.conversation.title).toBe("RAG notes");
+    const bad = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { title: " " } });
+    expect(bad.statusCode).toBe(400);
+    const missing = await app.inject({ method: "PATCH", url: "/api/conversations/nope", payload: { title: "x" } });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it("renames an old chat called 'hi' after its first real question, without moving it in the list", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const older = await store.createConversation();
+    const newer = await store.createConversation();
+    await store.addMessage({ threadId: older.mainThread.id, role: "user", content: "hi", status: "complete" });
+    await store.addMessage({ threadId: older.mainThread.id, role: "user", content: "what is RAG", status: "complete" });
+    await db.query("UPDATE conversations SET title = 'hi', updated_at = now() - interval '1 day' WHERE id = $1", [older.conversation.id]);
+    await db.query("UPDATE conversations SET title = 'yes' WHERE id = $1", [newer.conversation.id]); // no real question yet
+    const list = (await app.inject({ method: "GET", url: "/api/conversations" })).json().conversations;
+    expect(list.map((c: { title: string }) => c.title)).toEqual(["yes", "what is RAG"]);
+  });
+});

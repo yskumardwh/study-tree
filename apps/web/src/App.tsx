@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import type { Conversation, HealthResponse, Message, SendMessageBody, Thread } from "@study-tree/contracts";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type Message, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { ChatTree } from "./ChatTree.tsx";
-import { applyMarks, clearMarks, markAt, type Mark } from "./marks.ts";
-import { buildOutline } from "./outline.ts";
+import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
+import { buildOutline, visibleOutline } from "./outline.ts";
 import { Composer, MessageList } from "./parts.tsx";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
@@ -25,6 +25,19 @@ interface OpenBranch {
 }
 
 const LAST_CHAT = "study-tree:last-conversation";
+const SIDE_HIDDEN = "study-tree:sidebar-hidden";
+/** Item 10: below this width a branch hides the sidebar while it is open, to give the chat room. */
+const ROOMY = 1360;
+
+/** "claude-sonnet-5-5" → "Claude Sonnet 5.5" (item 8). */
+export function modelName(health: HealthResponse): string {
+  if (health.provider === "fake") return "Fake answers (no AI)";
+  if (!health.model) return health.provider;
+  const parts = health.model.split("-");
+  const words = parts.filter((p) => !/^\d+$/.test(p)).map((p) => p[0]!.toUpperCase() + p.slice(1));
+  const version = parts.filter((p) => /^\d+$/.test(p) && p.length < 4).join(".");
+  return [...words, version].filter(Boolean).join(" ");
+}
 
 export function App() {
   const [health, setHealth] = useState<Health>({ kind: "checking" });
@@ -35,12 +48,16 @@ export function App() {
   const [view, setView] = useState<"chat" | "map">("chat");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [markHover, setMarkHover] = useState<string | null>(null);
+  const [sideHidden, setSideHidden] = useState(() => localStorage.getItem(SIDE_HIDDEN) === "1");
+  const [renaming, setRenaming] = useState<string | null>(null);
   const streams = useStreams();
   // Errors from actions that are not a stream (e.g. creating a branch).
   const [actionError, setActionError] = useState<string | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const marksRef = useRef<Mark[]>([]);
+  // The sidebar was hidden by a branch opening (not by the learner): it comes back when the branch closes.
+  const autoHidden = useRef(false);
   // Every switch of chat (or branch) gets a number; a slow load that finishes after a newer switch is ignored.
   const navSeq = useRef(0);
   const branchSeq = useRef(0);
@@ -52,17 +69,33 @@ export function App() {
     return conversations;
   }, []);
 
+  const showSidebar = useCallback((show: boolean) => {
+    autoHidden.current = false;
+    setSideHidden(!show);
+    localStorage.setItem(SIDE_HIDDEN, show ? "0" : "1");
+  }, []);
+
+  const closeBranch = useCallback(() => {
+    branchSeq.current += 1;
+    setBranch(null);
+    if (autoHidden.current) {
+      autoHidden.current = false;
+      setSideHidden(false);
+    }
+  }, []);
+
   const openConversation = useCallback(async (id: string) => {
     const seq = ++navSeq.current;
     setLoadError(null);
     setActionError(null);
-    setBranch(null);
+    closeBranch();
     setPending(null);
+    setRenaming(null);
     const detail = await api.getConversation(id);
     if (seq !== navSeq.current) return;
     setOpen(detail);
     localStorage.setItem(LAST_CHAT, id);
-  }, []);
+  }, [closeBranch]);
 
   useEffect(() => {
     api.health()
@@ -94,6 +127,17 @@ export function App() {
     return () => document.removeEventListener("selectionchange", onChange);
   }, []);
 
+  // Item 10: Esc closes the branch (but not while a dialog or the rename box has it).
+  useEffect(() => {
+    if (!branch) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      closeBranch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [branch, closeBranch]);
+
   // Fix 3: mark the text every branch came from.
   useEffect(() => {
     if (view !== "chat" || !msgsRef.current || !open) {
@@ -102,10 +146,11 @@ export function App() {
       return;
     }
     marksRef.current = applyMarks(msgsRef.current, open.branches);
-  }, [open, view, mainStreaming]);
+  }, [open, view, mainStreaming, sideHidden, branch === null]);
   useEffect(() => clearMarks, []);
 
-  const outline = useMemo(() => buildOutline(open?.messages ?? [], open?.branches ?? []), [open?.messages, open?.branches]);
+  const fullOutline = useMemo(() => buildOutline(open?.messages ?? [], open?.branches ?? []), [open?.messages, open?.branches]);
+  const outline = useMemo(() => visibleOutline(fullOutline), [fullOutline]);
 
   const branchesByMessage = useMemo(() => {
     const map = new Map<string, Thread[]>();
@@ -115,6 +160,12 @@ export function App() {
     }
     return map;
   }, [open?.branches]);
+
+  /** Item 11: the question number a branch came from. */
+  const branchFrom = useMemo(() => {
+    const id = branch?.thread.anchor?.messageId;
+    return fullOutline.find((it) => it.answer?.id === id)?.number ?? null;
+  }, [fullOutline, branch?.thread.anchor?.messageId]);
 
   /** Fix 3: a new selection that overlaps a branch's highlight offers that branch. */
   const existingForPending = useMemo(() => {
@@ -133,8 +184,9 @@ export function App() {
     if (creatingRef.current) return creatingRef.current;
     const seq = ++navSeq.current;
     setLoadError(null);
-    setBranch(null);
+    closeBranch();
     setPending(null);
+    setRenaming(null);
     setView("chat");
     const p = api.createConversation().then((created) => {
       const fresh: Open = { ...created, messages: [], branches: [] };
@@ -188,6 +240,15 @@ export function App() {
     await refreshList();
   }
 
+  /** Item 10: on a laptop-size window a branch takes the sidebar's room while it is open. */
+  function showBranch(b: OpenBranch) {
+    setBranch(b);
+    if (!sideHidden && window.innerWidth < ROOMY) {
+      autoHidden.current = true;
+      setSideHidden(true);
+    }
+  }
+
   async function askAboutHighlight() {
     if (!pending || !open) return;
     const { messageId, start, end, quote } = pending;
@@ -198,7 +259,7 @@ export function App() {
     try {
       const { thread } = await api.createBranch(open.mainThread.id, { messageId, start, end, quote });
       setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
-      if (seq === branchSeq.current) setBranch({ thread, messages: [] });
+      if (seq === branchSeq.current) showBranch({ thread, messages: [] });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
@@ -209,13 +270,33 @@ export function App() {
     setPending(null);
     window.getSelection()?.removeAllRanges();
     const detail = await api.getThread(t.id);
-    if (seq === branchSeq.current) setBranch(detail);
+    if (seq === branchSeq.current) showBranch(detail);
   }
 
   async function renameBranch(title: string) {
     if (!branch) return;
     const { thread } = await api.renameThread(branch.thread.id, title);
     replaceBranchThread(thread);
+  }
+
+  async function saveChatName(e: FormEvent) {
+    e.preventDefault();
+    const title = renaming?.trim();
+    if (!open || !title) return;
+    try {
+      const { conversation } = await api.renameConversation(open.conversation.id, title);
+      setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+      setRenaming(null);
+      await refreshList();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function flashElement(el: HTMLElement) {
+    el.classList.remove("flash");
+    void el.offsetWidth; // restart the animation
+    el.classList.add("flash");
   }
 
   /** From the tree or the map: show that question in the chat. */
@@ -225,10 +306,24 @@ export function App() {
       const el = document.getElementById(`msg-${messageId}`);
       if (!el) return;
       el.scrollIntoView({ block: "center" });
-      el.classList.remove("flash");
-      void el.offsetWidth; // restart the animation
-      el.classList.add("flash");
+      flashElement(el);
     });
+  }
+
+  /** Item 11: from a branch back to the words it came from; they light up for a moment. */
+  function showBranchSource() {
+    if (!branch) return;
+    const id = branch.thread.id;
+    setView("chat");
+    window.setTimeout(() => {
+      const mark = marksRef.current.find((m) => m.branch.id === id);
+      if (mark) {
+        mark.range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+        flashRange(mark.range);
+      } else if (branch.thread.anchor) {
+        jumpTo(branch.thread.anchor.messageId);
+      }
+    }, 60);
   }
 
   function onMsgsClick(e: MouseEvent<HTMLDivElement>) {
@@ -246,64 +341,106 @@ export function App() {
   const mainError = loadError ?? actionError ?? streams.errorOf(open?.mainThread.id);
   const questions = outline.length;
   const branchCount = open?.branches.length ?? 0;
+  const empty = !open || open.messages.length === 0;
+  const shellClass = ["shell", sideHidden && "no-side", branch && "with-branch"].filter(Boolean).join(" ");
 
   return (
-    <div className={branch ? "shell with-branch" : "shell"}>
-      <aside className="side">
-        <div className="brand">
-          <span className="logo" aria-hidden="true" />
-          Study tree
-        </div>
-        <button type="button" className="newchat" onClick={() => void newChat()}>
-          + New chat
-        </button>
-        <nav aria-label="Chats">
-          <h2 className="side-head">Chats</h2>
-          {conversations.length === 0 && <p className="muted">No chats yet.</p>}
-          <ul className="chat-list">
-            {conversations.map((c) => {
-              const on = c.id === open?.conversation.id;
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    className={on ? "chat-link on" : "chat-link"}
-                    aria-current={on ? "page" : undefined}
-                    aria-expanded={on && outline.length > 0 ? true : undefined}
-                    onClick={() => void openConversation(c.id)}
-                  >
-                    {c.title}
-                  </button>
-                  {on && (
-                    <ChatTree
-                      items={outline}
-                      openBranchId={branch?.thread.id ?? null}
-                      onJump={jumpTo}
-                      onOpenBranch={(t) => void openBranch(t)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-        <p role="status" className={`status ${health.kind}`}>
-          {health.kind === "checking" && "Checking the server…"}
-          {health.kind === "ok" &&
-            `Server: ok (${health.health.provider} provider${health.health.model ? `, ${health.health.model}` : ""})`}
-          {health.kind === "down" && "Server: not reachable"}
-        </p>
-      </aside>
+    <div className={shellClass}>
+      {!sideHidden && (
+        <aside className="side">
+          <div className="brand">
+            <span className="logo" aria-hidden="true" />
+            <span className="brand-name">Study tree</span>
+            <button type="button" className="icon" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => showSidebar(false)}>
+              «
+            </button>
+          </div>
+          <button type="button" className="newchat" onClick={() => void newChat()}>
+            New chat
+          </button>
+          <nav aria-label="Chats">
+            <h2 className="side-head">Chats</h2>
+            {conversations.length === 0 && <p className="muted">No chats yet.</p>}
+            <ul className="chat-list">
+              {conversations.map((c) => {
+                const on = c.id === open?.conversation.id;
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className={on ? "chat-link on" : "chat-link"}
+                      aria-current={on ? "page" : undefined}
+                      aria-expanded={on && outline.length > 0 ? true : undefined}
+                      onClick={() => void openConversation(c.id)}
+                    >
+                      {c.title}
+                    </button>
+                    {on && (
+                      <ChatTree
+                        items={outline}
+                        openBranchId={branch?.thread.id ?? null}
+                        onJump={jumpTo}
+                        onOpenBranch={(t) => void openBranch(t)}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <p
+            role="status"
+            className={`status ${health.kind}`}
+            title={health.kind === "ok" ? `Server ok: ${health.health.provider} provider${health.health.model ? `, ${health.health.model}` : ""}` : undefined}
+          >
+            <span className="dot" aria-hidden="true" />
+            {health.kind === "checking" && "Connecting…"}
+            {health.kind === "ok" && modelName(health.health)}
+            {health.kind === "down" && "Can't reach the server. Is pnpm dev running?"}
+          </p>
+        </aside>
+      )}
 
       <main className="main">
         <header className="head">
+          {sideHidden && (
+            <button type="button" className="icon menu" aria-label="Show sidebar" title="Show sidebar" onClick={() => showSidebar(true)}>
+              ☰
+            </button>
+          )}
           <div className="head-title">
-            <h1>{open?.conversation.title ?? "Study tree"}</h1>
-            {open && questions > 0 && (
-              <span className="head-meta">
-                {questions} {questions === 1 ? "question" : "questions"} · {branchCount}{" "}
-                {branchCount === 1 ? "branch" : "branches"}
-              </span>
+            {renaming !== null ? (
+              <form className="rename" onSubmit={(e) => void saveChatName(e)}>
+                <input
+                  aria-label="Chat title"
+                  value={renaming}
+                  maxLength={120}
+                  autoFocus
+                  onChange={(e) => setRenaming(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setRenaming(null);
+                    }
+                  }}
+                />
+                <button type="submit">Save</button>
+              </form>
+            ) : (
+              <>
+                <h1>{open?.conversation.title ?? "Study tree"}</h1>
+                {open && (
+                  <button type="button" className="icon" aria-label="Rename chat" title="Rename chat" onClick={() => setRenaming(open.conversation.title)}>
+                    ✎
+                  </button>
+                )}
+                {open && questions > 0 && (
+                  <span className="head-meta">
+                    {questions} {questions === 1 ? "question" : "questions"}, {branchCount}{" "}
+                    {branchCount === 1 ? "branch" : "branches"}
+                  </span>
+                )}
+              </>
             )}
           </div>
           {open && (
@@ -333,9 +470,10 @@ export function App() {
               onMouseMove={onMsgsMove}
             >
               <div className="col">
-                {!open && <p className="muted">Start a new chat, or ask your first question below.</p>}
-                {open && open.messages.length > 0 && open.branches.length === 0 && (
-                  <p className="tip">Tip: select any part of an answer to ask about it in a side branch.</p>
+                {empty && mainStreaming === null && (
+                  <p className="empty">
+                    Ask your first question. Then select any part of an answer to ask about it on the side.
+                  </p>
                 )}
                 <MessageList
                   messages={open?.messages ?? []}
@@ -343,6 +481,7 @@ export function App() {
                   branchesByMessage={branchesByMessage}
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
+                  onDrawIt={() => void sendMain({ content: DRAW_IT_QUESTION })}
                   highlightable
                 />
                 {mainError && <p role="alert" className="error">{mainError}</p>}
@@ -352,7 +491,8 @@ export function App() {
 
             <Composer
               label="Your message"
-              placeholder="Ask a question… (Enter to send, Shift+Enter for a new line)"
+              placeholder="Ask a question"
+              hint
               busy={mainStreaming !== null}
               onSend={(text) => void sendMain({ content: text })}
               onStop={() => open && streams.stop(open.mainThread.id)}
@@ -361,6 +501,7 @@ export function App() {
         )}
       </main>
 
+      {branch && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
       {branch && (
         <BranchPanel
           thread={branch.thread}
@@ -368,11 +509,13 @@ export function App() {
           streaming={sideStreaming}
           error={streams.errorOf(branch.thread.id)}
           busy={sideStreaming !== null}
+          fromNumber={branchFrom}
+          onShowSource={showBranchSource}
           onSend={(text) => void sendBranch({ content: text })}
           onRetry={(m) => void sendBranch({ retryMessageId: m.id })}
           onStop={() => streams.stop(branch.thread.id)}
           onRename={renameBranch}
-          onClose={() => setBranch(null)}
+          onClose={closeBranch}
         />
       )}
 

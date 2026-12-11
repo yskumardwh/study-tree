@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function newChat(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "+ New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("New chat");
 }
 
@@ -77,7 +77,7 @@ test("selecting text that already has a branch offers to open it instead of maki
   await selectInAnswer(page, 0, "answer");
   await page.getByRole("button", { name: "Open existing branch" }).click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("what is a fake answer here?");
-  await expect(page.getByRole("main").getByRole("button", { name: /^↳/ })).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("button", { name: /^Branch: / })).toHaveCount(1);
 });
 
 test("a question with no answer can be tried again, without a second copy", async ({ page }) => {
@@ -109,8 +109,8 @@ test("the outline tree lists the questions and their branches, and jumps to them
   await panel.getByRole("button", { name: "Close branch" }).click();
 
   const outline = page.getByRole("navigation", { name: "Chats" }).getByRole("list", { name: "Chat outline" });
-  await expect(outline.getByRole("button")).toHaveText([`?first ${stamp}`, "↳why is the first answer fake?", `?second ${stamp}`]);
-  await expect(page.getByRole("main").getByText("2 questions · 1 branch")).toBeVisible();
+  await expect(outline.getByRole("button")).toHaveText([`1first ${stamp}`, "why is the first answer fake?", `2second ${stamp}`]);
+  await expect(page.getByRole("main").getByText("2 questions, 1 branch")).toBeVisible();
 
   await outline.getByRole("button", { name: "why is the first answer fake?" }).click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("why is the first answer fake?");
@@ -196,7 +196,8 @@ test("the map moves like a canvas: drag, wheel, zoom buttons, keys", async ({ pa
   await page.keyboard.press("+");
   await expect(zoom.locator("output")).toHaveText("120%");
 
-  // After all that, a box is still a button.
+  // After all that (and Fit, so the box is fully in view), a box is still a button.
+  await page.keyboard.press("0");
   await node.click();
   await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Chat" })).toHaveAttribute("aria-pressed", "true");
 });

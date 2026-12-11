@@ -9,6 +9,8 @@ export interface PendingHighlight {
   left: number;
 }
 
+import { offsetAt, readableText } from "./anchorText.ts";
+
 const MAX_QUOTE = 2000;
 
 /**
@@ -26,14 +28,13 @@ export function readHighlight(container: HTMLElement): PendingHighlight | null {
   const answer = answerOf(range.startContainer);
   if (!answer || answer !== answerOf(range.endContainer) || !container.contains(answer)) return null;
   const messageId = answer.dataset.messageId;
-  const raw = range.toString();
+  // Positions count only the answer's readable text (not code-block buttons or diagrams: anchorText.ts).
+  const from = offsetAt(answer, range.startContainer, range.startOffset);
+  const to = offsetAt(answer, range.endContainer, range.endOffset);
+  const raw = readableText(answer).slice(from, to);
   const quote = raw.trim().slice(0, MAX_QUOTE);
   if (!messageId || !quote) return null;
-
-  const before = document.createRange();
-  before.selectNodeContents(answer);
-  before.setEnd(range.startContainer, range.startOffset);
-  const start = before.toString().length + (raw.length - raw.trimStart().length);
+  const start = from + (raw.length - raw.trimStart().length);
   const box = range.getBoundingClientRect();
   return { messageId, start, end: start + quote.length, quote, top: box.bottom + 6, left: box.left + box.width / 2 };
 }

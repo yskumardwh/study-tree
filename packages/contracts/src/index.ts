@@ -94,3 +94,28 @@ export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
 ]);
 export type StreamEvent = z.infer<typeof StreamEvent>;
+
+export const RenameConversationBody = RenameThreadBody;
+export type RenameConversationBody = z.infer<typeof RenameConversationBody>;
+
+export const ConversationResponse = z.object({ conversation: Conversation });
+export type ConversationResponse = z.infer<typeof ConversationResponse>;
+
+/**
+ * Greetings and one-word replies ("hi", "yes", "ok thanks"): not real questions (UX review 10 Dec, items 2–3).
+ * They never name a chat, and they stay out of the outline tree and the map unless a branch hangs off their answer.
+ */
+const SMALL_TALK = new Set([
+  "hi", "hii", "hiya", "hello", "hey", "hey there", "hi there", "hello there", "yo", "good morning", "good evening",
+  "yes", "yeah", "yep", "yup", "y", "no", "nope", "ok", "okay", "k", "kk", "sure", "fine", "alright", "right",
+  "thanks", "thank you", "thx", "ty", "ok thanks", "okay thanks", "thanks a lot", "cool", "nice", "great", "good",
+  "awesome", "got it", "i see", "makes sense", "hmm", "hm", "done", "continue", "go on", "next", "more", "test",
+]);
+
+export function isSmallTalk(text: string): boolean {
+  const plain = text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  return plain === "" || SMALL_TALK.has(plain);
+}
+
+/** Sent by the "Draw it" button under the latest answer (UX review item 13). */
+export const DRAW_IT_QUESTION = "Draw a small diagram of your last answer.";

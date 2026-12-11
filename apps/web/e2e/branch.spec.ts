@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function chatWithOneAnswer(page: Page, question: string) {
   await page.goto("/");
-  await page.getByRole("button", { name: "+ New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
   const main = page.getByRole("main");
   await main.getByRole("textbox", { name: "Your message" }).fill(question);
   await main.getByRole("button", { name: "Send", exact: true }).click();
@@ -60,11 +60,11 @@ test("highlight part of an answer, ask about it in a side branch, and find the b
   // Close it, then reopen it from the link under the answer; after a reload too.
   await branch.getByRole("button", { name: "Close branch" }).click();
   await expect(branch).toBeHidden();
-  await main.getByRole("button", { name: "↳ why is it fake?" }).click();
+  await main.getByRole("button", { name: "Branch: why is it fake?" }).click();
   await expect(branch.getByRole("article", { name: "Answer" })).toContainText("why is it fake?");
 
   await page.reload();
-  await main.getByRole("button", { name: "↳ why is it fake?" }).click();
+  await main.getByRole("button", { name: "Branch: why is it fake?" }).click();
   await expect(branch.getByRole("figure", { name: "You highlighted" }).getByRole("blockquote")).toHaveText("answer to");
   await expect(branch.getByRole("article", { name: "Your message" })).toHaveText("Youwhy is it fake?");
 });
@@ -82,14 +82,14 @@ test("a branch can be renamed", async ({ page }) => {
   await branch.getByRole("textbox", { name: "Branch title" }).fill("Chunk sizes");
   await branch.getByRole("button", { name: "Save" }).click();
   await expect(branch.getByRole("heading", { level: 2 })).toHaveText("Chunk sizes");
-  await expect(main.getByRole("button", { name: "↳ Chunk sizes" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Branch: Chunk sizes" })).toBeVisible();
 });
 
 test("only text inside an answer can start a branch", async ({ page }) => {
   const question = `selection test ${Date.now()}`;
   const main = await chatWithOneAnswer(page, question);
   // Selecting the learner's own question offers nothing.
-  await main.getByRole("article", { name: "Your message" }).locator(".bubble").evaluate((el) => {
+  await main.getByRole("article", { name: "Your message" }).locator(".q-text").evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     window.getSelection()!.removeAllRanges();
@@ -135,7 +135,7 @@ test("a second branch can be asked while the first is still answering", async ({
   await expect(branch.getByRole("article", { name: "Answer" })).toContainText("second branch question here");
 
   // The first branch finished on its own.
-  await page.getByRole("main").getByRole("button", { name: "↳ first branch question here" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Branch: first branch question here" }).click();
   await expect(branch.getByRole("article", { name: "Answer" })).toContainText("first branch question here");
   await expect(branch.getByRole("article", { name: "Answer" })).not.toHaveAttribute("aria-busy", "true");
 });

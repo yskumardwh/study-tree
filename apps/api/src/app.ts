@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 import {
   ConversationDetail,
   ConversationList,
+  ConversationResponse,
+  RenameConversationBody,
   CreateBranchBody,
   CreatedConversation,
   HealthResponse,
@@ -26,6 +28,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   });
 
   app.get("/api/conversations", async () => {
+    await store.fixSmallTalkTitles();
     return ConversationList.parse({ conversations: await store.listConversations() });
   });
 
@@ -40,6 +43,15 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     const messages = await store.listMessages(found.mainThread.id);
     const branches = await store.listBranches(found.conversation.id);
     return ConversationDetail.parse({ ...found, messages, branches });
+  });
+
+  /** Chat names are editable (UX review item 2). */
+  app.patch<{ Params: { id: string } }>("/api/conversations/:id", async (req, reply) => {
+    const parsed = RenameConversationBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters." });
+    const conversation = await store.renameConversation(req.params.id, parsed.data.title);
+    if (!conversation) return reply.code(404).send({ error: "Conversation not found" });
+    return ConversationResponse.parse({ conversation });
   });
 
   /** Highlight to ask (F2): a branch anchored to text in one main-chat message. */
@@ -102,8 +114,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     } else {
       question = parsed.data.content;
     }
-    // Only the main chat's first question names the chat; a branch's first question names the branch.
-    const isFirst = thread.kind === "main" && history.length === 0;
+    // Main-chat questions can name the chat (the first real one does); a branch's first question names the branch.
+    const nameFrom = thread.kind === "main" ? question : undefined;
     let context;
     if (thread.kind === "branch" && thread.anchor && thread.parentThreadId) {
       context = buildBranchContext({
@@ -154,13 +166,13 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
         threadId: thread.id, role: "assistant", content: text, status,
         model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
       });
-      const conversation = await store.touchConversation(thread.conversationId, isFirst ? question : undefined);
+      const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
     } catch (err) {
       const partial = text.length > 0
         ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted" })
         : null;
-      await store.touchConversation(thread.conversationId, isFirst ? question : undefined);
+      await store.touchConversation(thread.conversationId, nameFrom);
       const shown = err instanceof ShownError
         ? err.message
         : abort.signal.aborted

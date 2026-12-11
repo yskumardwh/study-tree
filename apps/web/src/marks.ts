@@ -1,4 +1,5 @@
 import type { Thread } from "@study-tree/contracts";
+import { rangeAt, readableText } from "./anchorText.ts";
 
 /**
  * Fix 3 (proposal 10 Dec): text that already has a branch is marked in the answer, and clicking it opens the branch.
@@ -14,7 +15,7 @@ const HIGHLIGHT_NAME = "branch-marks";
 
 /** Finds the anchor's text in one answer: by its stored positions first, then by the quote itself. */
 export function locate(answer: HTMLElement, start: number, end: number, quote: string): Range | null {
-  const text = answer.textContent ?? "";
+  const text = readableText(answer);
   let from = start;
   let to = end;
   if (text.slice(from, to).trim() !== quote.trim()) {
@@ -23,23 +24,7 @@ export function locate(answer: HTMLElement, start: number, end: number, quote: s
     from = at;
     to = at + quote.length;
   }
-  const range = document.createRange();
-  let seen = 0;
-  let startSet = false;
-  const walker = document.createTreeWalker(answer, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const len = n.textContent?.length ?? 0;
-    if (!startSet && from < seen + len) {
-      range.setStart(n, from - seen);
-      startSet = true;
-    }
-    if (startSet && to <= seen + len) {
-      range.setEnd(n, to - seen);
-      return range;
-    }
-    seen += len;
-  }
-  return null;
+  return rangeAt(answer, from, to);
 }
 
 /** Marks every branch's highlighted text inside `container`; returns the marks for click matching. */
@@ -56,6 +41,16 @@ export function applyMarks(container: HTMLElement, branches: Thread[]): Mark[] {
     CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...marks.map((m) => m.range)));
   }
   return marks;
+}
+
+let flashTimer = 0;
+
+/** Item 11: "From question 3" shows where a branch came from; its highlight lights up for a moment. */
+export function flashRange(range: Range) {
+  if (!("highlights" in CSS)) return;
+  CSS.highlights.set("branch-flash", new Highlight(range));
+  window.clearTimeout(flashTimer);
+  flashTimer = window.setTimeout(() => CSS.highlights.delete("branch-flash"), 1600);
 }
 
 export function clearMarks() {

@@ -176,17 +176,17 @@ export function ChatMap(props: {
               }),
             )}
           </svg>
-          {rows.map((r, n) => (
+          {rows.map((r) => (
             <button
               key={r.item.question.id}
               type="button"
               className="node"
               style={{ left: QX, top: r.y, width: W, height: H }}
               onClick={() => props.onJump(r.item.question.id)}
-              aria-label={`Question ${n + 1}: ${r.item.question.content}`}
+              aria-label={`Question ${r.item.number}: ${r.item.question.content}`}
             >
               <small>
-                Question {n + 1}
+                Question {r.item.number}
                 {!r.item.answer && <span className="node-tag">no answer</span>}
               </small>
               <span>{shorten(r.item.question.content, 70)}</span>
@@ -203,7 +203,7 @@ export function ChatMap(props: {
                 aria-label={`Branch: ${b.title}`}
                 aria-current={b.id === props.openBranchId ? "true" : undefined}
               >
-                <small>Branch · “{shorten(b.anchor?.quote ?? "", 28)}”</small>
+                <small>Branch from “{shorten(b.anchor?.quote ?? "", 26)}”</small>
                 <span>{shorten(b.title, 70)}</span>
               </button>
             )),
@@ -211,7 +211,7 @@ export function ChatMap(props: {
         </div>
       </div>
       <p id="map-help" className="map-help">
-        Drag to move · Ctrl + wheel to zoom · arrow keys and + / − work too
+        Drag to move. Ctrl + wheel to zoom. Arrow keys and + / − work too.
       </p>
       <div className="map-tools" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" onClick={() => zoomCentre(1 / 1.2)} disabled={view.z <= MIN_ZOOM}>

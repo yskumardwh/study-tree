@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Anchor, Conversation, Message, Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -130,18 +130,44 @@ export class Store {
     return toMessage(res.rows[0]!);
   }
 
-  /** Touch the conversation; the first question becomes its title (named after you, not the AI: F3). */
-  async touchConversation(conversationId: string, firstQuestion?: string): Promise<Conversation> {
+  /**
+   * Touch the conversation. The first real question names it (named after you, not the AI: F3);
+   * greetings and one-word replies are skipped (UX review item 2), and a name you gave it is kept.
+   */
+  async touchConversation(conversationId: string, mainQuestion?: string): Promise<Conversation> {
+    const current = await this.db.query<ConversationRow>("SELECT * FROM conversations WHERE id = $1", [conversationId]);
+    const title = current.rows[0]?.title ?? NEW_CHAT_TITLE;
+    const rename = mainQuestion !== undefined && mainQuestion !== DRAW_IT_QUESTION && !isSmallTalk(mainQuestion) && needsName(title);
     const res = await this.db.query<ConversationRow>(
-      `UPDATE conversations
-         SET updated_at = now(),
-             title = CASE WHEN title = $2 AND $3::text IS NOT NULL THEN $3::text ELSE title END
-       WHERE id = $1 RETURNING *`,
-      [conversationId, NEW_CHAT_TITLE, firstQuestion ? titleFrom(firstQuestion) : null],
+      "UPDATE conversations SET updated_at = now(), title = $2 WHERE id = $1 RETURNING *",
+      [conversationId, rename ? titleFrom(mainQuestion) : title],
     );
     return toConversation(res.rows[0]!);
   }
+
+  async renameConversation(id: string, title: string): Promise<Conversation | null> {
+    const res = await this.db.query<ConversationRow>(
+      "UPDATE conversations SET title = $2 WHERE id = $1 RETURNING *", [id, title],
+    );
+    return res.rows[0] ? toConversation(res.rows[0]) : null;
+  }
+
+  /** Chats named "hi" before item 2: renamed after their first real question, if they have one. Order is kept. */
+  async fixSmallTalkTitles(): Promise<void> {
+    const all = await this.db.query<ConversationRow>("SELECT * FROM conversations");
+    for (const c of all.rows.filter((r) => r.title !== NEW_CHAT_TITLE && isSmallTalk(r.title))) {
+      const qs = await this.db.query<{ content: string }>(
+        `SELECT m.content FROM messages m JOIN threads t ON t.id = m.thread_id
+          WHERE t.conversation_id = $1 AND t.kind = 'main' AND m.role = 'user' ORDER BY m.created_at, m.id`,
+        [c.id],
+      );
+      const real = qs.rows.find((q) => !isSmallTalk(q.content));
+      if (real) await this.db.query("UPDATE conversations SET title = $2 WHERE id = $1", [c.id, titleFrom(real.content)]);
+    }
+  }
 }
+
+const needsName = (title: string) => title === NEW_CHAT_TITLE || isSmallTalk(title);
 
 /**
  * A branch is named after the first question (F3). A very short question ("explain") says little on its own,

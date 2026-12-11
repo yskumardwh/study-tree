@@ -1,0 +1,104 @@
+import { useEffect, useId, useRef, useState } from "react";
+
+/**
+ * Item 13 (UX review 10 Dec): Claude writes a diagram as Mermaid text; this draws it.
+ * Mermaid is large, so it loads only the first time an answer has a diagram.
+ * Strict mode: no scripts, links or HTML in labels. A diagram Mermaid can't read shows as text, with a note.
+ */
+type MermaidApi = typeof import("mermaid").default;
+
+let loader: Promise<MermaidApi> | null = null;
+function loadMermaid(): Promise<MermaidApi> {
+  loader ??= import("mermaid").then(({ default: mermaid }) => {
+    const css = getComputedStyle(document.documentElement);
+    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      fontFamily: token("--font-read", "Georgia, serif"),
+      flowchart: { htmlLabels: false },
+      themeVariables: {
+        fontSize: "14px",
+        primaryColor: token("--paper", "#f7f6f1"),
+        primaryBorderColor: token("--line-strong", "#cfccc2"),
+        primaryTextColor: token("--ink", "#22272e"),
+        lineColor: token("--muted", "#6b7079"),
+        secondaryColor: token("--side", "#efede6"),
+        tertiaryColor: token("--card", "#ffffff"),
+      },
+    });
+    return mermaid;
+  });
+  return loader;
+}
+
+// Mermaid draws one diagram at a time.
+let queue: Promise<unknown> = Promise.resolve();
+function draw(id: string, code: string): Promise<string> {
+  const job = queue.then(async () => {
+    const mermaid = await loadMermaid();
+    await mermaid.parse(code); // throws on a mistake, before anything is drawn
+    const { svg } = await mermaid.render(id, code);
+    return svg;
+  });
+  queue = job.catch(() => undefined);
+  return job;
+}
+
+type State = { kind: "drawing" } | { kind: "drawn"; svg: string } | { kind: "failed" };
+
+export function Diagram({ code }: { code: string }) {
+  const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const [state, setState] = useState<State>({ kind: "drawing" });
+  const [showText, setShowText] = useState(false);
+  const bigRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setState({ kind: "drawing" });
+    draw(id, code)
+      .then((svg) => live && setState({ kind: "drawn", svg }))
+      .catch(() => {
+        document.getElementById(id)?.remove(); // Mermaid can leave a half-drawn element behind
+        if (live) setState({ kind: "failed" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, code]);
+
+  return (
+    <figure className="diagram" data-no-anchor="">
+      {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
+      {state.kind === "failed" && (
+        <>
+          <p className="diagram-error">Couldn't draw this diagram. Here is its text.</p>
+          <pre className="diagram-text">{code}</pre>
+        </>
+      )}
+      {state.kind === "drawn" && (
+        <>
+          <div className="diagram-svg" role="img" aria-label="Diagram" dangerouslySetInnerHTML={{ __html: state.svg }} />
+          {showText && <pre className="diagram-text">{code}</pre>}
+          <div className="diagram-tools">
+            <button type="button" onClick={() => bigRef.current?.showModal()}>See bigger</button>
+            <button type="button" aria-pressed={showText} onClick={() => setShowText((v) => !v)}>
+              {showText ? "Hide text" : "Show as text"}
+            </button>
+          </div>
+          {/* Screen readers get the diagram's own text. */}
+          {!showText && <pre className="sr-only">{code}</pre>}
+          <dialog ref={bigRef} className="diagram-big" aria-label="Diagram, bigger" onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close(); // click outside the picture closes it
+          }}>
+            <div className="diagram-big-svg" dangerouslySetInnerHTML={{ __html: state.svg }} />
+            <form method="dialog">
+              <button type="submit">Close</button>
+            </form>
+          </dialog>
+        </>
+      )}
+    </figure>
+  );
+}

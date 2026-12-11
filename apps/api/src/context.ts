@@ -7,10 +7,19 @@ import type { ChatContext, ChatTurn } from "./provider.ts";
  * Branch: the main chat up to and including the highlighted message (never later ones),
  * then the highlighted quote, then the branch's own messages + the new question.
  */
+/** Item 13 (UX review 10 Dec): the app draws ```mermaid blocks as diagrams. */
+export const DIAGRAM_RULES = [
+  "When the idea is a flow, steps in order, parts that talk to each other, or states, add one small diagram",
+  "as a ```mermaid code block (flowchart, sequenceDiagram, stateDiagram-v2 or mindmap).",
+  "At most one diagram per answer and at most 12 boxes. Short labels in plain words, each label in double quotes.",
+  "Put one sentence before the diagram that says what it shows. No diagram for a plain definition.",
+].join(" ");
+
 export const SYSTEM_PROMPT = [
   "You are a patient teacher helping one learner study.",
   "Explain in plain words and short sentences. Use a small example when it helps.",
-  "Keep answers short unless the learner asks for more. Use markdown for lists and code.",
+  "Keep answers short unless the learner asks for more. Use markdown for lists, tables and code.",
+  DIAGRAM_RULES,
 ].join(" ");
 
 export const BRANCH_SYSTEM_PROMPT = [

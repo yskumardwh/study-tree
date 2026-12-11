@@ -57,7 +57,7 @@ export class FakeProvider implements ChatProvider {
       this.failedOnce.add(last);
       throw new ShownError("Fake failure (fail-once). Try again.");
     }
-    const words = `Fake answer to: ${last}`.split(" ");
+    const words = `Fake answer to: ${last}${fakeExtras(last)}`.split(" ");
     for (const [i, word] of words.entries()) {
       if (signal.aborted) break;
       if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
@@ -72,6 +72,30 @@ export class FakeProvider implements ChatProvider {
       topic: "Fake topic",
     };
   }
+}
+
+const FENCE = "```";
+
+/** Test hooks for the UX review items: markdown a real answer can contain. */
+function fakeExtras(question: string): string {
+  const parts: string[] = [];
+  if (question.includes("[table]")) {
+    parts.push(["| Text | Embedding |", "|---|---:|", "| refund policy | 0.9, 0.1 |", "| pizza recipe | 0.1, 0.9 |"].join("\n"));
+  }
+  if (question.includes("[code]")) {
+    parts.push([`${FENCE}python`, 'print("hello")', FENCE].join("\n"), "After the code.");
+  }
+  if (question.includes("[diagram]") || question.startsWith("Draw a small diagram")) {
+    parts.push(
+      "This shows the flow.",
+      [`${FENCE}mermaid`, "flowchart LR", '  Q["Your question"] --> R["Find chunks"]', '  R --> A["Answer"]', FENCE].join("\n"),
+      "After the diagram.",
+    );
+  }
+  if (question.includes("[bad-diagram]")) {
+    parts.push([`${FENCE}mermaid`, "flowchart LR", "  A[[[ -->", FENCE].join("\n"));
+  }
+  return parts.length ? `\n\n${parts.join("\n\n")}` : "";
 }
 
 export async function createProvider(env: NodeJS.ProcessEnv): Promise<ChatProvider> {

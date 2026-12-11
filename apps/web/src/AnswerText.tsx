@@ -1,0 +1,87 @@
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+/**
+ * How an answer's markdown is shown (UX review 10 Dec):
+ * tables (item 1, remark-gfm), code blocks with their language and a Copy button (item 6),
+ * and ```mermaid blocks drawn as diagrams once the answer is complete (item 13).
+ * The app's own controls carry data-no-anchor, so they never count in highlight positions.
+ */
+const Diagram = lazy(() => import("./Diagram.tsx").then((m) => ({ default: m.Diagram })));
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: { className?: unknown };
+  children?: HastNode[];
+}
+
+function textOf(node: HastNode | undefined): string {
+  if (!node) return "";
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(textOf).join("");
+}
+
+function CodeBlock(props: { lang: string | null; code: string; children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(props.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard blocked (e.g. not focused): nothing to do; the code can still be selected.
+    }
+  }
+  return (
+    <div className="code-block">
+      <div className="code-bar" data-no-anchor="">
+        <span>{props.lang ?? "code"}</span>
+        <button type="button" onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <pre>{props.children}</pre>
+    </div>
+  );
+}
+
+export function AnswerText(props: { text: string; drawDiagrams: boolean }) {
+  const components: Components = {
+    pre({ node, children }) {
+      const code = (node as HastNode | undefined)?.children?.find((c) => c.tagName === "code");
+      const classes = code?.properties?.className;
+      const lang = Array.isArray(classes)
+        ? (classes.map(String).find((c) => c.startsWith("language-"))?.slice("language-".length) ?? null)
+        : null;
+      const source = textOf(code).replace(/\n$/, "");
+      if (lang === "mermaid") {
+        if (!props.drawDiagrams) {
+          return (
+            <CodeBlock lang="diagram (drawn when the answer is complete)" code={source}>
+              {children}
+            </CodeBlock>
+          );
+        }
+        return (
+          <Suspense fallback={<p className="diagram-wait" data-no-anchor="">Drawing the diagram…</p>}>
+            <Diagram code={source} />
+          </Suspense>
+        );
+      }
+      return <CodeBlock lang={lang} code={source}>{children}</CodeBlock>;
+    },
+    table({ children }) {
+      return (
+        <div className="table-wrap">
+          <table>{children}</table>
+        </div>
+      );
+    },
+  };
+  return (
+    <Markdown remarkPlugins={[remarkGfm]} components={components}>
+      {props.text}
+    </Markdown>
+  );
+}

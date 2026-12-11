@@ -1,6 +1,7 @@
 import {
   ConversationDetail,
   ConversationList,
+  ConversationResponse,
   CreatedConversation,
   HealthResponse,
   StreamEvent,
@@ -35,6 +36,8 @@ export const api = {
   createBranch: (mainThreadId: string, anchor: Anchor) =>
     getJson(`/api/threads/${mainThreadId}/branches`, ThreadResponse, jsonBody("POST", anchor)),
   getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
+  renameConversation: (id: string, title: string) =>
+    getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", { title })),
   renameThread: (id: string, title: string) =>
     getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { title })),
 };
