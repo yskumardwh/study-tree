@@ -186,7 +186,7 @@ export class Store {
     }>(
       `SELECT t.*, c.title AS c_title, c.emoji AS c_emoji,
          (SELECT count(*)::int FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete') AS answers,
-         (SELECT left(m.content, 600) FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete'
+         (SELECT left(m.content, 1500) FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete'
            ORDER BY m.created_at, m.id LIMIT 1) AS first_answer,
          k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created
        FROM threads t JOIN conversations c ON c.id = t.conversation_id

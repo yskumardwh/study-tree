@@ -14,8 +14,8 @@ import type { Mark } from "./marks.ts";
 export interface BranchInfo {
   answers: number;
   points: string[] | null;
-  /** First sentence of the branch's first answer. */
-  gist: string | null;
+  /** The first few sentences of the branch's first answer. */
+  sentences: string[];
 }
 
 /** Branches made from exactly the same words share a twig and a peek. */
@@ -175,6 +175,7 @@ export function MarginNotes(props: {
   }, [peek, layout]);
 
   const group = peek ? layout.groups.find((g) => g.key === peek.key) : undefined;
+  const shown = new Set<string>();
   const compact = props.compact || layout.small;
   const openKey = layout.groups.find((g) => g.branches.some((b) => b.id === props.openBranchId))?.key ?? null;
 
@@ -230,6 +231,9 @@ export function MarginNotes(props: {
             <p className="peek-hd">From “{group.quote.length > 60 ? `${group.quote.slice(0, 58)}…` : group.quote}”</p>
             {group.branches.map((b, i) => {
               const info = props.info.get(b.id);
+              // Answers to the same words often open the same way: show the first sentence not already shown above.
+              const gist = info?.sentences.find((s) => !shown.has(s.toLowerCase())) ?? info?.sentences[0] ?? null;
+              if (gist && !info?.points) shown.add(gist.toLowerCase());
               return (
                 <div key={b.id} className="peek-item">
                   <button
@@ -246,8 +250,8 @@ export function MarginNotes(props: {
                   </button>
                   {info?.points ? (
                     <ul className="peek-points">{info.points.map((p, n) => <li key={n}>{p}</li>)}</ul>
-                  ) : info?.gist ? (
-                    <p className="peek-ans">{info.gist}</p>
+                  ) : gist ? (
+                    <p className="peek-ans">{gist}</p>
                   ) : (
                     <p className="peek-ans none">No answer yet.</p>
                   )}

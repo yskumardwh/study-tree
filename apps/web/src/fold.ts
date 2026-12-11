@@ -52,9 +52,9 @@ export function foldedQuestions(messages: Message[], f: FoldState): Set<string> 
   return folded;
 }
 
-/** The answer's first sentence, as plain text: what a folded line shows. Nothing is summarised. */
-export function gistOf(markdown: string): string {
-  const text = markdown
+/** Markdown as one line of plain text: no code, tables, list marks or emphasis. */
+function plainText(markdown: string): string {
+  return markdown
     .replace(/```[\s\S]*?(```|$)/g, " ")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/^\s*\|.*\|\s*$/gm, " ")
@@ -62,6 +62,25 @@ export function gistOf(markdown: string): string {
     .replace(/[*_`~]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  const sentence = /^(.{20,}?[.!?])(\s|$)/.exec(text)?.[1] ?? text;
-  return sentence.length > 160 ? `${sentence.slice(0, 157).trimEnd()}…` : sentence;
+}
+
+const SENTENCE = /^(.{20,}?[.!?])(\s|$)/;
+const clip = (s: string) => (s.length > 160 ? `${s.slice(0, 157).trimEnd()}…` : s);
+
+/** The answer's first sentence, as plain text: what a folded line shows. Nothing is summarised. */
+export function gistOf(markdown: string): string {
+  const text = plainText(markdown);
+  return clip(SENTENCE.exec(text)?.[1] ?? text);
+}
+
+/** The answer's first few sentences (the peek shows one that is not already shown above it). */
+export function sentencesOf(markdown: string, max = 4): string[] {
+  const out: string[] = [];
+  let rest = plainText(markdown);
+  while (rest && out.length < max) {
+    const s = SENTENCE.exec(rest)?.[1] ?? rest;
+    out.push(clip(s));
+    rest = rest.slice(s.length).trim();
+  }
+  return out;
 }

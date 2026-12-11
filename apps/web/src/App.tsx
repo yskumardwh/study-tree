@@ -5,7 +5,7 @@ import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
 import { groupKey, MarginNotes, type BranchInfo, type Peek } from "./MarginNotes.tsx";
-import { answerOf, foldedQuestions, gistOf, readFold, saveFold } from "./fold.ts";
+import { answerOf, foldedQuestions, readFold, saveFold, sentencesOf } from "./fold.ts";
 import { branchName } from "./names.ts";
 import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
@@ -293,7 +293,7 @@ export function App() {
   const branchInfo = useMemo(
     () => new Map<string, BranchInfo>((revision ?? []).map((i) => [
       i.thread.id,
-      { answers: i.answers, points: i.keyPoints?.points ?? null, gist: i.firstAnswer ? gistOf(i.firstAnswer) : null },
+      { answers: i.answers, points: i.keyPoints?.points ?? null, sentences: i.firstAnswer ? sentencesOf(i.firstAnswer) : [] },
     ])),
     [revision],
   );
