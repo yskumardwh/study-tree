@@ -155,12 +155,12 @@ export const DRAW_IT_QUESTION = "Draw a small diagram of your last answer.";
 
 /** Ctrl+K search (8b). */
 export const SearchHit = z.object({
-  kind: z.enum(["chat", "question", "branch"]),
+  kind: z.enum(["chat", "question", "branch", "answer"]),
   conversationId: z.string(),
   conversationTitle: z.string(),
   emoji: z.string().nullable(),
   text: z.string(),
-  /** question: the main-chat message; branch: the branch thread. */
+  /** question: the main-chat message; branch: the branch thread; answer: the message (main chat) or its branch. */
   messageId: z.string().nullable(),
   threadId: z.string().nullable(),
 });
@@ -191,3 +191,29 @@ export const RevisionItem = z.object({
 export type RevisionItem = z.infer<typeof RevisionItem>;
 export const RevisionResponse = z.object({ items: z.array(RevisionItem) });
 export type RevisionResponse = z.infer<typeof RevisionResponse>;
+
+/** B, Test me (11 Dec): three short questions from a branch's key points; your replies checked in one call. */
+export const QuizResponse = z.object({ questions: z.array(z.string()) });
+export type QuizResponse = z.infer<typeof QuizResponse>;
+export const CheckQuizBody = z.object({
+  items: z.array(z.object({ question: z.string().min(1).max(600), reply: z.string().max(2000) })).min(1).max(5),
+});
+export type CheckQuizBody = z.infer<typeof CheckQuizBody>;
+export const QuizResult = z.object({ verdict: z.enum(["right", "partly", "wrong"]), note: z.string() });
+export type QuizResult = z.infer<typeof QuizResult>;
+export const CheckQuizResponse = z.object({ results: z.array(QuizResult) });
+export type CheckQuizResponse = z.infer<typeof CheckQuizResponse>;
+
+/**
+ * Branch names (11 Dec): a short automatic name like "explain" says little on its own, so it is shown with the words
+ * it came from: "embeddings: explain". Only on screen: the saved name is unchanged, and a name you typed is shown as it is.
+ */
+export function branchName(t: Pick<Thread, "title" | "titleSource" | "anchor">): string {
+  const quote = t.anchor?.quote.replace(/\s+/g, " ").trim();
+  if (t.titleSource !== "auto" || !quote || t.title === "New branch") return t.title;
+  if (t.title.toLowerCase().includes(quote.slice(0, 24).toLowerCase())) return t.title;
+  // "explain", "what about this": a longer question names itself.
+  if (t.title.trim().split(/\s+/).length > 3) return t.title;
+  const short = quote.length > 32 ? `${quote.slice(0, 30).trimEnd()}…` : quote;
+  return `${short}: ${t.title}`;
+}

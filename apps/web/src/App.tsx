@@ -55,6 +55,8 @@ export const QUICK_QUESTIONS = [
   { label: "Draw it", ask: (q: string) => `Draw a small diagram of “${shortQuote(q)}”.` },
 ];
 
+const TEXT_SIZE = "study-tree:text-size";
+
 /** Item 6 (UI pass 2): below this width the layout is the phone one. */
 const PHONE = "(max-width: 699px)";
 
@@ -119,6 +121,18 @@ export function App() {
   const [stickyQ, setStickyQ] = useState<{ id: string; number: string; text: string } | null>(null);
   // 2a: the highlight under the mouse (its words and its note light up together).
   const [hoverKey, setHoverKey] = useState<string | null>(null);
+  // D (11 Dec): larger text on big screens; the column grows with it. Kept in this browser.
+  const [largeText, setLargeText] = useState(() => localStorage.getItem(TEXT_SIZE) === "large");
+  useEffect(() => {
+    document.documentElement.classList.toggle("text-large", largeText);
+    localStorage.setItem(TEXT_SIZE, largeText ? "large" : "normal");
+  }, [largeText]);
+  // B: the branch whose test was asked for from Revision.
+  const [quizFor, setQuizFor] = useState<string | null>(null);
+  // One-shot: once that branch is showing, its test has started (the child starts it before this runs).
+  useEffect(() => {
+    if (quizFor && branch?.thread.id === quizFor) setQuizFor(null);
+  }, [branch?.thread.id, quizFor]);
   // A: the peek beside a highlight's leaves.
   const [peek, setPeek] = useState<Peek | null>(null);
   const [revision, setRevision] = useState<RevisionItem[] | null>(null);
@@ -287,7 +301,7 @@ export function App() {
     setFoldVer((v) => v + 1);
   }
   // Side-space A: a branch opens in the margin when the chat area has room for it beside the column.
-  const marginOn = branch !== null && !phone && page === "chat" && view === "chat" && marginFits(winW - (sideHidden ? 64 : sideW));
+  const marginOn = branch !== null && !phone && page === "chat" && view === "chat" && marginFits(winW - (sideHidden ? 64 : sideW), largeText);
   const margin = useMarginBranch(marginOn, msgsRef, marks, branch?.thread.id ?? null);
   // 2a: answers and key points per branch, for the margin notes.
   const branchInfo = useMemo(
@@ -307,6 +321,18 @@ export function App() {
     if (y < b.top + 40 || y > b.bottom - 40) box.scrollBy({ top: y - (b.top + b.height / 3) });
   }, [branch?.thread.id, marginOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideStreaming = streams.streamingOf(branch?.thread.id);
+  // Fix 2 (11 Dec): leaving a branch you never asked in removes it (the server keeps any branch with messages).
+  const leaving = useRef<{ id: string; empty: boolean } | null>(null);
+  useEffect(() => {
+    const prev = leaving.current;
+    leaving.current = branch ? { id: branch.thread.id, empty: branch.messages.length === 0 && !sideStreaming } : null;
+    if (!prev?.empty || prev.id === branch?.thread.id) return;
+    void api.dropEmptyBranch(prev.id).then((gone) => {
+      if (!gone) return;
+      setOpen((o) => (o ? { ...o, branches: o.branches.filter((b) => b.id !== prev.id) } : o));
+      refreshRevision();
+    });
+  });
 
   useEffect(() => {
     const placeId = restoreTo.current;
@@ -485,7 +511,8 @@ export function App() {
   }
 
   /** Step 5 (F6): open a branch from the revision page; that counts as revising it. */
-  async function openFromRevision(item: RevisionItem) {
+  async function openFromRevision(item: RevisionItem, quiz = false) {
+    setQuizFor(quiz ? item.thread.id : null);
     setPage("chat");
     setView("chat");
     if (item.conversationId !== open?.conversation.id) await openConversation(item.conversationId);
@@ -750,7 +777,8 @@ export function App() {
   }
 
   const mainError = loadError ?? actionError ?? streams.errorOf(open?.mainThread.id);
-  const questions = outline.length;
+  // Fix 3 (11 Dec): the same count as the numbers and the side list.
+  const questions = questionIds.length;
   const branchCount = open?.branches.length ?? 0;
   const empty = !open || open.messages.length === 0;
   const shellClass = [
@@ -849,7 +877,7 @@ export function App() {
                 </button>
               </header>
             )}
-            <RevisionPage items={revision} onOpen={(i) => void openFromRevision(i)} onChanged={changedOnRevision} />
+            <RevisionPage items={revision} onOpen={(i, quiz) => void openFromRevision(i, quiz)} onChanged={changedOnRevision} />
           </>
         ) : (
         <>
@@ -892,6 +920,7 @@ export function App() {
                     {branchCount === 1 ? "branch" : "branches"}
                   </span>
                 )}
+                <span className="head-break" aria-hidden="true" />
                 {open && folded.size > 0 && (
                   <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
                     {folded.size} folded · Unfold all
@@ -905,6 +934,18 @@ export function App() {
               </>
             )}
           </div>
+          {!phone && (
+            <button
+              type="button"
+              className="text-size"
+              aria-pressed={largeText}
+              title={largeText ? "Normal text size" : "Larger text"}
+              onClick={() => setLargeText((l) => !l)}
+            >
+              <span aria-hidden="true">A<span>A</span></span>
+              <span className="sr-only">Large text</span>
+            </button>
+          )}
           {open && (
             <div className="view-toggle" role="group" aria-label="View">
               <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>Chat</button>
@@ -963,6 +1004,7 @@ export function App() {
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
                   onDrawIt={() => void sendMain({ content: DRAW_IT_QUESTION })}
+                  onReply={(request) => void sendMain({ content: request })}
                   highlightable
                   folded={folded}
                   onUnfold={(id) => open && reveal(open.conversation.id, id)}
@@ -1029,6 +1071,7 @@ export function App() {
           onRename={renameBranch}
           onClose={closeBranch}
           keyPoints={branch.keyPoints ?? null}
+          autoQuiz={quizFor === branch.thread.id}
           onKeyPoints={(keyPoints, thread) => {
             setBranch((b) => (b && b.thread.id === thread.id ? { ...b, keyPoints } : b));
             replaceBranchThread(thread);

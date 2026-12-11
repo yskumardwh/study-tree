@@ -1,10 +1,13 @@
 import { isSmallTalk, type Message, type Thread } from "@study-tree/contracts";
+import { replyContext } from "./replies.ts";
 
 /** One main-chat question, its answer, and the branches that came from that answer. Feeds the tree and the map. */
 export interface OutlineItem {
   /** Position among all questions in the chat: the same number the chat shows in its margin. */
   number: number;
   question: Message;
+  /** The question as shown: a reply like "yes" carries what it said yes to (fix 5, 11 Dec). */
+  label: string;
   answer: Message | null;
   branches: Thread[];
   /**
@@ -52,7 +55,8 @@ export function buildOutline(messages: Message[], branches: Thread[]): OutlineIt
   const byAnswer = new Map<string, OutlineItem>();
   for (const m of messages) {
     if (m.role === "user") {
-      items.push({ number: items.length + 1, question: m, answer: null, branches: [], parts: [] });
+      const ctx = replyContext(messages, m.id);
+      items.push({ number: items.length + 1, question: m, label: ctx ? `${m.content} → ${ctx}` : m.content, answer: null, branches: [], parts: [] });
     } else {
       const last = items.at(-1);
       if (last && !last.answer) {
@@ -77,7 +81,8 @@ export function buildOutline(messages: Message[], branches: Thread[]): OutlineIt
 export function visibleOutline(items: OutlineItem[]): OutlineItem[] {
   return items.filter(
     (it, i) =>
-      it.branches.length > 0 || (!isSmallTalk(it.question.content) && (it.answer !== null || i === items.length - 1)),
+      it.branches.length > 0 ||
+      ((!isSmallTalk(it.question.content) || it.label !== it.question.content) && (it.answer !== null || i === items.length - 1)),
   );
 }
 

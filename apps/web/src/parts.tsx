@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import type { Message, Thread } from "@study-tree/contracts";
@@ -23,12 +24,18 @@ export function MessageList(props: {
   onRetry?: (message: Message) => void;
   /** Item 13: "Draw it" under the latest answer when it has no diagram. */
   onDrawIt?: () => void;
+  /** A (11 Dec): the latest answer ends with an offer; one click asks for it. */
+  onReply?: (request: string) => void;
   /** Long chats 1a: questions folded to one line (their answers are not shown). */
   folded?: Set<string>;
   onUnfold?: (questionId: string) => void;
   /** Part 1 (11 Dec, evening): fold any question by hand. */
   onFold?: (questionId: string) => void;
 }) {
+  const ctxOf = (m: Message) => {
+    const ctx = props.highlightable === true ? replyContext(props.messages, m.id) : null;
+    return ctx ? <span className="q-ctx"> → {ctx}</span> : null;
+  };
   const busy = props.streaming !== null;
   const main = props.highlightable === true;
   const lastAnswer = [...props.messages].reverse().find((m) => m.role === "assistant");
@@ -57,7 +64,7 @@ export function MessageList(props: {
                   onClick={() => props.onUnfold?.(m.id)}
                 >
                   <span className="q-num"><span className="sr-only">Question </span>{number}</span>
-                  <span className="q-text">{m.content}</span>
+                  <span className="q-text">{m.content}{ctxOf(m)}</span>
                   {answer && <span className="gist">{gistOf(answer.content)}</span>}
                   <span className="chev" aria-hidden="true">▸</span>
                 </button>
@@ -104,7 +111,7 @@ export function MessageList(props: {
                 {main ? (
                   <h2 className="q">
                     <span className="q-num"><span className="sr-only">Question </span>{number}</span>
-                    <span className="q-text">{m.content}</span>
+                    <span className="q-text">{m.content}{ctxOf(m)}</span>
                   </h2>
                 ) : (
                   <p className="bq">{m.content}</p>
@@ -127,6 +134,21 @@ export function MessageList(props: {
                   <AnswerText text={m.content} drawDiagrams />
                 </div>
                 {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
+                {(() => {
+                  const latest = !busy && lastIsAnswer && m === lastAnswer && m.status === "complete";
+                  const offer = latest && props.onReply ? offerOf(m.content) : null;
+                  return offer ? (
+                    <button
+                      type="button"
+                      className="reply-offer"
+                      title={`Ask: ${offerAsRequest(offer)}`}
+                      onClick={() => props.onReply?.(offerAsRequest(offer))}
+                    >
+                      <span className="ro-yes">Yes</span>
+                      <span className="ro-text">{offerAsRequest(offer).replace(/\.$/, "")}</span>
+                    </button>
+                  ) : null;
+                })()}
                 {(branches.length > 0 ||
                   (props.onDrawIt && !busy && lastIsAnswer && m === lastAnswer && m.status === "complete" && !hasDiagram(m.content))) && (
                   <div className="after">

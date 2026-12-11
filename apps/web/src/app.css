@@ -3031,7 +3031,7 @@ nav {
 
 @container (min-width: 860px) {
   .col .answer .bleed {
-    --bleed: clamp(0px, calc((100cqw - 704px) / 2 + 12px), 320px);
+    --bleed: clamp(0px, calc((100cqw - var(--column) - var(--gutter)) / 2 + 12px), 320px);
     margin-left: calc(-1 * var(--bleed));
     width: calc(100% + var(--bleed));
     max-width: none;
@@ -3699,4 +3699,242 @@ nav {
 
 ::highlight(branch-hover) {
   background-color: #ffd54a;
+}
+
+
+/* ================= 11 Dec, night: fixes 1-5, A one-click replies, B test me, C key points for all, D text size ================= */
+
+/* D: larger text. The column grows with the text, so lines stay about the same length. */
+:root.text-large {
+  --size-s: 13.5px;
+  --size-m: 15px;
+  --size-read: 19.5px;
+  --column: 780px;
+}
+
+.text-size {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 3px 9px;
+  font: 700 13px var(--font-read);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.text-size span span {
+  font-size: 17px;
+}
+
+.text-size[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* Fix 5: what a short reply said yes to. */
+.q-ctx {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.msg.user .q .q-ctx {
+  font-size: 0.82em;
+}
+
+/* A: one-click reply to the answer's offer. */
+.reply-offer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 4px 0 10px;
+  border: 1px solid #b9d6cf;
+  border-radius: 999px;
+  background: #eef6f3;
+  padding: 5px 14px 5px 6px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--teal);
+  cursor: pointer;
+  text-align: left;
+}
+
+.reply-offer:hover {
+  background: #e1f0eb;
+}
+
+.reply-offer .ro-yes {
+  flex: none;
+  border-radius: 999px;
+  background: var(--teal);
+  color: #fff;
+  padding: 1px 9px;
+  font-size: var(--size-s);
+}
+
+.reply-offer .ro-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* B: test me. */
+.quiz-start {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.quiz-btn {
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 5px 12px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--teal);
+  cursor: pointer;
+}
+
+.quiz-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.quiz {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.quiz h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 8px;
+  font: 700 15px var(--font-read);
+}
+
+.quiz-score {
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal);
+}
+
+.quiz ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.quiz li {
+  margin-bottom: 12px;
+}
+
+.quiz label {
+  display: block;
+  margin-bottom: 4px;
+  font: 15px/1.45 var(--font-read);
+  color: var(--ink);
+}
+
+.quiz textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: var(--size-m) / 1.45 var(--font-ui);
+  background: #fff;
+}
+
+.quiz-reply {
+  margin: 0 0 3px;
+  font: italic var(--size-m) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.quiz-note {
+  margin: 0;
+  border-left: 3px solid var(--line-strong);
+  padding-left: 8px;
+  font: var(--size-m) / 1.45 var(--font-ui);
+}
+
+.quiz li.q-right .quiz-note {
+  border-color: var(--ok);
+}
+
+.quiz li.q-right .quiz-note b {
+  color: var(--ok);
+}
+
+.quiz li.q-partly .quiz-note {
+  border-color: #d9a21b;
+}
+
+.quiz li.q-partly .quiz-note b {
+  color: #9a6b00;
+}
+
+.quiz li.q-wrong .quiz-note {
+  border-color: var(--error);
+}
+
+.quiz li.q-wrong .quiz-note b {
+  color: var(--error);
+}
+
+.quiz-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* C: key points for all. */
+.make-all {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0 12px;
+  font-size: var(--size-m);
+  color: var(--ink-soft);
+}
+
+/* Fix 4: on a phone the fold buttons go on their own line, and the leaves are hidden. */
+.head-break {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .head-title {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .head-title h1 {
+    flex: 1 1 0;
+  }
+
+  .head-title .head-meta {
+    display: none;
+  }
+
+  .head-break {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .head-title .fold-all {
+    margin-left: 0;
+  }
+
+  .margin-notes {
+    display: none;
+  }
 }

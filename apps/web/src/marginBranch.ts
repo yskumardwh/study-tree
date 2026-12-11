@@ -8,6 +8,8 @@ import type { Mark } from "./marks.ts";
  * Where there is not enough room it stays the side panel (and the drawer on a phone).
  */
 const COL_W = 704; // --column plus the gutter (measured when the column is there)
+/** D (11 Dec): with large text the column is this much wider. */
+export const LARGE_EXTRA = 120;
 const PAD = 24; // .msgs side padding
 const ARROW = 44; // room for the arrow between the column and the card
 const EDGE = 12; // gap between the card and the window's right edge
@@ -16,8 +18,8 @@ const CARD_MAX = 520;
 const CARD_H_MAX = 680;
 
 /** Is there room for the card beside the column, in a main area this wide (without a branch panel)? */
-export function marginFits(mainWidth: number): boolean {
-  return mainWidth - PAD - COL_W - ARROW - EDGE >= CARD_MIN;
+export function marginFits(mainWidth: number, large = false): boolean {
+  return mainWidth - PAD - COL_W - (large ? LARGE_EXTRA : 0) - ARROW - EDGE >= CARD_MIN;
 }
 
 /** The card may use the chat's right padding; what is left over is shared out on both sides. */

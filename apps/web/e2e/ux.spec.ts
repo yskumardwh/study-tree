@@ -67,7 +67,7 @@ test("2–3: greetings don't name the chat or fill the tree; the chat can be ren
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`what is RAG ${stamp}`);
   const outline = page.getByRole("list", { name: "Chat outline" });
   await expect(outline.getByRole("button")).toHaveText([`2what is RAG ${stamp}`]); // numbered as in the chat
-  await expect(page.getByRole("main").getByText("1 question, 0 branches")).toBeVisible();
+  await expect(page.getByRole("main").getByText("2 questions, 0 branches")).toBeVisible(); // 11 Dec fix 3: the same count as the numbers
 
   await page.getByRole("button", { name: "Rename chat" }).click();
   await page.getByRole("textbox", { name: "Chat title" }).fill(`RAG notes ${stamp}`);

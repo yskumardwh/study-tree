@@ -66,7 +66,7 @@ export function SearchPalette(props: {
     }
   }
 
-  const label = { chat: "Chat", question: "Question", branch: "Branch" } as const;
+  const label = { chat: "Chat", question: "Question", branch: "Branch", answer: "Answer" } as const;
   return (
     <dialog
       ref={ref}
@@ -78,8 +78,8 @@ export function SearchPalette(props: {
       }}
     >
       <input
-        aria-label="Search chats, questions and branches"
-        placeholder="Search chats, questions and branches"
+        aria-label="Search chats, branches and answers"
+        placeholder="Search chats, branches and answers"
         value={q}
         autoFocus
         onChange={(e) => setQ(e.target.value)}

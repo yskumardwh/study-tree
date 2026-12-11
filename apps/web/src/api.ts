@@ -1,5 +1,7 @@
 import {
   ActivityResponse,
+  CheckQuizResponse,
+  QuizResponse,
   ConversationDetail,
   ConversationList,
   ConversationResponse,
@@ -12,6 +14,7 @@ import {
   ThreadDetail,
   ThreadResponse,
   type Anchor,
+  type CheckQuizBody,
   type SendMessageBody,
 } from "@study-tree/contracts";
 
@@ -57,6 +60,12 @@ export const api = {
     getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { topic })),
   /** Step 5 (F5): one billed Claude call. */
   makeKeyPoints: (id: string) => getJson(`/api/threads/${id}/key-points`, KeyPointsResponse, { method: "POST" }),
+  /** Fix 2: true when the empty branch was removed. */
+  dropEmptyBranch: async (id: string) => (await fetch(`/api/threads/${id}`, { method: "DELETE" }).catch(() => null))?.status === 204,
+  /** B, Test me: two small Claude calls. */
+  quiz: (id: string) => getJson(`/api/threads/${id}/quiz`, QuizResponse, { method: "POST" }),
+  checkQuiz: (id: string, items: CheckQuizBody["items"]) =>
+    getJson(`/api/threads/${id}/quiz/check`, CheckQuizResponse, jsonBody("POST", { items })),
   markRevised: (id: string) => getJson(`/api/threads/${id}/revised`, ThreadResponse, { method: "POST" }),
   revision: () => getJson("/api/revision", RevisionResponse),
 };

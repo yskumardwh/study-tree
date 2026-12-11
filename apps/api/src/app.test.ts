@@ -119,6 +119,8 @@ describe("POST /api/threads/:id/messages", () => {
       },
       keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
+      quiz: async () => [],
+      checkQuiz: async () => [],
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -141,6 +143,8 @@ describe("POST /api/threads/:id/messages", () => {
       },
       keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
+      quiz: async () => [],
+      checkQuiz: async () => [],
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -352,6 +356,8 @@ describe("try again (fix 5)", () => {
       },
       keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
+      quiz: async () => [],
+      checkQuiz: async () => [],
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -463,8 +469,9 @@ describe("UI pass 2: names by Claude, pins, search, study week", () => {
     await ask(app, mainThread.id, "second question");
     const msgs = await store.listMessages(mainThread.id);
     const secondAnswer = msgs[3]!;
-    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
-      payload: { messageId: secondAnswer.id, start: 0, end: 4, quote: "Fake" } });
+    const { thread: b } = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: secondAnswer.id, start: 0, end: 4, quote: "Fake" } })).json();
+    await ask(app, b.id, "in the branch"); // an empty branch is not counted (fix 2)
     const res = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { pinned: true, emoji: "📚" } });
     expect(res.json().conversation).toMatchObject({ pinned: true, emoji: "📚", questionCount: 2, branchAt: [2], title: "first question" });
     const bad = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: {} });
@@ -476,8 +483,8 @@ describe("UI pass 2: names by Claude, pins, search, study week", () => {
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
     await ask(app, mainThread.id, "what is vector search_100%");
     const hits = (await app.inject({ method: "GET", url: "/api/search?q=vector" })).json().hits;
-    expect(hits.map((h: { kind: string }) => h.kind).sort()).toEqual(["chat", "question"]);
-    expect((await app.inject({ method: "GET", url: "/api/search?q=_100%25" })).json().hits.length).toBe(2); // _ and % are literal
+    expect(hits.map((h: { kind: string }) => h.kind).sort()).toEqual(["answer", "chat", "question"]); // fix 1: answers too
+    expect((await app.inject({ method: "GET", url: "/api/search?q=_100%25" })).json().hits.length).toBe(3); // _ and % are literal (chat, question, answer)
     expect((await app.inject({ method: "GET", url: "/api/search?q=x" })).json().hits).toEqual([]);
     const activity = (await app.inject({ method: "GET", url: "/api/activity" })).json();
     expect(activity.askedAt).toHaveLength(1);
@@ -572,5 +579,50 @@ describe("branch names and the margin peek (11 Dec)", () => {
     expect(item.firstAnswer).toMatch(/^Fake answer to: /);
     const renamed = (await app.inject({ method: "PATCH", url: `/api/threads/${thread.id}`, payload: { title: "Mine" } })).json();
     expect(renamed.thread.titleSource).toBe("user");
+  });
+});
+
+describe("search and empty branches (11 Dec, fixes 1 and 2)", () => {
+  it("finds a branch by its highlighted words and an answer by its text; an empty branch can be removed, one with messages cannot", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "zebrafish facts" } });
+    const answer = (await store.listMessages(mainThread.id))[1]!;
+    const branch = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    const empty = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 5, end: 11, quote: "answer" } })).json().thread;
+    await app.inject({ method: "POST", url: `/api/threads/${branch.id}/messages`, payload: { content: "why stripes?" } });
+
+    const hits = (await app.inject({ method: "GET", url: "/api/search?q=zebrafish" })).json().hits;
+    expect(hits.some((h: { kind: string }) => h.kind === "answer")).toBe(true);
+    const byQuestion = (await app.inject({ method: "GET", url: "/api/search?q=stripes" })).json().hits;
+    expect(byQuestion.find((h: { kind: string }) => h.kind === "branch")?.threadId).toBe(branch.id);
+
+    const revision = (await app.inject({ method: "GET", url: "/api/revision" })).json().items;
+    expect(revision.some((i: { thread: { id: string } }) => i.thread.id === empty.id)).toBe(false);
+    expect((await app.inject({ method: "DELETE", url: `/api/threads/${branch.id}` })).statusCode).toBe(409);
+    expect((await app.inject({ method: "DELETE", url: `/api/threads/${empty.id}` })).statusCode).toBe(204);
+    expect((await app.inject({ method: "DELETE", url: `/api/threads/${empty.id}` })).statusCode).toBe(404);
+  });
+});
+
+describe("Test me (11 Dec, idea B)", () => {
+  it("needs key points first; then asks 3 questions and checks the replies", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "quiz source" } });
+    const answer = (await store.listMessages(mainThread.id))[1]!;
+    const { thread } = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 0, end: 4, quote: "Fake" } })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${thread.id}/messages`, payload: { content: "tell me more" } });
+    expect((await app.inject({ method: "POST", url: `/api/threads/${thread.id}/quiz` })).statusCode).toBe(400);
+    await app.inject({ method: "POST", url: `/api/threads/${thread.id}/key-points` });
+    const { questions } = (await app.inject({ method: "POST", url: `/api/threads/${thread.id}/quiz` })).json();
+    expect(questions).toHaveLength(3);
+    const res = await app.inject({ method: "POST", url: `/api/threads/${thread.id}/quiz/check`,
+      payload: { items: [{ question: questions[0], reply: "I highlighted fake" }, { question: questions[1], reply: "" }] } });
+    expect(res.json().results.map((r: { verdict: string }) => r.verdict)).toEqual(["right", "wrong"]);
+    expect((await app.inject({ method: "POST", url: `/api/threads/${thread.id}/quiz/check`, payload: { items: [] } })).statusCode).toBe(400);
   });
 });

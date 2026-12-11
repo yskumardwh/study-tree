@@ -289,13 +289,13 @@ export function ChatMap(props: {
               onPointerCancel={cardUp}
               onKeyDown={(e) => cardKey(e, r.item.question.id)}
               onClick={onCard(() => props.onJump(r.item.question.id))}
-              aria-label={`Question ${r.item.number}: ${r.item.question.content}`}
+              aria-label={`Question ${r.item.number}: ${r.item.label}`}
             >
               <small>
                 Question {r.item.number}
                 {!r.item.answer && <span className="node-tag">no answer</span>}
               </small>
-              <span>{shorten(r.item.question.content, 70)}</span>
+              <span>{shorten(r.item.label, 70)}</span>
             </button>
           ))}
           {rows.flatMap((r) =>

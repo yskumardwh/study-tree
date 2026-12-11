@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { KeyPoints, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
+import { Quiz } from "./Quiz.tsx";
 
 /**
  * Step 5 (F5): "What I learned". One click makes 3–5 key points and a topic tag from this branch,
@@ -16,6 +17,8 @@ export function KeyPointsCard(props: {
   canMake: boolean;
   onMade: (keyPoints: KeyPoints, thread: Thread) => void;
   onThread: (thread: Thread) => void;
+  /** B: opened from Revision's "Test me": the test starts at once. */
+  autoQuiz?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +105,7 @@ export function KeyPointsCard(props: {
       </div>
       {stale && !busy && <p className="learn-hint">The branch has grown since these were made.</p>}
       {error && <p role="alert" className="error">{error}</p>}
+      <Quiz key={props.thread.id} thread={props.thread} autoStart={props.autoQuiz === true} onThread={props.onThread} />
     </section>
   );
 }

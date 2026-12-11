@@ -45,6 +45,24 @@ export interface KeyPointsResult {
   outputTokens: number | null;
 }
 
+/** B, Test me: what Claude gets to ask from, and to check replies against. */
+export interface QuizInput {
+  quote: string;
+  points: string[];
+  turns: ChatTurn[];
+}
+
+export interface QuizCheckItem {
+  question: string;
+  reply: string;
+}
+
+export interface QuizVerdict {
+  verdict: "right" | "partly" | "wrong";
+  /** One or two plain sentences: what was right, what to re-read. */
+  note: string;
+}
+
 /** An error whose message is safe and useful to show to the learner as it is. */
 export class ShownError extends Error {}
 /** The AI declined to answer. */
@@ -58,6 +76,10 @@ export interface ChatProvider {
   /** Yields text pieces as they arrive; returns token usage when finished. */
   streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult>;
   keyPoints(input: KeyPointsInput): Promise<KeyPointsResult>;
+  /** B: three short questions on the branch (one small call). */
+  quiz(input: QuizInput): Promise<string[]>;
+  /** B: your replies, checked (one small call). */
+  checkQuiz(input: QuizInput, items: QuizCheckItem[]): Promise<QuizVerdict[]>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
   nameChat(question: string, answer: string): Promise<ChatName>;
 }
@@ -105,6 +127,22 @@ export class FakeProvider implements ChatProvider {
       model: null, inputTokens: null, outputTokens: null,
     };
   }
+
+  async quiz(input: QuizInput): Promise<string[]> {
+    // Test hook: "[quiz-fail]" in the first question fails.
+    if (input.turns.find((t) => t.role === "user")?.content.includes("[quiz-fail]")) throw new ShownError("Couldn't make a test just now. Try again.");
+    return [`What did you highlight?`, `How many key points are there?`, `Say one thing you learned.`];
+  }
+
+  async checkQuiz(input: QuizInput, items: QuizCheckItem[]): Promise<QuizVerdict[]> {
+    // Fake marking: a reply containing the highlighted words is right, an empty one is wrong, anything else is partly right.
+    return items.map(({ reply }) => {
+      const r = reply.trim().toLowerCase();
+      if (!r) return { verdict: "wrong" as const, note: "No answer. Re-read the key points." };
+      if (input.quote && r.includes(input.quote.toLowerCase())) return { verdict: "right" as const, note: "Right." };
+      return { verdict: "partly" as const, note: `Partly. Look again at: ${input.points[0] ?? input.quote}` };
+    });
+  }
 }
 
 const FENCE = "```";
@@ -139,6 +177,10 @@ function fakeExtras(question: string): string {
   }
   if (question.includes("[bad-diagram]")) {
     parts.push([`${FENCE}mermaid`, "flowchart LR", "  A[[[ -->", FENCE].join("\n"));
+  }
+  if (question.includes("[offer]")) {
+    // 11 Dec, idea A: an answer that ends with an offer.
+    parts.push("Want me to show how embeddings replace the word-counting trick?");
   }
   return parts.length ? `\n\n${parts.join("\n\n")}` : "";
 }

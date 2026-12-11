@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import {
+  CheckQuizBody,
+  CheckQuizResponse,
+  QuizResponse,
   ConversationDetail,
   ConversationList,
   ActivityResponse,
@@ -33,6 +36,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
 
   app.get("/api/conversations", async () => {
     await store.fixSmallTalkTitles();
+    await store.dropOldEmptyBranches();
     return ConversationList.parse({ conversations: await store.listConversations() });
   });
 
@@ -113,6 +117,14 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   });
 
   /** Branch titles are editable (F3). */
+  // Fix 2: leaving a branch you never asked in removes it. A branch with messages is never removed here.
+  app.delete<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
+    const r = await store.deleteEmptyBranch(req.params.threadId);
+    if (r === "missing") return reply.code(404).send({ error: "No such branch" });
+    if (r === "not-empty") return reply.code(409).send({ error: "This branch has messages, so it is kept" });
+    return reply.code(204).send();
+  });
+
   app.patch<{ Params: { threadId: string } }>("/api/threads/:threadId", async (req, reply) => {
     const parsed = RenameThreadBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters, a topic up to 40." });
@@ -151,6 +163,44 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
         return reply.code(502).send({ error: err.message });
       }
       throw err;
+    }
+  });
+
+  /**
+   * B, Test me (11 Dec): three short questions from a branch's key points, then your replies checked.
+   * One small billed call each. Nothing is saved.
+   */
+  async function quizInput(threadId: string) {
+    const thread = await store.getThread(threadId);
+    const points = thread ? await store.getKeyPoints(thread.id) : null;
+    if (!thread || !points) return null;
+    const turns = (await store.listMessages(thread.id)).filter((m) => m.status === "complete").map((m) => ({ role: m.role, content: m.content }));
+    return { quote: thread.anchor?.quote ?? "", points: points.points, turns };
+  }
+  function shown(reply: { code(n: number): { send(b: unknown): unknown } }, err: unknown) {
+    if (err instanceof ShownError) return reply.code(502).send({ error: err.message });
+    throw err;
+  }
+
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/quiz", async (req, reply) => {
+    const input = await quizInput(req.params.threadId);
+    if (!input) return reply.code(400).send({ error: "Make key points for this branch first: the test is made from them." });
+    try {
+      return QuizResponse.parse({ questions: await provider.quiz(input) });
+    } catch (err) {
+      return shown(reply, err);
+    }
+  });
+
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/quiz/check", async (req, reply) => {
+    const body = CheckQuizBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "Send up to 5 questions with your replies." });
+    const input = await quizInput(req.params.threadId);
+    if (!input) return reply.code(400).send({ error: "Make key points for this branch first: the test is made from them." });
+    try {
+      return CheckQuizResponse.parse({ results: await provider.checkQuiz(input, body.data.items) });
+    } catch (err) {
+      return shown(reply, err);
     }
   });
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type RevisionItem, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type RevisionItem, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -37,7 +37,7 @@ const CONVERSATION_SELECT = `
       SELECT (SELECT count(*)::int FROM messages q
                WHERE q.thread_id = b.parent_thread_id AND q.role = 'user' AND q.created_at <= a.created_at) AS n
         FROM threads b JOIN messages a ON a.id = b.anchor->>'messageId'
-       WHERE b.conversation_id = c.id AND b.kind = 'branch') s) AS branch_at
+       WHERE b.conversation_id = c.id AND b.kind = 'branch' AND EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = b.id)) s) AS branch_at
   FROM conversations c`;
 const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
@@ -122,6 +122,23 @@ export class Store {
     return res.rows.map(toThread);
   }
 
+  /** Fix 2 (11 Dec): a branch you never asked in is removed (only if it has no messages). */
+  async deleteEmptyBranch(id: string): Promise<"deleted" | "not-empty" | "missing"> {
+    const res = await this.db.query<{ id: string }>(
+      `DELETE FROM threads t WHERE t.id = $1 AND t.kind = 'branch' AND NOT EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id) RETURNING t.id`, [id],
+    );
+    if (res.rows.length) return "deleted";
+    const t = await this.getThread(id);
+    return t && t.kind === "branch" ? "not-empty" : "missing";
+  }
+
+  /** Empty branches left behind (a tab closed mid-way) go after an hour. */
+  async dropOldEmptyBranches(): Promise<void> {
+    await this.db.query(
+      `DELETE FROM threads t WHERE t.kind = 'branch' AND t.created_at < now() - interval '1 hour' AND NOT EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id)`,
+    );
+  }
+
   async renameThread(id: string, title: string): Promise<Thread | null> {
     const res = await this.db.query<ThreadRow>("UPDATE threads SET title = $2, title_source = 'user' WHERE id = $1 RETURNING *", [id, title]);
     return res.rows[0] ? toThread(res.rows[0]) : null;
@@ -191,7 +208,7 @@ export class Store {
          k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created
        FROM threads t JOIN conversations c ON c.id = t.conversation_id
        LEFT JOIN key_points k ON k.thread_id = t.id
-       WHERE t.kind = 'branch'
+       WHERE t.kind = 'branch' AND EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id)
        ORDER BY t.created_at DESC`,
     );
     return res.rows.map((r) => ({
@@ -322,15 +339,29 @@ export class Store {
         WHERE t.kind = 'main' AND m.role = 'user' AND m.content ILIKE $1
         ORDER BY m.created_at DESC LIMIT 15`, [like],
     );
-    const branches = await this.db.query<{ id: string; title: string; cid: string; ctitle: string; emoji: string | null }>(
-      `SELECT t.id, t.title, c.id AS cid, c.title AS ctitle, c.emoji FROM threads t
+    // Fix 1 (11 Dec): a branch is found by its name, its highlighted words, or a question asked in it.
+    const branches = await this.db.query<{ id: string; title: string; title_source: "auto" | "user"; anchor: Anchor | null; cid: string; ctitle: string; emoji: string | null }>(
+      `SELECT t.id, t.title, t.title_source, t.anchor, c.id AS cid, c.title AS ctitle, c.emoji FROM threads t
          JOIN conversations c ON c.id = t.conversation_id
-        WHERE t.kind = 'branch' AND t.title ILIKE $1 ORDER BY t.created_at DESC LIMIT 10`, [like],
+        WHERE t.kind = 'branch' AND EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id) AND (t.title ILIKE $1 OR t.anchor->>'quote' ILIKE $1
+          OR EXISTS (SELECT 1 FROM messages u WHERE u.thread_id = t.id AND u.role = 'user' AND u.content ILIKE $1))
+        ORDER BY t.created_at DESC LIMIT 10`, [like],
+    );
+    // ... and answers, shown as a line around the words.
+    const answers = await this.db.query<{ id: string; content: string; tid: string; kind: string; cid: string; title: string; emoji: string | null }>(
+      `SELECT m.id, m.content, t.id AS tid, t.kind, c.id AS cid, c.title, c.emoji FROM messages m
+         JOIN threads t ON t.id = m.thread_id JOIN conversations c ON c.id = t.conversation_id
+        WHERE m.role = 'assistant' AND m.status = 'complete' AND m.content ILIKE $1
+        ORDER BY m.created_at DESC LIMIT 10`, [like],
     );
     return [
       ...chats.rows.map((r) => ({ kind: "chat" as const, conversationId: r.id, conversationTitle: r.title, emoji: r.emoji, text: r.title, messageId: null, threadId: null })),
       ...questions.rows.map((r) => ({ kind: "question" as const, conversationId: r.cid, conversationTitle: r.title, emoji: r.emoji, text: r.content, messageId: r.id, threadId: null })),
-      ...branches.rows.map((r) => ({ kind: "branch" as const, conversationId: r.cid, conversationTitle: r.ctitle, emoji: r.emoji, text: r.title, messageId: null, threadId: r.id })),
+      ...branches.rows.map((r) => ({ kind: "branch" as const, conversationId: r.cid, conversationTitle: r.ctitle, emoji: r.emoji, text: branchName({ title: r.title, titleSource: r.title_source, anchor: r.anchor }), messageId: null, threadId: r.id })),
+      ...answers.rows.map((r) => ({
+        kind: "answer" as const, conversationId: r.cid, conversationTitle: r.title, emoji: r.emoji, text: snippet(r.content, q),
+        messageId: r.kind === "main" ? r.id : null, threadId: r.kind === "main" ? null : r.tid,
+      })),
     ];
   }
 
@@ -361,4 +392,14 @@ export function branchTitle(quote: string | null, question: string): string {
 export function titleFrom(question: string): string {
   const oneLine = question.replace(/\s+/g, " ").trim();
   return oneLine.length <= 60 ? oneLine : `${oneLine.slice(0, 57).trimEnd()}…`;
+}
+
+/** A line of plain text around the first place the words appear. */
+export function snippet(markdown: string, q: string): string {
+  const text = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/[*_`#>|]+/g, "").replace(/\s+/g, " ").trim();
+  const at = text.toLowerCase().indexOf(q.toLowerCase());
+  if (at < 0) return text.slice(0, 110);
+  const start = Math.max(0, at - 45);
+  const end = Math.min(text.length, at + q.length + 65);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
 }

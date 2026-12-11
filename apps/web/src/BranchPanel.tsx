@@ -40,6 +40,8 @@ export function BranchPanel(props: {
   /** Step 5 (F5). */
   keyPoints: KeyPoints | null;
   onKeyPoints: (keyPoints: KeyPoints, thread: Thread) => void;
+  /** B: start "Test me" at once (opened from Revision). */
+  autoQuiz?: boolean;
   onThread: (thread: Thread) => void;
   /** Side-space A: on a wide screen the branch is a card in the margin, placed here (window coordinates). */
   card?: { left: number; top: number; width: number; height: number } | null;
@@ -220,6 +222,7 @@ export function BranchPanel(props: {
             canMake={props.streaming === null && props.messages.some((m) => m.role === "assistant" && m.status === "complete")}
             onMade={props.onKeyPoints}
             onThread={props.onThread}
+            autoQuiz={props.autoQuiz === true}
           />
         )}
         <div ref={endRef} />

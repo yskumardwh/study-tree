@@ -20,12 +20,28 @@ const NO_TOPIC = "No topic yet";
 
 export function RevisionPage(props: {
   items: RevisionItem[] | null;
-  onOpen: (item: RevisionItem) => void;
+  onOpen: (item: RevisionItem, quiz?: boolean) => void;
   onChanged: (threadId: string, change: { keyPoints?: KeyPoints; thread?: Thread }) => void;
 }) {
   const [dueOnly, setDueOnly] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  // C (11 Dec): key points for every branch that has answers but none yet. Asks first: one Claude call each.
+  const [all_, setAll] = useState<{ kind: "ask" } | { kind: "making"; done: number; total: number; failed: number } | { kind: "done"; made: number; failed: number } | null>(null);
+
+  async function makeAll(todo: RevisionItem[]) {
+    let failed = 0;
+    for (const [n, i] of todo.entries()) {
+      setAll({ kind: "making", done: n, total: todo.length, failed });
+      try {
+        const { keyPoints, thread } = await api.makeKeyPoints(i.thread.id);
+        props.onChanged(i.thread.id, { keyPoints, thread });
+      } catch {
+        failed += 1;
+      }
+    }
+    setAll({ kind: "done", made: todo.length - failed, failed });
+  }
 
   async function make(i: RevisionItem) {
     setBusy(i.thread.id);
@@ -56,6 +72,7 @@ export function RevisionPage(props: {
   }
   const names = [...groups.keys()].sort((a, b) => (a === NO_TOPIC ? 1 : b === NO_TOPIC ? -1 : a.localeCompare(b)));
   const withPoints = all.filter((i) => i.keyPoints).length;
+  const todo = all.filter((i) => !i.keyPoints && i.answers > 0);
 
   return (
     <div className="revision">
@@ -65,6 +82,33 @@ export function RevisionPage(props: {
           {all.length} {all.length === 1 ? "branch" : "branches"}, {withPoints} with key points.
           {due.length > 0 ? ` ${due.length} not revised in 7+ days.` : ""}
         </p>
+        {(todo.length > 0 || all_ !== null) && (
+          <div className="make-all" role="status">
+            {all_ === null && todo.length > 0 && (
+              <button type="button" className="learn-btn small" onClick={() => setAll({ kind: "ask" })}>
+                <span className="leaf-ic" aria-hidden="true" />
+                Make key points for all {todo.length}
+              </button>
+            )}
+            {all_?.kind === "ask" && (
+              <>
+                <span>This makes {todo.length} Claude {todo.length === 1 ? "call" : "calls"}, one per branch. Go ahead?</span>
+                <button type="button" className="learn-btn small" onClick={() => void makeAll(todo)}>Make them</button>
+                <button type="button" className="ghost-btn" onClick={() => setAll(null)}>Cancel</button>
+              </>
+            )}
+            {all_?.kind === "making" && <span>Writing key points: {all_.done + 1} of {all_.total}…</span>}
+            {all_?.kind === "done" && (
+              <>
+                <span>
+                  Made key points for {all_.made} {all_.made === 1 ? "branch" : "branches"}.
+                  {all_.failed > 0 ? ` ${all_.failed} could not be made; try those again on their cards.` : ""}
+                </span>
+                <button type="button" className="ghost-btn" onClick={() => setAll(null)}>OK</button>
+              </>
+            )}
+          </div>
+        )}
         <div className="view-toggle" role="group" aria-label="Show">
           <button type="button" aria-pressed={!dueOnly} onClick={() => setDueOnly(false)}>All</button>
           <button type="button" aria-pressed={dueOnly} onClick={() => setDueOnly(true)}>Not revised in 7+ days</button>
@@ -107,6 +151,9 @@ export function RevisionPage(props: {
                   </span>
                   {i.keyPoints && (
                     <button type="button" className="ghost-btn" onClick={() => void revised(i)}>Mark revised</button>
+                  )}
+                  {i.keyPoints && (
+                    <button type="button" className="ghost-btn" onClick={() => props.onOpen(i, true)}>Test me</button>
                   )}
                   <button type="button" className="open-btn" onClick={() => props.onOpen(i)}>Open branch</button>
                 </footer>

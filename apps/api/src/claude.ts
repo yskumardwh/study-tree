@@ -13,6 +13,9 @@ import {
   type Effort,
   type KeyPointsInput,
   type KeyPointsResult,
+  type QuizCheckItem,
+  type QuizInput,
+  type QuizVerdict,
 } from "./provider.ts";
 
 /**
@@ -123,9 +126,63 @@ export class ClaudeProvider implements ChatProvider {
       throw new ShownError(plainApiProblem(err) ?? "Couldn't make key points just now. Try again.");
     }
   }
+
+  /** B, Test me: three short questions. Small and cheap: low effort, a few hundred tokens. */
+  async quiz(input: QuizInput): Promise<string[]> {
+    const out = await this.parseSmall(QuizSchema, [
+      "You test a learner on what they studied, from their revision notes and the side conversation behind them.",
+      "Write exactly 3 short questions, one line each, in plain words.",
+      "Each question checks understanding (why, how, what happens if), not word-for-word recall.",
+      "Each can be answered in one or two sentences. Do not include the answers.",
+    ].join("\n"), quizMaterial(input), "Couldn't make a test just now. Try again.");
+    const questions = out.questions.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 3);
+    if (questions.length === 0) throw new ShownError("Couldn't make a test just now. Try again.");
+    return questions;
+  }
+
+  /** B, Test me: one verdict and a short note per reply. */
+  async checkQuiz(input: QuizInput, items: QuizCheckItem[]): Promise<QuizVerdict[]> {
+    const replies = items.map((it, i) => `Question ${i + 1}: ${it.question}\nTheir reply: ${it.reply.trim() || "(no reply)"}`).join("\n\n");
+    const out = await this.parseSmall(CheckSchema, [
+      "You mark a learner's short replies against their own revision notes and the conversation behind them.",
+      "For each question, in order, give a verdict: right, partly or wrong. Be fair: the idea matters, not the wording.",
+      "Then a note of one or two short sentences in plain words: say what was right, and what to re-read if anything.",
+      "Speak to the learner as 'you'. Never mention 'the notes' or 'the conversation'.",
+    ].join("\n"), `${quizMaterial(input)}\n\n---\n\n${replies}`, "Couldn't check your answers just now. Try again.");
+    return items.map((_, i) => out.results[i] ?? { verdict: "wrong" as const, note: "No mark came back for this one." });
+  }
+
+  private async parseSmall<T extends z.ZodTypeAny>(schema: T, system: string, content: string, failure: string): Promise<z.infer<T>> {
+    try {
+      const res = await this.client.messages.parse({
+        model: this.model,
+        max_tokens: 1500,
+        output_config: { effort: "low", format: zodOutputFormat(schema) },
+        system,
+        messages: [{ role: "user", content }],
+      });
+      if (res.stop_reason === "refusal") throw new AnswerRefusedError("Claude declined this one.");
+      if (!res.parsed_output) throw new ShownError(failure);
+      return res.parsed_output as z.infer<T>;
+    } catch (err) {
+      if (err instanceof ShownError) throw err;
+      if (isAuthProblem(err)) {
+        throw new ProviderSetupError(
+          "Claude is not signed in. Run `ant auth login` (or set ANTHROPIC_API_KEY in .env), then restart the server.",
+        );
+      }
+      throw new ShownError(plainApiProblem(err) ?? failure);
+    }
+  }
 }
 
 const KeyPointsSchema = z.object({ points: z.array(z.string()), topic: z.string() });
+const QuizSchema = z.object({ questions: z.array(z.string()) });
+const CheckSchema = z.object({ results: z.array(z.object({ verdict: z.enum(["right", "partly", "wrong"]), note: z.string() })) });
+
+function quizMaterial(input: QuizInput): string {
+  return `Key points:\n${input.points.map((p) => `- ${p}`).join("\n")}\n\n${branchTranscript({ quote: input.quote, turns: input.turns, topics: [] })}`;
+}
 
 function keyPointsSystem(topics: string[]): string {
   return [
