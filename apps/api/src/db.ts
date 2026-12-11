@@ -43,6 +43,17 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       CREATE INDEX threads_conversation_idx ON threads (conversation_id);
     `,
   },
+  {
+    // UI pass 2 (10 Dec): Claude names a chat and picks its emoji (4a); chats can be pinned (8c).
+    // title_source: auto (from the first question), ai (named by Claude), user (renamed by you; never changed again).
+    id: 2,
+    sql: `
+      ALTER TABLE conversations ADD COLUMN emoji TEXT;
+      ALTER TABLE conversations ADD COLUMN title_source TEXT NOT NULL DEFAULT 'auto'
+        CHECK (title_source IN ('auto', 'ai', 'user'));
+      ALTER TABLE conversations ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT false;
+    `,
+  },
 ];
 
 export type Db = PGlite;

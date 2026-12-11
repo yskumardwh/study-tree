@@ -73,7 +73,7 @@ test("2–3: greetings don't name the chat or fill the tree; the chat can be ren
   await page.getByRole("textbox", { name: "Chat title" }).fill(`RAG notes ${stamp}`);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`RAG notes ${stamp}`);
-  await expect(page.getByRole("navigation", { name: "Chats" }).getByRole("button", { name: `RAG notes ${stamp}` })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Chats" }).getByRole("button", { name: `RAG notes ${stamp}`, exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`RAG notes ${stamp}`);
 });

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type Message, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
+import { DRAW_IT_QUESTION, type Conversation, type HealthResponse, type Message, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
-import { BranchPanel } from "./BranchPanel.tsx";
+import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
-import { ChatTree } from "./ChatTree.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
+import { MarginNotes } from "./MarginNotes.tsx";
+import { readPlaces, savePlace, type Place } from "./places.ts";
+import { SearchPalette } from "./SearchPalette.tsx";
+import { Rail, Sidebar } from "./Sidebar.tsx";
 import { buildOutline, visibleOutline } from "./outline.ts";
 import { Composer, MessageList } from "./parts.tsx";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
@@ -28,6 +31,32 @@ const LAST_CHAT = "study-tree:last-conversation";
 const SIDE_HIDDEN = "study-tree:sidebar-hidden";
 /** Item 10: below this width a branch hides the sidebar while it is open, to give the chat room. */
 const ROOMY = 1360;
+/** Item 6 (UI pass 2): below this width the layout is the phone one. */
+const PHONE = "(max-width: 699px)";
+
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE);
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** 8e: the last 7 days (today last), filled on days you asked something. */
+function studyWeek(askedAt: string[], now = new Date()) {
+  const asked = new Set(askedAt.map((t) => dayKey(new Date(t))));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+    const key = dayKey(d);
+    return { date: key, asked: asked.has(key), today: i === 6 };
+  });
+  return { days, count: days.filter((d) => d.asked).length };
+}
 
 /** "claude-sonnet-5-5" → "Claude Sonnet 5.5" (item 8). */
 export function modelName(health: HealthResponse): string {
@@ -50,7 +79,20 @@ export function App() {
   const [markHover, setMarkHover] = useState<string | null>(null);
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem(SIDE_HIDDEN) === "1");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const [places, setPlaces] = useState<Record<string, Place>>(() => readPlaces());
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const [askedAt, setAskedAt] = useState<string[]>([]);
+  const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
+  const phone = usePhone();
   const streams = useStreams();
+  const colRef = useRef<HTMLDivElement | null>(null);
+  // Opening a chat (or the resume card) scrolls to where you were, not to the end.
+  const restoreTo = useRef<string | null>(null);
+  // 4a: ask Claude for a name at most once per chat per visit, even if it fails.
+  const namingTried = useRef(new Set<string>());
   // Errors from actions that are not a stream (e.g. creating a branch).
   const [actionError, setActionError] = useState<string | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
@@ -63,9 +105,12 @@ export function App() {
   const branchSeq = useRef(0);
   const creatingRef = useRef<Promise<Open> | null>(null);
 
+  // A list that was asked for earlier but arrives later (e.g. before a pin was saved) is ignored.
+  const listSeq = useRef(0);
   const refreshList = useCallback(async () => {
+    const seq = ++listSeq.current;
     const { conversations } = await api.listConversations();
-    setConversations(conversations);
+    if (seq === listSeq.current) setConversations(conversations);
     return conversations;
   }, []);
 
@@ -93,9 +138,33 @@ export function App() {
     setRenaming(null);
     const detail = await api.getConversation(id);
     if (seq !== navSeq.current) return;
+    restoreTo.current = readPlaces()[id]?.messageId ?? null;
+    setReadingId(null);
     setOpen(detail);
     localStorage.setItem(LAST_CHAT, id);
   }, [closeBranch]);
+
+  /** 4a: Claude names a chat once it has a real question and answer. Your own name is never replaced. */
+  const nameIfNeeded = useCallback(async (c: Conversation) => {
+    if (c.titleSource !== "auto" || namingTried.current.has(c.id)) return;
+    namingTried.current.add(c.id);
+    try {
+      const { conversation } = await api.nameConversation(c.id);
+      if (conversation.titleSource === "auto") {
+        namingTried.current.delete(c.id); // nothing to name from yet: try again after the next answer
+        return;
+      }
+      setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+      listSeq.current += 1;
+      setConversations((list) => list.map((x) => (x.id === conversation.id ? conversation : x)));
+    } catch {
+      // keep the current name
+    }
+  }, []);
+
+  const refreshActivity = useCallback(() => {
+    api.activity().then((a) => setAskedAt(a.askedAt)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     api.health()
@@ -111,14 +180,54 @@ export function App() {
         if (pick) void openConversation(pick.id);
       })
       .catch(() => setLoadError("Could not load your chats. Is the server running?"));
-  }, [refreshList, openConversation]);
+    refreshActivity();
+  }, [refreshList, openConversation, refreshActivity]);
+
+  // 4a for chats from before naming existed: named when you open them (if they have a real question).
+  useEffect(() => {
+    if (open && open.messages.some((m) => m.role === "assistant" && m.status === "complete")) void nameIfNeeded(open.conversation);
+  }, [open?.conversation.id, nameIfNeeded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mainStreaming = streams.streamingOf(open?.mainThread.id);
   const sideStreaming = streams.streamingOf(branch?.thread.id);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [open?.messages.length, mainStreaming]);
+    const back = restoreTo.current && document.getElementById(`msg-${restoreTo.current}`);
+    restoreTo.current = null;
+    if (back) back.scrollIntoView({ block: "start" });
+    else endRef.current?.scrollIntoView({ block: "end" });
+    trackReading();
+  }, [open?.messages.length, mainStreaming]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 8b and 8f: Ctrl+K searches, Ctrl+B folds the sidebar, from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") {
+        e.preventDefault();
+        setSearching(true);
+      } else if (k === "b" && !phone) {
+        e.preventDefault();
+        showSidebar(sideHidden);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phone, sideHidden, showSidebar]);
+
+  // Item 6: Esc closes the phone drawer.
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        setDrawer(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [drawer]);
 
   // Highlight to ask (F2): watch the selection inside the main chat's answers.
   useEffect(() => {
@@ -131,23 +240,54 @@ export function App() {
   useEffect(() => {
     if (!branch) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]") || drawer) return;
       closeBranch();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [branch, closeBranch]);
+  }, [branch, closeBranch, drawer]);
 
   // Fix 3: mark the text every branch came from.
   useEffect(() => {
     if (view !== "chat" || !msgsRef.current || !open) {
       marksRef.current = [];
+      setMarks([]);
       clearMarks();
       return;
     }
     marksRef.current = applyMarks(msgsRef.current, open.branches);
-  }, [open, view, mainStreaming, sideHidden, branch === null]);
+    setMarks(marksRef.current);
+  }, [open, view, mainStreaming, sideHidden, branch === null, phone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => clearMarks, []);
+
+  // 8a: remember where you are in this chat (and which branch is open).
+  useEffect(() => {
+    if (!open || open.messages.length === 0) return;
+    const t = window.setTimeout(() => {
+      setPlaces(savePlace({
+        conversationId: open.conversation.id,
+        messageId: readingId,
+        branchId: branch?.thread.id ?? null,
+        branchTitle: branch?.thread.title ?? null,
+        at: Date.now(),
+      }));
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [open?.conversation.id, open?.messages.length, readingId, branch?.thread.id, branch?.thread.title]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 8d: the question at the top of the chat is where "you are here" points. */
+  function trackReading() {
+    const box = msgsRef.current;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top + 90;
+    let current: string | null = null;
+    for (const h of box.querySelectorAll<HTMLElement>("h2.q")) {
+      if (h.getBoundingClientRect().top <= top) current = h.closest("[id^=msg-]")?.id.slice(4) ?? current;
+      else break;
+    }
+    if (!current) current = box.querySelector("h2.q")?.closest("[id^=msg-]")?.id.slice(4) ?? null;
+    setReadingId((r) => (r === current ? r : current));
+  }
 
   const fullOutline = useMemo(() => buildOutline(open?.messages ?? [], open?.branches ?? []), [open?.messages, open?.branches]);
   const outline = useMemo(() => visibleOutline(fullOutline), [fullOutline]);
@@ -176,6 +316,71 @@ export function App() {
     }) ?? null;
   }, [pending, open?.branches]);
 
+  /** 8a: the most recent place you left, other than what is on screen now. */
+  const resume = useMemo(() => {
+    const list = Object.values(places).sort((a, b) => b.at - a.at);
+    for (const place of list) {
+      const conversation = conversations.find((c) => c.id === place.conversationId);
+      if (!conversation) continue;
+      const onScreen = place.conversationId === open?.conversation.id && (!place.branchId || place.branchId === branch?.thread.id);
+      if (!onScreen) return { place, conversation };
+    }
+    return null;
+  }, [places, conversations, open?.conversation.id, branch?.thread.id]);
+
+  async function resumeReading() {
+    if (!resume) return;
+    const { place } = resume;
+    if (place.conversationId !== open?.conversation.id) await openConversation(place.conversationId);
+    else if (place.messageId) jumpTo(place.messageId);
+    if (place.branchId) {
+      const seq = ++branchSeq.current;
+      const detail = await api.getThread(place.branchId).catch(() => null);
+      if (detail && seq === branchSeq.current) showBranch(detail);
+    }
+    setDrawer(false);
+  }
+
+  /** 8b: open what search found. */
+  async function pickHit(hit: SearchHit) {
+    setSearching(false);
+    if (hit.conversationId !== open?.conversation.id) await openConversation(hit.conversationId);
+    if (hit.messageId) jumpTo(hit.messageId);
+    if (hit.threadId) {
+      const seq = ++branchSeq.current;
+      const detail = await api.getThread(hit.threadId).catch(() => null);
+      if (detail && seq === branchSeq.current) showBranch(detail);
+    }
+  }
+
+  async function togglePin(c: Conversation) {
+    listSeq.current += 1; // a list already on its way predates this change
+    const { conversation } = await api.updateConversation(c.id, { pinned: !c.pinned });
+    setConversations((list) => list.map((x) => (x.id === conversation.id ? conversation : x)));
+    void refreshList();
+  }
+
+  async function setEmoji(c: Conversation, emoji: string) {
+    listSeq.current += 1;
+    const { conversation } = await api.updateConversation(c.id, { emoji });
+    setConversations((list) => list.map((x) => (x.id === conversation.id ? conversation : x)));
+    void refreshList();
+    setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+  }
+
+  /** Item 3: from the outline to a section of a long answer. */
+  function jumpToSection(answerId: string, index: number) {
+    setView("chat");
+    setDrawer(false);
+    requestAnimationFrame(() => {
+      const heads = document.querySelectorAll<HTMLElement>(`#msg-${CSS.escape(answerId)} .answer :is(h1, h2, h3, h4)`);
+      const el = heads[index];
+      if (!el) return;
+      el.scrollIntoView({ block: "start" });
+      flashElement(el);
+    });
+  }
+
   /**
    * Starts a new chat. While it is being created, a Send waits for it
    * instead of creating a second chat (a quick New chat then Send made two).
@@ -203,6 +408,7 @@ export function App() {
   }
 
   async function newChat() {
+    setDrawer(false);
     await startChat();
     await refreshList();
   }
@@ -213,12 +419,15 @@ export function App() {
     const mine = (o: Open | null) => o !== null && o.mainThread.id === tid;
     await streams.run(tid, body, {
       onUser: (m) => setOpen((o) => (o && mine(o) ? { ...o, messages: withMessage(o.messages, m) } : o)),
-      onAnswer: (m, conversation) =>
+      onAnswer: (m, conversation) => {
         setOpen((o) =>
           o && mine(o) ? { ...o, conversation: conversation ?? o.conversation, messages: withMessage(o.messages, m) } : o,
-        ),
+        );
+        if (conversation && m.status === "complete") void nameIfNeeded(conversation).then(() => refreshList());
+      },
     });
     await refreshList();
+    refreshActivity();
   }
 
   function replaceBranchThread(t: Thread) {
@@ -238,12 +447,13 @@ export function App() {
         setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b)),
     });
     await refreshList();
+    refreshActivity();
   }
 
   /** Item 10: on a laptop-size window a branch takes the sidebar's room while it is open. */
   function showBranch(b: OpenBranch) {
     setBranch(b);
-    if (!sideHidden && window.innerWidth < ROOMY) {
+    if (!sideHidden && !phone && window.innerWidth < ROOMY) {
       autoHidden.current = true;
       setSideHidden(true);
     }
@@ -302,11 +512,13 @@ export function App() {
   /** From the tree or the map: show that question in the chat. */
   function jumpTo(messageId: string) {
     setView("chat");
+    setDrawer(false);
     requestAnimationFrame(() => {
       const el = document.getElementById(`msg-${messageId}`);
       if (!el) return;
       el.scrollIntoView({ block: "center" });
       flashElement(el);
+      trackReading();
     });
   }
 
@@ -342,69 +554,67 @@ export function App() {
   const questions = outline.length;
   const branchCount = open?.branches.length ?? 0;
   const empty = !open || open.messages.length === 0;
-  const shellClass = ["shell", sideHidden && "no-side", branch && "with-branch"].filter(Boolean).join(" ");
+  const shellClass = ["shell", sideHidden && !phone && "no-side", branch && "with-branch", drawer && "drawer-open"].filter(Boolean).join(" ");
+  const status = (
+    <p
+      role="status"
+      className={`status ${health.kind}`}
+      title={health.kind === "ok" ? `Server ok: ${health.health.provider} provider${health.health.model ? `, ${health.health.model}` : ""}` : undefined}
+    >
+      <span className="dot" aria-hidden="true" />
+      {health.kind === "checking" && "Connecting…"}
+      {health.kind === "ok" && modelName(health.health)}
+      {health.kind === "down" && "Can't reach the server. Is pnpm dev running?"}
+    </p>
+  );
+  const week = studyWeek(askedAt);
 
   return (
-    <div className={shellClass}>
-      {!sideHidden && (
-        <aside className="side">
-          <div className="brand">
-            <span className="logo" aria-hidden="true" />
-            <span className="brand-name">Study tree</span>
-            <button type="button" className="icon" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => showSidebar(false)}>
-              «
-            </button>
-          </div>
-          <button type="button" className="newchat" onClick={() => void newChat()}>
-            New chat
-          </button>
-          <nav aria-label="Chats">
-            <h2 className="side-head">Chats</h2>
-            {conversations.length === 0 && <p className="muted">No chats yet.</p>}
-            <ul className="chat-list">
-              {conversations.map((c) => {
-                const on = c.id === open?.conversation.id;
-                return (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      className={on ? "chat-link on" : "chat-link"}
-                      aria-current={on ? "page" : undefined}
-                      aria-expanded={on && outline.length > 0 ? true : undefined}
-                      onClick={() => void openConversation(c.id)}
-                    >
-                      {c.title}
-                    </button>
-                    {on && (
-                      <ChatTree
-                        items={outline}
-                        openBranchId={branch?.thread.id ?? null}
-                        onJump={jumpTo}
-                        onOpenBranch={(t) => void openBranch(t)}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-          <p
-            role="status"
-            className={`status ${health.kind}`}
-            title={health.kind === "ok" ? `Server ok: ${health.health.provider} provider${health.health.model ? `, ${health.health.model}` : ""}` : undefined}
-          >
-            <span className="dot" aria-hidden="true" />
-            {health.kind === "checking" && "Connecting…"}
-            {health.kind === "ok" && modelName(health.health)}
-            {health.kind === "down" && "Can't reach the server. Is pnpm dev running?"}
-          </p>
-        </aside>
+    <div className={shellClass} style={branchW && !phone ? ({ "--branch-w": `${branchW}px` } as CSSProperties) : undefined}>
+      {(phone ? drawer : !sideHidden) && (
+        <Sidebar
+          conversations={conversations}
+          openId={open?.conversation.id ?? null}
+          outline={outline}
+          openBranchId={branch?.thread.id ?? null}
+          readingId={readingId}
+          resume={resume}
+          week={week}
+          status={status}
+          onNewChat={() => void newChat()}
+          onSearch={() => setSearching(true)}
+          onFold={() => (phone ? setDrawer(false) : showSidebar(false))}
+          onOpen={(id) => {
+            setDrawer(false); // only when you pick a chat: the start-up open must not close a drawer you just opened
+            void openConversation(id);
+          }}
+          onResume={() => void resumeReading()}
+          onJump={jumpTo}
+          onSection={jumpToSection}
+          onOpenBranch={(t) => {
+            setDrawer(false);
+            void openBranch(t);
+          }}
+          onPin={(c) => void togglePin(c)}
+          onEmoji={(c, e) => void setEmoji(c, e)}
+        />
+      )}
+      {phone && drawer && <div className="drawer-shade" aria-hidden="true" onClick={() => setDrawer(false)} />}
+      {!phone && sideHidden && (
+        <Rail
+          conversations={conversations}
+          openId={open?.conversation.id ?? null}
+          onUnfold={() => showSidebar(true)}
+          onNewChat={() => void newChat()}
+          onSearch={() => setSearching(true)}
+          onOpen={(id) => void openConversation(id)}
+        />
       )}
 
       <main className="main">
         <header className="head">
-          {sideHidden && (
-            <button type="button" className="icon menu" aria-label="Show sidebar" title="Show sidebar" onClick={() => showSidebar(true)}>
+          {phone && (
+            <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
               ☰
             </button>
           )}
@@ -428,6 +638,7 @@ export function App() {
               </form>
             ) : (
               <>
+                {open?.conversation.emoji && <span className="h-emo" aria-hidden="true">{open.conversation.emoji}</span>}
                 <h1>{open?.conversation.title ?? "Study tree"}</h1>
                 {open && (
                   <button type="button" className="icon" aria-label="Rename chat" title="Rename chat" onClick={() => setRenaming(open.conversation.title)}>
@@ -465,11 +676,14 @@ export function App() {
               aria-live="polite"
               ref={msgsRef}
               title={markHover ? `Open branch: ${markHover}` : undefined}
-              onScroll={() => setPending(msgsRef.current ? readHighlight(msgsRef.current) : null)}
+              onScroll={() => {
+                setPending(msgsRef.current ? readHighlight(msgsRef.current) : null);
+                trackReading();
+              }}
               onClick={onMsgsClick}
               onMouseMove={onMsgsMove}
             >
-              <div className="col">
+              <div className="col" ref={colRef}>
                 {empty && mainStreaming === null && (
                   <p className="empty">
                     Ask your first question. Then select any part of an answer to ask about it on the side.
@@ -487,6 +701,13 @@ export function App() {
                 {mainError && <p role="alert" className="error">{mainError}</p>}
                 <div ref={endRef} />
               </div>
+              <MarginNotes
+                marks={marks}
+                scrollRef={msgsRef}
+                columnRef={colRef}
+                openBranchId={branch?.thread.id ?? null}
+                onOpen={(t) => void openBranch(t)}
+              />
             </div>
 
             <Composer
@@ -516,8 +737,12 @@ export function App() {
           onStop={() => streams.stop(branch.thread.id)}
           onRename={renameBranch}
           onClose={closeBranch}
+          width={branchW}
+          onWidth={setBranchW}
         />
       )}
+
+      <SearchPalette open={searching} recent={conversations} onClose={() => setSearching(false)} onPick={(h) => void pickHit(h)} />
 
       {pending && (
         <div className="ask-float" style={{ top: pending.top, left: pending.left }}>

@@ -38,9 +38,15 @@ let queue: Promise<unknown> = Promise.resolve();
 function draw(id: string, code: string): Promise<string> {
   const job = queue.then(async () => {
     const mermaid = await loadMermaid();
-    await mermaid.parse(code); // throws on a mistake, before anything is drawn
-    const { svg } = await mermaid.render(id, code);
-    return svg;
+    try {
+      await mermaid.parse(code); // throws on a mistake, before anything is drawn
+      const { svg } = await mermaid.render(id, code);
+      return svg;
+    } finally {
+      // Mermaid draws in a hidden helper box at the end of the page; one left behind stretched the page.
+      document.getElementById(`d${id}`)?.remove();
+      document.querySelectorAll(`body > #${CSS.escape(id)}`).forEach((el) => el.remove());
+    }
   });
   queue = job.catch(() => undefined);
   return job;

@@ -18,7 +18,7 @@ test("ask a question, see the streamed answer, and find it again after reload", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
   const chats = page.getByRole("navigation", { name: "Chats" });
   // The chat link (the outline tree under it repeats the question too).
-  await expect(chats.getByRole("button", { name: question }).first()).toHaveAttribute("aria-current", "page");
+  await expect(chats.getByRole("button", { name: question, exact: true }).first()).toHaveAttribute("aria-current", "page");
 
   // Saved on the server: a reload brings the same chat back.
   await page.reload();

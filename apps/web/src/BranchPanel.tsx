@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { DRAW_IT_QUESTION, type Message, type Thread } from "@study-tree/contracts";
 import { Composer, MessageList } from "./parts.tsx";
 
@@ -6,7 +6,18 @@ import { Composer, MessageList } from "./parts.tsx";
  * F2: a branch opens beside the main chat, which stays visible.
  * It starts with the highlighted quote; its title is the learner's first question (F3), and can be edited.
  * Item 11 (UX review): it says which question it came from, and takes you there.
+ * UI pass 2: its left edge can be dragged (item 7); on a phone it fills the screen with "Back to the chat" (item 6).
  */
+const WIDTH_KEY = "study-tree:branch-width";
+const MIN_W = 300;
+const maxW = () => Math.max(MIN_W, Math.round(window.innerWidth * 0.6));
+const clampW = (w: number) => Math.min(maxW(), Math.max(MIN_W, Math.round(w)));
+
+export function savedBranchWidth(): number | null {
+  const n = Number(localStorage.getItem(WIDTH_KEY));
+  return Number.isFinite(n) && n >= MIN_W ? n : null;
+}
+
 export function BranchPanel(props: {
   thread: Thread;
   messages: Message[];
@@ -21,6 +32,9 @@ export function BranchPanel(props: {
   onStop: () => void;
   onRename: (title: string) => Promise<void>;
   onClose: () => void;
+  /** Item 7: the panel's width in px (null: the layout's default). */
+  width: number | null;
+  onWidth: (w: number) => void;
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -44,6 +58,37 @@ export function BranchPanel(props: {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [props.messages.length, props.streaming]);
 
+  const dragging = useRef(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+  function startDrag(e: PointerEvent<HTMLDivElement>) {
+    dragging.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function drag(e: PointerEvent<HTMLDivElement>) {
+    if (!dragging.current) return;
+    props.onWidth(clampW(window.innerWidth - e.clientX));
+  }
+  function endDrag() {
+    if (!dragging.current) return;
+    dragging.current = false;
+    const w = panelRef.current?.getBoundingClientRect().width;
+    if (w) localStorage.setItem(WIDTH_KEY, String(Math.round(w)));
+  }
+  function keyResize(e: KeyboardEvent<HTMLDivElement>) {
+    const now = panelRef.current?.getBoundingClientRect().width ?? MIN_W;
+    const step = e.shiftKey ? 80 : 24;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft") next = now + step;
+    else if (e.key === "ArrowRight") next = now - step;
+    else if (e.key === "Home") next = maxW();
+    else if (e.key === "End") next = MIN_W;
+    if (next === null) return;
+    e.preventDefault();
+    const w = clampW(next);
+    props.onWidth(w);
+    localStorage.setItem(WIDTH_KEY, String(w));
+  }
+
   async function saveTitle(e: FormEvent) {
     e.preventDefault();
     const next = title.trim();
@@ -58,7 +103,24 @@ export function BranchPanel(props: {
   }
 
   return (
-    <aside className="branch" aria-label="Branch">
+    <aside className="branch" aria-label="Branch" ref={panelRef}>
+      <div
+        className="resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the branch"
+        aria-valuemin={MIN_W}
+        aria-valuemax={maxW()}
+        aria-valuenow={props.width ?? undefined}
+        tabIndex={0}
+        title="Drag to resize (or use the arrow keys)"
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onKeyDown={keyResize}
+      />
+      <button type="button" className="back" onClick={props.onClose}>‹ Back to the chat</button>
       <header className="branch-head">
         <div className="branch-title">
           {editing ? (

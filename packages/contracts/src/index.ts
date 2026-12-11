@@ -15,6 +15,14 @@ export type HealthResponse = z.infer<typeof HealthResponse>;
 export const Conversation = z.object({
   id: z.string(),
   title: z.string(),
+  /** Picked by Claude with the short name (UI pass 2, 4a), or by you. */
+  emoji: z.string().nullable(),
+  /** auto: from the first question; ai: named by Claude; user: renamed by you (never changed again). */
+  titleSource: z.enum(["auto", "ai", "user"]),
+  pinned: z.boolean(),
+  /** For the sprig drawing (8c): how many questions, and after which question each branch hangs. */
+  questionCount: z.number().int(),
+  branchAt: z.array(z.number().int()),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -95,7 +103,12 @@ export const StreamEvent = z.discriminatedUnion("type", [
 ]);
 export type StreamEvent = z.infer<typeof StreamEvent>;
 
-export const RenameConversationBody = RenameThreadBody;
+/** Rename (you), pick an emoji, pin or unpin. */
+export const RenameConversationBody = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  emoji: z.string().trim().min(1).max(16).optional(),
+  pinned: z.boolean().optional(),
+}).refine((b) => b.title !== undefined || b.emoji !== undefined || b.pinned !== undefined, "Nothing to change.");
 export type RenameConversationBody = z.infer<typeof RenameConversationBody>;
 
 export const ConversationResponse = z.object({ conversation: Conversation });
@@ -119,3 +132,22 @@ export function isSmallTalk(text: string): boolean {
 
 /** Sent by the "Draw it" button under the latest answer (UX review item 13). */
 export const DRAW_IT_QUESTION = "Draw a small diagram of your last answer.";
+
+/** Ctrl+K search (8b). */
+export const SearchHit = z.object({
+  kind: z.enum(["chat", "question", "branch"]),
+  conversationId: z.string(),
+  conversationTitle: z.string(),
+  emoji: z.string().nullable(),
+  text: z.string(),
+  /** question: the main-chat message; branch: the branch thread. */
+  messageId: z.string().nullable(),
+  threadId: z.string().nullable(),
+});
+export type SearchHit = z.infer<typeof SearchHit>;
+export const SearchResponse = z.object({ hits: z.array(SearchHit) });
+export type SearchResponse = z.infer<typeof SearchResponse>;
+
+/** Study week (8e): when you asked something in the last 8 days. */
+export const ActivityResponse = z.object({ askedAt: z.array(z.string()) });
+export type ActivityResponse = z.infer<typeof ActivityResponse>;

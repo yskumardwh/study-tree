@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useMemo, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -46,8 +46,13 @@ function CodeBlock(props: { lang: string | null; code: string; children: ReactNo
   );
 }
 
-export function AnswerText(props: { text: string; drawDiagrams: boolean }) {
-  const components: Components = {
+/**
+ * The components are made once per drawDiagrams value: a new pre() on every render made React treat it as a new
+ * component, so each re-render of the app drew every diagram again (and reset Copied).
+ */
+export const AnswerText = memo(function AnswerText(props: { text: string; drawDiagrams: boolean }) {
+  const { drawDiagrams } = props;
+  const components = useMemo<Components>(() => ({
     pre({ node, children }) {
       const code = (node as HastNode | undefined)?.children?.find((c) => c.tagName === "code");
       const classes = code?.properties?.className;
@@ -56,7 +61,7 @@ export function AnswerText(props: { text: string; drawDiagrams: boolean }) {
         : null;
       const source = textOf(code).replace(/\n$/, "");
       if (lang === "mermaid") {
-        if (!props.drawDiagrams) {
+        if (!drawDiagrams) {
           return (
             <CodeBlock lang="diagram (drawn when the answer is complete)" code={source}>
               {children}
@@ -78,10 +83,10 @@ export function AnswerText(props: { text: string; drawDiagrams: boolean }) {
         </div>
       );
     },
-  };
+  }), [drawDiagrams]);
   return (
     <Markdown remarkPlugins={[remarkGfm]} components={components}>
       {props.text}
     </Markdown>
   );
-}
+});

@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Conversation, Thread } from "@study-tree/contracts";
+import { ChatTree } from "./ChatTree.tsx";
+import type { OutlineItem } from "./outline.ts";
+import { ago, type Place } from "./places.ts";
+import { Sprig } from "./Sprig.tsx";
+
+/**
+ * The sidebar as "your study tree" (UI pass 2, item 8): pick up where you left off (8a), search (8b),
+ * chats with an emoji and a sprig of their shape, grouped and pinnable (8c), the open chat as a trunk (8d),
+ * and your study week (8e). Folded, it is a rail of emojis (8f).
+ */
+export interface SidebarProps {
+  conversations: Conversation[];
+  openId: string | null;
+  outline: OutlineItem[];
+  openBranchId: string | null;
+  readingId: string | null;
+  resume: { place: Place; conversation: Conversation } | null;
+  week: { days: { date: string; asked: boolean; today: boolean }[]; count: number };
+  status: ReactNode;
+  onNewChat: () => void;
+  onSearch: () => void;
+  onFold: () => void;
+  onOpen: (id: string) => void;
+  onResume: () => void;
+  onJump: (messageId: string) => void;
+  onSection: (answerId: string, index: number) => void;
+  onOpenBranch: (thread: Thread) => void;
+  onPin: (c: Conversation) => void;
+  onEmoji: (c: Conversation, emoji: string) => void;
+}
+
+const EMOJIS = [
+  "📘", "📗", "📙", "📕", "📓", "🧠", "💡", "🔎", "🧪", "🧬", "⚙️", "🛠️", "☁️", "🗄️", "🔐",
+  "🌐", "📊", "📈", "🧮", "🤖", "🎓", "✏️", "🗺️", "🧭", "🚀", "🐍", "☕", "🧩", "🎯", "🌱",
+];
+const NO_EMOJI = "📄";
+
+function groupOf(c: Conversation, now: Date): "Pinned" | "Today" | "This week" | "Earlier" {
+  if (c.pinned) return "Pinned";
+  const d = new Date(c.updatedAt);
+  if (d.toDateString() === now.toDateString()) return "Today";
+  return now.getTime() - d.getTime() < 7 * 86400000 ? "This week" : "Earlier";
+}
+
+export function Sidebar(p: SidebarProps) {
+  const [picker, setPicker] = useState<string | null>(null);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!picker) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !pickerRef.current?.contains(e.target as Node)) {
+        if (e instanceof KeyboardEvent) e.preventDefault();
+        setPicker(null);
+      }
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close, true); // before the branch's Esc
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close, true);
+    };
+  }, [picker]);
+
+  const now = new Date();
+  const groups = (["Pinned", "Today", "This week", "Earlier"] as const)
+    .map((name) => ({ name, chats: p.conversations.filter((c) => groupOf(c, now) === name) }))
+    .filter((g) => g.chats.length > 0);
+
+  return (
+    <aside className="side">
+      <div className="brand">
+        <span className="logo" aria-hidden="true" />
+        <span className="brand-name">Study tree</span>
+        <button type="button" className="icon plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>
+          +
+        </button>
+        <button type="button" className="icon" aria-label="Hide sidebar" title="Fold the sidebar (Ctrl+B)" onClick={p.onFold}>
+          «
+        </button>
+      </div>
+
+      {p.resume && (
+        <button type="button" className="resume" onClick={p.onResume} aria-label={`Pick up where you left off: ${p.resume.conversation.title}`}>
+          <small>Pick up where you left off, {ago(p.resume.place.at)}</small>
+          <span className="r-title">
+            <span aria-hidden="true">{p.resume.conversation.emoji ?? NO_EMOJI}</span> {p.resume.conversation.title}
+          </span>
+          {p.resume.place.branchTitle && <span className="r-branch">in branch: {p.resume.place.branchTitle}</span>}
+          <span className="r-go" aria-hidden="true">Continue ›</span>
+        </button>
+      )}
+
+      <button type="button" className="search-btn" onClick={p.onSearch}>
+        <span aria-hidden="true">⌕</span> Search chats and questions <kbd>Ctrl K</kbd>
+      </button>
+
+      <nav aria-label="Chats">
+        <h2 className="sr-only">Chats</h2>
+        {p.conversations.length === 0 && <p className="muted">No chats yet. Start one with +.</p>}
+        {groups.map((g) => (
+          <section key={g.name} className="group">
+            <h3 className="side-head">{g.name}</h3>
+            <ul className="chat-list">
+              {g.chats.map((c) => {
+                const on = c.id === p.openId;
+                return (
+                  <li key={c.id} className={c.pinned ? "pinned" : undefined}>
+                    <div className={on ? "c-row on" : "c-row"}>
+                      <button
+                        type="button"
+                        className="emo"
+                        aria-label={`Change the emoji of ${c.title}`}
+                        title="Change the emoji"
+                        onClick={() => setPicker((x) => (x === c.id ? null : c.id))}
+                      >
+                        {c.emoji ?? NO_EMOJI}
+                      </button>
+                      <button
+                        type="button"
+                        className={on ? "chat-link on" : "chat-link"}
+                        aria-current={on ? "page" : undefined}
+                        aria-expanded={on && p.outline.length > 0 ? true : undefined}
+                        title={`${c.title}: ${c.questionCount} ${c.questionCount === 1 ? "question" : "questions"}, ${c.branchAt.length} ${c.branchAt.length === 1 ? "branch" : "branches"}`}
+                        onClick={() => p.onOpen(c.id)}
+                      >
+                        {c.title}
+                      </button>
+                      <Sprig questions={c.questionCount} branchAt={c.branchAt} />
+                      <button
+                        type="button"
+                        className={c.pinned ? "pin on" : "pin"}
+                        aria-label={c.pinned ? `Unpin ${c.title}` : `Pin ${c.title}`}
+                        aria-pressed={c.pinned}
+                        title={c.pinned ? "Unpin" : "Pin to the top"}
+                        onClick={() => p.onPin(c)}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1h4l-.6 3.4L10 6.5H2l2.6-2.1zM6 6.5V11" /></svg>
+                      </button>
+                    </div>
+                    {picker === c.id && (
+                      <div className="emoji-pick" ref={pickerRef} role="group" aria-label="Pick an emoji">
+                        {EMOJIS.map((e) => (
+                          <button
+                            key={e}
+                            type="button"
+                            aria-label={`Use ${e}`}
+                            onClick={() => {
+                              p.onEmoji(c, e);
+                              setPicker(null);
+                            }}
+                          >
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {on && (
+                      <ChatTree
+                        items={p.outline}
+                        openBranchId={p.openBranchId}
+                        readingId={p.readingId}
+                        onJump={p.onJump}
+                        onSection={p.onSection}
+                        onOpenBranch={p.onOpenBranch}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </nav>
+
+      <div className="week" aria-label="Your study week">
+        <div className="w-days">
+          {p.week.days.map((d) => (
+            <span
+              key={d.date}
+              className={["w-day", d.asked && "asked", d.today && "today"].filter(Boolean).join(" ")}
+              title={`${d.date}${d.asked ? ": studied" : ""}`}
+            />
+          ))}
+        </div>
+        <div className="w-foot">
+          <span>{p.week.count} {p.week.count === 1 ? "day" : "days"} this week</span>
+          {p.status}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/** 8f: the folded sidebar. */
+export function Rail(p: {
+  conversations: Conversation[];
+  openId: string | null;
+  onUnfold: () => void;
+  onNewChat: () => void;
+  onSearch: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const shown = [...p.conversations.filter((c) => c.pinned), ...p.conversations.filter((c) => !c.pinned)].slice(0, 12);
+  return (
+    <aside className="rail">
+      <button type="button" className="icon" aria-label="Show sidebar" title="Unfold the sidebar (Ctrl+B)" onClick={p.onUnfold}>
+        »
+      </button>
+      <button type="button" className="r-btn plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>+</button>
+      <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>⌕</button>
+      <nav aria-label="Chat shortcuts" className="r-chats">
+        {shown.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={c.id === p.openId ? "r-btn on" : "r-btn"}
+            aria-label={c.title}
+            aria-current={c.id === p.openId ? "page" : undefined}
+            title={c.title}
+            onClick={() => p.onOpen(c.id)}
+          >
+            {c.emoji ?? NO_EMOJI}
+          </button>
+        ))}
+      </nav>
+    </aside>
+  );
+}

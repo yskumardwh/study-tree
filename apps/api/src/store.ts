@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, isSmallTalk, type Anchor, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
 
-interface ConversationRow { id: string; title: string; created_at: Date; updated_at: Date }
+interface ConversationRow {
+  id: string; title: string; emoji: string | null; title_source: "auto" | "ai" | "user"; pinned: boolean;
+  question_count: number; branch_at: number[] | null; created_at: Date; updated_at: Date;
+}
 interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
   parent_thread_id: string | null; anchor: Anchor | null; title: string; created_at: Date;
@@ -16,8 +19,22 @@ interface MessageRow {
 }
 
 const toConversation = (r: ConversationRow): Conversation => ({
-  id: r.id, title: r.title, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
+  id: r.id, title: r.title, emoji: r.emoji, titleSource: r.title_source, pinned: r.pinned,
+  questionCount: r.question_count, branchAt: r.branch_at ?? [],
+  createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
 });
+
+/** A conversation with the counts the sidebar's sprig drawing needs (8c). */
+const CONVERSATION_SELECT = `
+  SELECT c.*,
+    (SELECT count(*)::int FROM messages m JOIN threads t ON t.id = m.thread_id
+      WHERE t.conversation_id = c.id AND t.kind = 'main' AND m.role = 'user') AS question_count,
+    (SELECT json_agg(n ORDER BY n) FROM (
+      SELECT (SELECT count(*)::int FROM messages q
+               WHERE q.thread_id = b.parent_thread_id AND q.role = 'user' AND q.created_at <= a.created_at) AS n
+        FROM threads b JOIN messages a ON a.id = b.anchor->>'messageId'
+       WHERE b.conversation_id = c.id AND b.kind = 'branch') s) AS branch_at
+  FROM conversations c`;
 const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
   anchor: r.anchor, title: r.title, createdAt: r.created_at.toISOString(),
@@ -35,19 +52,22 @@ export class Store {
 
   async listConversations(): Promise<Conversation[]> {
     const res = await this.db.query<ConversationRow>(
-      "SELECT * FROM conversations ORDER BY updated_at DESC, created_at DESC",
+      `${CONVERSATION_SELECT} ORDER BY c.updated_at DESC, c.created_at DESC`,
     );
     return res.rows.map(toConversation);
+  }
+
+  async conversation(id: string): Promise<Conversation | null> {
+    const res = await this.db.query<ConversationRow>(`${CONVERSATION_SELECT} WHERE c.id = $1`, [id]);
+    return res.rows[0] ? toConversation(res.rows[0]) : null;
   }
 
   async createConversation(): Promise<{ conversation: Conversation; mainThread: Thread }> {
     const conversationId = randomUUID();
     const threadId = randomUUID();
     return this.db.transaction(async (tx) => {
-      const c = await tx.query<ConversationRow>(
-        "INSERT INTO conversations (id, title) VALUES ($1, $2) RETURNING *",
-        [conversationId, NEW_CHAT_TITLE],
-      );
+      await tx.query("INSERT INTO conversations (id, title) VALUES ($1, $2)", [conversationId, NEW_CHAT_TITLE]);
+      const c = await tx.query<ConversationRow>(`${CONVERSATION_SELECT} WHERE c.id = $1`, [conversationId]);
       const t = await tx.query<ThreadRow>(
         "INSERT INTO threads (id, conversation_id, kind, title) VALUES ($1, $2, 'main', $3) RETURNING *",
         [threadId, conversationId, NEW_CHAT_TITLE],
@@ -57,13 +77,13 @@ export class Store {
   }
 
   async getConversation(id: string): Promise<{ conversation: Conversation; mainThread: Thread } | null> {
-    const c = await this.db.query<ConversationRow>("SELECT * FROM conversations WHERE id = $1", [id]);
+    const conversation = await this.conversation(id);
     const t = await this.db.query<ThreadRow>(
       "SELECT * FROM threads WHERE conversation_id = $1 AND kind = 'main'",
       [id],
     );
-    if (!c.rows[0] || !t.rows[0]) return null;
-    return { conversation: toConversation(c.rows[0]), mainThread: toThread(t.rows[0]) };
+    if (!conversation || !t.rows[0]) return null;
+    return { conversation, mainThread: toThread(t.rows[0]) };
   }
 
   async getThread(id: string): Promise<Thread | null> {
@@ -131,39 +151,108 @@ export class Store {
   }
 
   /**
-   * Touch the conversation. The first real question names it (named after you, not the AI: F3);
-   * greetings and one-word replies are skipped (UX review item 2), and a name you gave it is kept.
+   * Touch the conversation. Until Claude or you name it, the first real question names it (F3);
+   * greetings and one-word replies are skipped (UX review item 2).
    */
   async touchConversation(conversationId: string, mainQuestion?: string): Promise<Conversation> {
-    const current = await this.db.query<ConversationRow>("SELECT * FROM conversations WHERE id = $1", [conversationId]);
-    const title = current.rows[0]?.title ?? NEW_CHAT_TITLE;
-    const rename = mainQuestion !== undefined && mainQuestion !== DRAW_IT_QUESTION && !isSmallTalk(mainQuestion) && needsName(title);
-    const res = await this.db.query<ConversationRow>(
-      "UPDATE conversations SET updated_at = now(), title = $2 WHERE id = $1 RETURNING *",
-      [conversationId, rename ? titleFrom(mainQuestion) : title],
+    const current = await this.conversation(conversationId);
+    const rename = current !== null && current.titleSource === "auto" && mainQuestion !== undefined &&
+      mainQuestion !== DRAW_IT_QUESTION && !isSmallTalk(mainQuestion) && needsName(current.title);
+    await this.db.query(
+      "UPDATE conversations SET updated_at = now(), title = CASE WHEN $3 THEN $2 ELSE title END WHERE id = $1",
+      [conversationId, rename ? titleFrom(mainQuestion!) : "", rename],
     );
-    return toConversation(res.rows[0]!);
+    return (await this.conversation(conversationId))!;
   }
 
-  async renameConversation(id: string, title: string): Promise<Conversation | null> {
-    const res = await this.db.query<ConversationRow>(
-      "UPDATE conversations SET title = $2 WHERE id = $1 RETURNING *", [id, title],
+  /** Your changes: a new name (kept for good), an emoji, a pin. */
+  async updateConversation(id: string, change: { title?: string | undefined; emoji?: string | undefined; pinned?: boolean | undefined }): Promise<Conversation | null> {
+    const res = await this.db.query(
+      `UPDATE conversations SET
+         title = COALESCE($2, title),
+         title_source = CASE WHEN $2::text IS NULL THEN title_source ELSE 'user' END,
+         emoji = COALESCE($3, emoji),
+         pinned = COALESCE($4, pinned)
+       WHERE id = $1`,
+      [id, change.title ?? null, change.emoji ?? null, change.pinned ?? null],
     );
-    return res.rows[0] ? toConversation(res.rows[0]) : null;
+    return res.affectedRows ? this.conversation(id) : null;
+  }
+
+  /** 4a: Claude's short name and emoji. Never replaces a name you gave. */
+  async nameByAi(id: string, title: string, emoji: string): Promise<Conversation | null> {
+    await this.db.query(
+      "UPDATE conversations SET title = $2, emoji = $3, title_source = 'ai' WHERE id = $1 AND title_source = 'auto'",
+      [id, title, emoji],
+    );
+    return this.conversation(id);
+  }
+
+  /** The first real question in the main chat and its answer: what Claude names the chat from. */
+  async firstRealExchange(conversationId: string): Promise<{ question: string; answer: string } | null> {
+    const res = await this.db.query<{ role: string; content: string }>(
+      `SELECT m.role, m.content FROM messages m JOIN threads t ON t.id = m.thread_id
+        WHERE t.conversation_id = $1 AND t.kind = 'main' ORDER BY m.created_at, m.id`,
+      [conversationId],
+    );
+    const rows = res.rows;
+    for (let i = 0; i < rows.length - 1; i++) {
+      const q = rows[i]!;
+      const a = rows[i + 1]!;
+      if (q.role === "user" && a.role === "assistant" && !isSmallTalk(q.content) && q.content !== DRAW_IT_QUESTION) {
+        return { question: q.content, answer: a.content };
+      }
+    }
+    return null;
   }
 
   /** Chats named "hi" before item 2: renamed after their first real question, if they have one. Order is kept. */
   async fixSmallTalkTitles(): Promise<void> {
-    const all = await this.db.query<ConversationRow>("SELECT * FROM conversations");
+    const all = await this.db.query<{ id: string; title: string }>(
+      "SELECT id, title FROM conversations WHERE title_source = 'auto'",
+    );
     for (const c of all.rows.filter((r) => r.title !== NEW_CHAT_TITLE && isSmallTalk(r.title))) {
-      const qs = await this.db.query<{ content: string }>(
+      const first = await this.firstRealExchange(c.id);
+      const qs = first ? [first.question] : (await this.db.query<{ content: string }>(
         `SELECT m.content FROM messages m JOIN threads t ON t.id = m.thread_id
           WHERE t.conversation_id = $1 AND t.kind = 'main' AND m.role = 'user' ORDER BY m.created_at, m.id`,
         [c.id],
-      );
-      const real = qs.rows.find((q) => !isSmallTalk(q.content));
-      if (real) await this.db.query("UPDATE conversations SET title = $2 WHERE id = $1", [c.id, titleFrom(real.content)]);
+      )).rows.map((r) => r.content).filter((q) => !isSmallTalk(q));
+      if (qs[0]) await this.db.query("UPDATE conversations SET title = $2 WHERE id = $1", [c.id, titleFrom(qs[0])]);
     }
+  }
+
+  /** 8b: chat names, main-chat questions and branch names containing the words. */
+  async search(q: string): Promise<SearchHit[]> {
+    const like = `%${q.replace(/[\\%_]/g, (m) => "\\" + m)}%`;
+    const chats = await this.db.query<{ id: string; title: string; emoji: string | null }>(
+      "SELECT id, title, emoji FROM conversations WHERE title ILIKE $1 ORDER BY updated_at DESC LIMIT 10", [like],
+    );
+    const questions = await this.db.query<{ id: string; content: string; cid: string; title: string; emoji: string | null }>(
+      `SELECT m.id, m.content, c.id AS cid, c.title, c.emoji FROM messages m
+         JOIN threads t ON t.id = m.thread_id JOIN conversations c ON c.id = t.conversation_id
+        WHERE t.kind = 'main' AND m.role = 'user' AND m.content ILIKE $1
+        ORDER BY m.created_at DESC LIMIT 15`, [like],
+    );
+    const branches = await this.db.query<{ id: string; title: string; cid: string; ctitle: string; emoji: string | null }>(
+      `SELECT t.id, t.title, c.id AS cid, c.title AS ctitle, c.emoji FROM threads t
+         JOIN conversations c ON c.id = t.conversation_id
+        WHERE t.kind = 'branch' AND t.title ILIKE $1 ORDER BY t.created_at DESC LIMIT 10`, [like],
+    );
+    return [
+      ...chats.rows.map((r) => ({ kind: "chat" as const, conversationId: r.id, conversationTitle: r.title, emoji: r.emoji, text: r.title, messageId: null, threadId: null })),
+      ...questions.rows.map((r) => ({ kind: "question" as const, conversationId: r.cid, conversationTitle: r.title, emoji: r.emoji, text: r.content, messageId: r.id, threadId: null })),
+      ...branches.rows.map((r) => ({ kind: "branch" as const, conversationId: r.cid, conversationTitle: r.ctitle, emoji: r.emoji, text: r.title, messageId: null, threadId: r.id })),
+    ];
+  }
+
+  /** 8e: when you asked something in the last 8 days (the browser groups them by its own days). */
+  async askedSince(days: number): Promise<string[]> {
+    const res = await this.db.query<{ created_at: Date }>(
+      `SELECT created_at FROM messages WHERE role = 'user' AND created_at > now() - ($1::int * interval '1 day')
+        ORDER BY created_at DESC LIMIT 5000`, [days],
+    );
+    return res.rows.map((r) => r.created_at.toISOString());
   }
 }
 

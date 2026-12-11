@@ -21,6 +21,12 @@ export interface AnswerResult {
   outputTokens: number | null;
 }
 
+/** 4a: a short name and an emoji for a chat. */
+export interface ChatName {
+  title: string;
+  emoji: string;
+}
+
 export interface KeyPointsResult {
   points: string[];
   topic: string;
@@ -39,6 +45,8 @@ export interface ChatProvider {
   /** Yields text pieces as they arrive; returns token usage when finished. */
   streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult>;
   keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult>;
+  /** One short call per chat, after its first real answer (UI pass 2, 4a). */
+  nameChat(question: string, answer: string): Promise<ChatName>;
 }
 
 /** Fixed answers: free, instant and the same every run. Used by tests and when PROVIDER=fake. */
@@ -66,6 +74,13 @@ export class FakeProvider implements ChatProvider {
     return { model: null, inputTokens: null, outputTokens: null };
   }
 
+  async nameChat(question: string): Promise<ChatName> {
+    // Test hook: "[name-fails]" behaves like a naming call that went wrong.
+    if (question.includes("[name-fails]")) throw new Error("Fake naming failure.");
+    const words = question.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
+    return { title: words.slice(0, 6).join(" "), emoji: "🌱" };
+  }
+
   async keyPoints(branch: ChatTurn[]): Promise<KeyPointsResult> {
     return {
       points: [`This branch had ${branch.length} messages.`, "Fake point two.", "Fake point three."],
@@ -79,6 +94,14 @@ const FENCE = "```";
 /** Test hooks for the UX review items: markdown a real answer can contain. */
 function fakeExtras(question: string): string {
   const parts: string[] = [];
+  if (question.includes("[sections]")) {
+    // UI pass 2 item 3: a long answer with headings.
+    parts.push(
+      "## What it is", "Chunking splits a document into parts.",
+      "## Why it matters", "Small parts are easier to find.",
+      "## How to pick a size", "Start with a few hundred words.",
+    );
+  }
   if (question.includes("[table]")) {
     parts.push(["| Text | Embedding |", "|---|---:|", "| refund policy | 0.9, 0.1 |", "| pizza recipe | 0.1, 0.9 |"].join("\n"));
   }

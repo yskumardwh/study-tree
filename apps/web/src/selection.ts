@@ -36,5 +36,7 @@ export function readHighlight(container: HTMLElement): PendingHighlight | null {
   if (!messageId || !quote) return null;
   const start = from + (raw.length - raw.trimStart().length);
   const box = range.getBoundingClientRect();
-  return { messageId, start, end: start + quote.length, quote, top: box.bottom + 6, left: box.left + box.width / 2 };
+  // Item 5 (UI pass 2): above the selection, so it never covers the next line; below only when there is no room.
+  const top = box.top - 40 >= 8 ? box.top - 40 : box.bottom + 6;
+  return { messageId, start, end: start + quote.length, quote, top, left: box.left + box.width / 2 };
 }

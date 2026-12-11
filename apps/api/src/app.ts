@@ -2,8 +2,10 @@ import Fastify, { type FastifyInstance } from "fastify";
 import {
   ConversationDetail,
   ConversationList,
+  ActivityResponse,
   ConversationResponse,
   RenameConversationBody,
+  SearchResponse,
   CreateBranchBody,
   CreatedConversation,
   HealthResponse,
@@ -45,14 +47,43 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     return ConversationDetail.parse({ ...found, messages, branches });
   });
 
-  /** Chat names are editable (UX review item 2). */
+  /** Rename (kept for good), pick an emoji, pin (UX review item 2, UI pass 2 item 8c). */
   app.patch<{ Params: { id: string } }>("/api/conversations/:id", async (req, reply) => {
     const parsed = RenameConversationBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters." });
-    const conversation = await store.renameConversation(req.params.id, parsed.data.title);
+    const conversation = await store.updateConversation(req.params.id, parsed.data);
     if (!conversation) return reply.code(404).send({ error: "Conversation not found" });
     return ConversationResponse.parse({ conversation });
   });
+
+  /**
+   * 4a: Claude gives the chat a short name and an emoji, once, after its first real answer.
+   * Asked by the browser after that answer; does nothing if the chat is already named (by Claude or by you).
+   */
+  app.post<{ Params: { id: string } }>("/api/conversations/:id/name", async (req, reply) => {
+    const current = await store.conversation(req.params.id);
+    if (!current) return reply.code(404).send({ error: "Conversation not found" });
+    if (current.titleSource !== "auto") return ConversationResponse.parse({ conversation: current });
+    const first = await store.firstRealExchange(current.id);
+    if (!first) return ConversationResponse.parse({ conversation: current });
+    try {
+      const name = await provider.nameChat(first.question, first.answer);
+      const named = await store.nameByAi(current.id, name.title.slice(0, 80), name.emoji);
+      return ConversationResponse.parse({ conversation: named });
+    } catch (err) {
+      console.error("Naming the chat failed; keeping its name.", err instanceof Error ? err.message : err);
+      return ConversationResponse.parse({ conversation: current });
+    }
+  });
+
+  /** 8b: Ctrl+K search. */
+  app.get<{ Querystring: { q?: string } }>("/api/search", async (req) => {
+    const q = (req.query.q ?? "").trim();
+    return SearchResponse.parse({ hits: q.length < 2 ? [] : await store.search(q.slice(0, 100)) });
+  });
+
+  /** 8e: study week. */
+  app.get("/api/activity", async () => ActivityResponse.parse({ askedAt: await store.askedSince(8) }));
 
   /** Highlight to ask (F2): a branch anchored to text in one main-chat message. */
   app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/branches", async (req, reply) => {

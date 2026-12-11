@@ -1,9 +1,11 @@
 import {
+  ActivityResponse,
   ConversationDetail,
   ConversationList,
   ConversationResponse,
   CreatedConversation,
   HealthResponse,
+  SearchResponse,
   StreamEvent,
   ThreadDetail,
   ThreadResponse,
@@ -38,6 +40,14 @@ export const api = {
   getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
   renameConversation: (id: string, title: string) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", { title })),
+  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean }) =>
+    getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", change)),
+  /** 4a: Claude names the chat (once; does nothing if it is already named). */
+  nameConversation: (id: string) =>
+    getJson(`/api/conversations/${id}/name`, ConversationResponse, { method: "POST" }),
+  search: (q: string, signal?: AbortSignal) =>
+    getJson(`/api/search?q=${encodeURIComponent(q)}`, SearchResponse, signal ? { signal } : undefined),
+  activity: () => getJson("/api/activity", ActivityResponse),
   renameThread: (id: string, title: string) =>
     getJson(`/api/threads/${id}`, ThreadResponse, jsonBody("PATCH", { title })),
 };

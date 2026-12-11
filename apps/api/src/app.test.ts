@@ -118,6 +118,7 @@ describe("POST /api/threads/:id/messages", () => {
         throw new Error("network down");
       },
       keyPoints: async () => ({ points: [], topic: "" }),
+      nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -139,6 +140,7 @@ describe("POST /api/threads/:id/messages", () => {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
       },
       keyPoints: async () => ({ points: [], topic: "" }),
+      nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -182,7 +184,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(1);
+    expect(res.rows[0]?.n).toBe(2); // 1: tables; 2: emoji, title source, pinned
   });
 
   it("titles long questions to 60 characters", () => {
@@ -349,6 +351,7 @@ describe("try again (fix 5)", () => {
         throw new Error("no credits");
       },
       keyPoints: async () => ({ points: [], topic: "" }),
+      nameChat: async () => ({ title: "x", emoji: "x" }),
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -422,5 +425,71 @@ describe("chat names (UX review item 2)", () => {
     await db.query("UPDATE conversations SET title = 'yes' WHERE id = $1", [newer.conversation.id]); // no real question yet
     const list = (await app.inject({ method: "GET", url: "/api/conversations" })).json().conversations;
     expect(list.map((c: { title: string }) => c.title)).toEqual(["yes", "what is RAG"]);
+  });
+});
+
+describe("UI pass 2: names by Claude, pins, search, study week", () => {
+  async function ask(app: ReturnType<typeof buildApp>, threadId: string, content: string) {
+    await app.inject({ method: "POST", url: `/api/threads/${threadId}/messages`, payload: { content } });
+  }
+
+  it("4a: names the chat once from its first real exchange, never over your own name", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    const early = (await app.inject({ method: "POST", url: `/api/conversations/${conversation.id}/name` })).json();
+    expect(early.conversation.titleSource).toBe("auto"); // nothing to name from yet
+    await ask(app, mainThread.id, "hi");
+    await ask(app, mainThread.id, "can you give me the syllabus for the AWS exam please");
+    const named = (await app.inject({ method: "POST", url: `/api/conversations/${conversation.id}/name` })).json();
+    expect(named.conversation).toMatchObject({ title: "can you give me the syllabus", emoji: "🌱", titleSource: "ai" });
+    await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { title: "Mine" } });
+    const again = (await app.inject({ method: "POST", url: `/api/conversations/${conversation.id}/name` })).json();
+    expect(again.conversation).toMatchObject({ title: "Mine", titleSource: "user" });
+  });
+
+  it("4a: a failed naming call keeps the name", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await ask(app, mainThread.id, "explain chunking [name-fails]");
+    const res = await app.inject({ method: "POST", url: `/api/conversations/${conversation.id}/name` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().conversation).toMatchObject({ title: "explain chunking [name-fails]", titleSource: "auto" });
+  });
+
+  it("8c: pins and emojis; counts questions and where branches hang for the sprig", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await ask(app, mainThread.id, "first question");
+    await ask(app, mainThread.id, "second question");
+    const msgs = await store.listMessages(mainThread.id);
+    const secondAnswer = msgs[3]!;
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: secondAnswer.id, start: 0, end: 4, quote: "Fake" } });
+    const res = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { pinned: true, emoji: "📚" } });
+    expect(res.json().conversation).toMatchObject({ pinned: true, emoji: "📚", questionCount: 2, branchAt: [2], title: "first question" });
+    const bad = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: {} });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it("8b and 8e: search finds chats, questions and branches; activity lists when you asked", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await ask(app, mainThread.id, "what is vector search_100%");
+    const hits = (await app.inject({ method: "GET", url: "/api/search?q=vector" })).json().hits;
+    expect(hits.map((h: { kind: string }) => h.kind).sort()).toEqual(["chat", "question"]);
+    expect((await app.inject({ method: "GET", url: "/api/search?q=_100%25" })).json().hits.length).toBe(2); // _ and % are literal
+    expect((await app.inject({ method: "GET", url: "/api/search?q=x" })).json().hits).toEqual([]);
+    const activity = (await app.inject({ method: "GET", url: "/api/activity" })).json();
+    expect(activity.askedAt).toHaveLength(1);
+  });
+});
+
+describe("parseChatName (4a)", () => {
+  it("reads Claude's JSON, with or without text around it, and rejects junk", async () => {
+    const { parseChatName } = await import("./claude.ts");
+    expect(parseChatName('{"title": "AWS GenAI  syllabus.", "emoji": "🎓"}')).toEqual({ title: "AWS GenAI syllabus", emoji: "🎓" });
+    expect(parseChatName('Sure:\n{"title":"RAG basics","emoji":"🔎"}\n')).toEqual({ title: "RAG basics", emoji: "🔎" });
+    expect(() => parseChatName("no json")).toThrow();
+    expect(() => parseChatName('{"title": "", "emoji": "x"}')).toThrow();
   });
 });

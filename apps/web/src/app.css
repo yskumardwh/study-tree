@@ -78,21 +78,23 @@ button {
 /* The app fills the window and never scrolls as a page; only the chat, the branch and the sidebar list scroll. */
 .shell {
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
+  grid-template-columns: 268px minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }
 
+/* 8f: folded, the sidebar is a 56px rail of chat emojis. */
 .shell.no-side {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
 }
 
+/* Item 7: the branch keeps the width you dragged it to (--branch-w). */
 .shell.with-branch {
-  grid-template-columns: 252px minmax(0, 1fr) minmax(360px, 34%);
+  grid-template-columns: 268px minmax(0, 1fr) var(--branch-w, minmax(360px, 34%));
 }
 
 .shell.no-side.with-branch {
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 40%);
+  grid-template-columns: 56px minmax(0, 1fr) var(--branch-w, minmax(380px, 40%));
 }
 
 .shade {
@@ -428,30 +430,31 @@ nav {
 
 /* Item 4: a question is the heading of a note; its number hangs in the margin. */
 .msg.user {
-  border-top: 1px solid var(--line);
-  padding-top: 22px;
-  margin-top: 14px;
+  margin-top: 30px;
 }
 
 .msg.user.first {
-  border-top: 0;
   margin-top: 0;
 }
 
+/* Item 1 (UI pass 2): your question is a title strip, so it never looks like one of Claude's headings. */
 .q {
   position: relative;
-  margin: 0 0 10px;
+  margin: 0 0 14px;
+  padding: 12px 16px 13px;
+  background: var(--side);
+  border-radius: 7px;
   font-family: var(--font-read);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 600;
   white-space: pre-wrap;
 }
 
 .q-num {
   position: absolute;
   right: calc(100% + 14px);
-  top: 3px;
+  top: 15px;
   font: 13px/1.5 var(--font-ui);
   font-weight: 400;
   color: var(--muted);
@@ -520,9 +523,10 @@ nav {
   font-weight: 700;
 }
 
+/* Item 1: Claude's headings stay at reading size, so only your question reads as the title. */
 .answer h1,
 .answer h2 {
-  font-size: 1.1em;
+  font-size: 1em;
 }
 
 .answer > div > :first-child {
@@ -1226,5 +1230,674 @@ nav {
 
   .col {
     padding-left: 32px;
+  }
+}
+
+/* ================= UI pass 2 ================= */
+
+/* Item 1: branch questions get the same strip, smaller. */
+.bq {
+  background: var(--side);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.head-title .h-emo {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* ---------- Sidebar: your study tree (item 8) ---------- */
+.brand .plus {
+  margin-left: auto;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--teal);
+}
+
+.brand .plus + .icon {
+  margin-left: 0;
+}
+
+/* 8a: pick up where you left off. */
+.resume {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 13px 10px;
+  background: var(--ink);
+  color: #f3f1ea;
+  cursor: pointer;
+  font: inherit;
+}
+
+.resume small {
+  font-size: 11.5px;
+  color: #b9bcc2;
+}
+
+.resume .r-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume .r-branch {
+  font-size: 12px;
+  color: var(--hl);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume .r-go {
+  justify-self: end;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5fd4c4;
+}
+
+.resume:hover .r-go {
+  text-decoration: underline;
+}
+
+/* 8b */
+.search-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+  padding: 6px 9px;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.search-btn:hover {
+  border-color: var(--teal);
+}
+
+.search-btn kbd {
+  margin-left: auto;
+  font: 10.5px var(--font-ui);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.group + .group {
+  margin-top: 8px;
+}
+
+/* 8c: a chat row is emoji, name, sprig; the pin shows on hover. */
+.c-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+  padding-right: 4px;
+}
+
+.c-row:hover {
+  background: rgb(255 255 255 / 60%);
+}
+
+.c-row.on {
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.c-row .chat-link {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+}
+
+.c-row .chat-link:hover,
+.c-row .chat-link.on {
+  background: none;
+  box-shadow: none;
+}
+
+.emo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.emo:hover {
+  background: var(--side);
+}
+
+.sprig {
+  flex: none;
+  overflow: visible;
+}
+
+.sprig-stem,
+.sprig-twig {
+  stroke: #9aa39f;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.sprig-dot {
+  fill: var(--teal);
+}
+
+.sprig-leaf {
+  fill: var(--hl);
+  stroke: var(--hl-edge);
+  stroke-width: 0.8;
+}
+
+.pin {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.pin svg {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.c-row:hover .pin,
+.pin:focus-visible,
+.pin.on {
+  opacity: 1;
+}
+
+.pin.on svg {
+  fill: var(--teal);
+  stroke: var(--teal);
+}
+
+.emoji-pick {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  margin: 4px 0 6px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.emoji-pick button {
+  border: 0;
+  background: none;
+  border-radius: 5px;
+  font-size: 16px;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.emoji-pick button:hover {
+  background: var(--side);
+}
+
+/* 8d: the open chat as a trunk. */
+.tree.trunk {
+  position: relative;
+  margin: 6px 0 10px 18px;
+  border-left: 2px solid #b9c4bf;
+  padding-left: 0;
+}
+
+.trunk .t-q {
+  position: relative;
+}
+
+.trunk .t-qrow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.trunk .q-row {
+  flex: 1;
+  min-width: 0;
+  padding-left: 12px;
+}
+
+.trunk .node-dot {
+  position: absolute;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--teal);
+}
+
+.trunk .num {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 12px;
+}
+
+.here-tag {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--teal);
+  border-radius: 9px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.trunk ul {
+  margin-left: 22px;
+}
+
+.trunk .t-sec .row {
+  position: relative;
+  color: var(--muted);
+  font-size: 12px;
+  padding-left: 12px;
+}
+
+.trunk .t-sec .row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 7px;
+  border-top: 1px solid #b9c4bf;
+}
+
+.trunk .leaf {
+  flex: none;
+  width: 12px;
+  height: 8px;
+  background: var(--hl);
+  border: 1px solid var(--hl-edge);
+  border-radius: 8px 1px;
+}
+
+/* 8e: study week. */
+.week {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  display: grid;
+  gap: 6px;
+}
+
+.w-days {
+  display: flex;
+  gap: 4px;
+}
+
+.w-day {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+}
+
+.w-day.asked {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+
+.w-day.today {
+  outline: 1.5px solid var(--ink-soft);
+  outline-offset: 1px;
+}
+
+.w-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.w-foot .status {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 8f: the rail. */
+.rail {
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0;
+  min-height: 0;
+}
+
+.r-chats {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+  overflow: auto;
+}
+
+.r-btn {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.r-btn:hover {
+  background: rgb(255 255 255 / 70%);
+}
+
+.r-btn.on {
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.r-btn.plus {
+  color: var(--teal);
+  font-size: 21px;
+}
+
+/* 8b: the search palette. */
+.palette {
+  width: min(600px, 92vw);
+  margin-top: 12vh;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 22%);
+}
+
+.palette::backdrop {
+  background: rgb(34 39 46 / 30%);
+}
+
+.palette input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 16px;
+  font: 16px var(--font-ui);
+  background: none;
+  color: var(--ink);
+}
+
+.palette input:focus {
+  outline: none;
+}
+
+.palette ul {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.palette li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.palette li.on {
+  background: var(--teal-soft);
+}
+
+.palette .p-emo {
+  width: 22px;
+  text-align: center;
+}
+
+.palette .p-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.palette .p-text small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette .p-kind {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.palette .p-none {
+  color: var(--muted);
+  cursor: default;
+}
+
+.palette .p-help {
+  margin: 0;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- Item 2: margin tabs and pen arrows ---------- */
+.margin-notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.m-arrow {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.m-arrow path {
+  fill: none;
+  stroke: var(--hl-edge);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m-tab {
+  position: absolute;
+  display: block;
+  border: 0;
+  border-left: 3px solid var(--hl-edge);
+  border-radius: 3px 6px 6px 3px;
+  background: var(--hl-soft);
+  color: var(--ink-soft);
+  font: 12px/26px var(--font-ui);
+  padding: 0 9px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.m-tab:hover {
+  background: var(--hl);
+  color: var(--ink);
+}
+
+.m-tab.here {
+  background: var(--hl);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.m-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 1px solid var(--hl-edge);
+  border-radius: 50%;
+  background: var(--hl);
+  cursor: pointer;
+}
+
+.m-dot.here {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+
+/* ---------- Item 7: drag the branch's left edge ---------- */
+.branch {
+  position: relative;
+}
+
+.resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.resize:hover,
+.resize:focus-visible {
+  background: linear-gradient(to right, transparent 3px, var(--teal) 3px, var(--teal) 5px, transparent 5px);
+}
+
+.branch .back {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .shell.no-side,
+  .shell.no-side.with-branch {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .branch {
+    position: fixed;
+    width: min(var(--branch-w, 470px), 100vw);
+  }
+}
+
+/* ---------- Item 6: phone ---------- */
+@media (max-width: 699px) {
+  .shell,
+  .shell.with-branch,
+  .shell.no-side,
+  .shell.no-side.with-branch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(320px, 88vw);
+    z-index: 30;
+    box-shadow: 10px 0 30px rgb(0 0 0 / 18%);
+  }
+
+  .drawer-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: rgb(34 39 46 / 30%);
+  }
+
+  .head-meta,
+  .head-title > .icon {
+    display: none;
+  }
+
+  .col {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .q-num {
+    position: static;
+    display: inline-block;
+    margin-right: 8px;
+    font-size: 13px;
+  }
+
+  .branch {
+    inset: 0;
+    width: auto;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  .branch .resize,
+  .shade {
+    display: none;
+  }
+
+  .branch .back {
+    display: block;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--side);
+    color: var(--teal);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    padding: 11px 16px;
+    cursor: pointer;
   }
 }
