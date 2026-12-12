@@ -134,8 +134,9 @@ export function Diagram({ code }: { code: string }) {
     return () => cancelAnimationFrame(frame);
   }, [state, vertical, code, bleedRef]);
 
+  // A diagram turned top-to-bottom is narrow: it stays in the text column, lined up with the words around it.
   return (
-    <figure className={wide ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>
+    <figure className={wide && !vertical ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>
       {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
       {state.kind === "failed" && (
         <>

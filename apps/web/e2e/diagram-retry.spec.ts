@@ -57,6 +57,13 @@ test("a seven-box left-to-right flowchart is drawn top to bottom on a laptop, so
     return parseFloat(getComputedStyle(label).fontSize) * Math.min(1, s.getBoundingClientRect().width / s.viewBox.baseVal.width);
   });
   expect(px).toBeGreaterThanOrEqual(12);
+  // It lines up with the text column: same left and right edges as the paragraph above it.
+  const edges = await main.locator("[data-highlightable]").last().evaluate((a) => {
+    const fig = a.querySelector("figure.diagram")!.getBoundingClientRect();
+    const text = a.querySelector("p")!.getBoundingClientRect();
+    return [Math.round(fig.left - text.left), Math.round(fig.right - text.right)];
+  });
+  expect(edges).toEqual([0, 0]);
   // Show as text keeps what Claude wrote.
   await main.getByRole("button", { name: "Show as text" }).click();
   await expect(main.locator(".diagram-text")).toContainText("flowchart LR");
