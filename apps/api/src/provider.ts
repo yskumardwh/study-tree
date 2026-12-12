@@ -177,6 +177,22 @@ function fakeExtras(question: string): string {
       "After the diagram.",
     );
   }
+  // Picture blocks (12 Dec): one of each shape, and one that can't be read.
+  const PICTURES: Record<string, string[]> = {
+    "[pic-steps]": ["layout: steps", "title: How a container test runs", "build | Build image | Docker makes the image from your Dockerfile", "container | Start container | The app runs in a fresh, clean box", "test | Run tests | Your tests call the app inside it", "trash | Remove container | Nothing is left behind for the next run"],
+    "[pic-cycle]": ["layout: cycle", "title: The test-fix loop", "code | Write a test | Say what should happen", "play | Run it | Watch it fail first", "tool | Fix the code | Make the test pass", "refresh | Run again | Keep it green"],
+    "[pic-layers]": ["layout: layers", "title: The testing pyramid", "browser | UI tests | Few, slow, closest to the user", "api | API tests | Some, quick, check the parts talk", "test | Unit tests | Many, fast and cheap"],
+    "[pic-hub]": ["layout: hub", "title: What a CI pipeline needs", "pipeline | CI pipeline | Runs on every push", "git | Source code | The branch that changed", "container | Build | A fresh image each time", "test | Tests | Fast ones first", "shield | Security scan | Known holes in packages"],
+    "[pic-compare]": ["layout: compare", "title: Manual vs automated testing", "side: Manual testing", "eye | Human eyes | Spots odd things nobody planned for", "clock | Slow to repeat | Every run takes a person's time", "side: Automated testing", "robot | Same every time | Runs the same steps exactly", "speed | Fast to repeat | Hundreds of checks in minutes"],
+    "[bad-picture]": ["layout: spiral", "title: Not a shape the app knows", "a | b | c"],
+  };
+  for (const [hook, lines] of Object.entries(PICTURES)) {
+    if (question.includes(hook)) parts.push([`${FENCE}picture`, ...lines, FENCE].join("\n"));
+  }
+  if (question.includes("[colour-diagram]")) {
+    // 12 Dec: boxes marked by meaning, two with icons.
+    parts.push([`${FENCE}mermaid`, "flowchart TD", "  A@{ icon: \"st:code\", form: \"rounded\", label: \"Code commit\", pos: \"b\" }", "  B[\"Build image\"]:::step", "  C{\"Tests pass?\"}:::check", "  D[\"Fix the bug\"]:::problem", "  E@{ icon: \"st:deploy\", form: \"rounded\", label: \"Deploy\", pos: \"b\" }", "  A --> B --> C", "  C -->|No| D --> B", "  C -->|Yes| E", "  class A start", "  class E result", FENCE].join("\n"));
+  }
   if (question.includes("[chart]")) {
     // 12 Dec: a chart comparing numbers.
     parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { values: [{ tool: "Unit", seconds: 2 }, { tool: "API", seconds: 9 }, { tool: "UI", seconds: 40 }] }, encoding: { x: { field: "tool", type: "nominal", title: "Test kind" }, y: { field: "seconds", type: "quantitative", title: "Seconds" } } }, null, 2), FENCE].join("\n"));

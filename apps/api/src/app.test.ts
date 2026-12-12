@@ -10,7 +10,9 @@ import {
   SYSTEM_PROMPT,
   highlightNote,
   MAX_HISTORY_MESSAGES,
+  ICON_NAMES,
 } from "./context.ts";
+import { readFileSync } from "node:fs";
 import { openDb, migrate, type Db } from "./db.ts";
 import {
   AnswerRefusedError,
@@ -757,7 +759,7 @@ describe("personas (11 Dec): who answers, About you, goal", () => {
     for (const persona of BUILT_IN_PERSONAS) {
       for (const branch of [false, true]) {
         const prompt = buildSystemPrompt({ persona, branch });
-        expect(prompt).toContain("fenced code blocks as designed parts: keyidea, steps, example, watchout and check");
+        expect(prompt).toContain("fenced code blocks as designed parts: keyidea, steps, example, watchout, check and picture");
         expect(prompt).toContain("Write any practice question as a check block.");
         expect(prompt.includes("Do not add practice questions, quizzes or study tips here unless the learner asks for them.")).toBe(branch);
       }
@@ -860,5 +862,21 @@ describe("personas (11 Dec): who answers, About you, goal", () => {
     expect((await app.inject({ method: "PUT", url: "/api/profile/background", payload: { background: "x".repeat(601) } })).statusCode).toBe(400);
     expect((await app.inject({ method: "PUT", url: "/api/profile/background", payload: { background: "  Senior SDET  " } })).statusCode).toBe(204);
     expect((await app.inject({ method: "GET", url: "/api/profile" })).json().background).toBe("Senior SDET");
+  });
+});
+
+describe("pictures, colours and icons (12 Dec)", () => {
+  it("tells Claude about picture blocks, colour by meaning and the icons, in every prompt", () => {
+    for (const prompt of [SYSTEM_PROMPT, buildSystemPrompt({ persona: BUILT_IN_PERSONAS[0]!, background: "QA lead", goal: "Pass the exam" })]) {
+      expect(prompt).toContain("layout: steps");
+      expect(prompt).toContain(":::problem");
+      expect(prompt).toContain("st:server");
+      expect(prompt).toContain(`Icons only from this list: ${ICON_NAMES}.`);
+    }
+  });
+
+  it("the icon list Claude sees matches the icons the app ships", () => {
+    const shipped = JSON.parse(readFileSync(new URL("../../web/src/icons.json", import.meta.url), "utf8")) as { icons: Record<string, unknown> };
+    expect(ICON_NAMES.split(", ")).toEqual(Object.keys(shipped.icons));
   });
 });

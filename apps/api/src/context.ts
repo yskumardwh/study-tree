@@ -13,6 +13,9 @@ export const DIAGRAM_RULES = [
   "as a ```mermaid code block (flowchart, sequenceDiagram, stateDiagram-v2, mindmap, timeline or quadrantChart).",
   "At most one diagram per answer and at most 12 boxes. Short labels in plain words. In a flowchart put each label in double quotes; in other diagrams use no quotes.",
   "For a flowchart with more than 4 boxes, draw it top to bottom (flowchart TD).",
+  // Colour by meaning and icons (12 Dec).
+  'In a flowchart, mark boxes by meaning: add :::start, :::step, :::check, :::problem or :::result after a box (for example B["Run tests"]:::check). Never write colours or classDef.',
+  'In a flowchart you may give up to 3 boxes an icon, written A@{ icon: "st:server", form: "rounded", label: "Server", pos: "b" }, with a name from the picture icon list.',
   "Put one sentence before the diagram that says what it shows. No diagram for a plain definition.",
   // Charts and maths (12 Dec).
   "When an answer compares numbers (costs, speeds, counts, sizes, a trend), you may add one chart as a ```vega-lite code block:",
@@ -25,14 +28,23 @@ export const DIAGRAM_RULES = [
  * Teaching blocks (12 Dec, B2): the AI may mark parts of a longer answer; the app draws them as designed pieces.
  * A practice question is a check block, so the app can show it as a card you tap.
  */
+/** The icons the app ships (apps/web/src/icons.json; a test keeps the two in step). */
+export const ICON_NAMES = "user, users, team, browser, phone, laptop, server, database, cloud, container, box, network, api, code, terminal, file, folder, git, build, deploy, pipeline, settings, tool, package, test, check, cross, bug, warning, shield, lock, key, eye, search, filter, list, clock, timer, speed, chart, trend, money, mail, message, bell, calendar, book, idea, brain, target, flag, star, heart, home, layers, puzzle, link, refresh, repeat, arrow, play, stop, pause, upload, download, trash, robot, sparkles, globe, map, route, scale, question, info, camera, monitor, cpu, hard";
+
 export const BLOCK_RULES = [
-  "The app draws these fenced code blocks as designed parts: keyidea, steps, example, watchout and check.",
+  "The app draws these fenced code blocks as designed parts: keyidea, steps, example, watchout, check and picture.",
   "When an answer will be longer than about 150 words, its first part must be a keyidea block with the main point in one or two sentences.",
   "Use a steps block for a process or a how-to, an example block for a worked case, and a watchout block for a common mistake or trap.",
   "Use at most three blocks in one answer, and none in a short answer; everything else is normal text.",
   "A steps block is a numbered list, one step per line.",
   "A check block has a question, options A) to D) each on its own line, then 'Answer: <letter>' and 'Why: <one sentence>'.",
   "Write any practice question as a check block.",
+  // Picture block (12 Dec).
+  "When a concept has 2 to 8 parts that fit a shape, you may add one picture block: steps in order, a cycle that repeats, layers from top to bottom, a hub (the main idea first, then its parts), or two things compared.",
+  "A picture block: the first line 'layout: steps', 'layout: cycle', 'layout: layers', 'layout: hub' or 'layout: compare', then 'title: <short title>', then one line per part: '<icon> | <name, 1 to 4 words> | <one short line>'.",
+  "For compare, start each of the two sides with 'side: <name>' and put its parts under it.",
+  `Icons only from this list: ${ICON_NAMES}.`,
+  "Use a picture for the parts of an idea and a mermaid diagram for a flow with choices or messages, not both for the same idea.",
 ].join(" ");
 
 export const SYSTEM_PROMPT = [

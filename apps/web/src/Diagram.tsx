@@ -32,6 +32,8 @@ function loadMermaid(): Promise<MermaidApi> {
         tertiaryColor: token("--card", "#ffffff"),
       },
     });
+    // Icons (12 Dec): a small Lucide set shipped with the app, written as st:<name>. Nothing is fetched.
+    mermaid.registerIconPacks([{ name: "st", loader: () => import("./icons.json").then((m) => m.default) }]);
     return mermaid;
   });
   // A failed load is forgotten, so the next try loads Mermaid afresh (12 Dec: the dev server can miss a file when busy).
@@ -135,6 +137,54 @@ function useLook(): [Look, (l: Look) => void] {
 export const withLook = (code: string, look: Look) =>
   look === "sketch" && canSketch(code) && !/^\s*---/.test(code) ? `---\nconfig:\n  look: handDrawn\n---\n${code}` : code;
 
+/**
+ * Colour by meaning (12 Dec): Claude marks a box :::start, :::step, :::check, :::problem or :::result.
+ * The colours are the same in every diagram, and a small key under the diagram names the ones used.
+ */
+export const KINDS = {
+  start: { label: "Start", fill: "#e1f0eb", stroke: "#1f6f5f" },
+  step: { label: "Step", fill: "#f7f6f1", stroke: "#a9a598" },
+  check: { label: "Check", fill: "#e6ecf8", stroke: "#4f63a8" },
+  problem: { label: "Problem", fill: "#fbe8e4", stroke: "#b8442f" },
+  result: { label: "Result", fill: "#e5f4ea", stroke: "#2f7d4f" },
+} as const;
+export type Kind = keyof typeof KINDS;
+const KIND_NAMES = Object.keys(KINDS) as Kind[];
+const CLASSY = /^\s*(flowchart|graph)\b/;
+const isKind = (k: string): k is Kind => k in KINDS;
+const MARKED = /([A-Za-z][\w-]*)\s*(?:\[\[[^\n]*?\]\]|\[\([^\n]*?\)\]|\(\([^\n]*?\)\)|\[[^\n]*?\]|\([^\n]*?\)|\{[^\n]*?\}|>[^\n]*?\])?\s*:::\s*([A-Za-z]+)/g;
+const CLASS_LINE = /^\s*class\s+([\w\s,-]+?)\s+([A-Za-z]+)\s*;?\s*$/gm;
+
+/** Which box has which kind. */
+function boxKinds(code: string): Map<string, Kind> {
+  const out = new Map<string, Kind>();
+  for (const m of code.matchAll(MARKED)) { const k = m[2]!.toLowerCase(); if (isKind(k)) out.set(m[1]!, k); }
+  for (const m of code.matchAll(CLASS_LINE)) { const k = m[2]!.toLowerCase(); if (isKind(k)) for (const id of m[1]!.split(",")) if (id.trim()) out.set(id.trim(), k); }
+  return out;
+}
+
+/** The kinds a diagram uses, in the key's order. */
+export function kindsUsed(code: string): Kind[] {
+  if (!CLASSY.test(code)) return [];
+  const used = new Set(boxKinds(code).values());
+  return KIND_NAMES.filter((k) => used.has(k));
+}
+
+/**
+ * Colours each marked box directly (Claude doesn't write colours). Mermaid's class colours turn into dark
+ * scribbles in the sketch look, so the marks are taken out and each box gets its own style line.
+ */
+export function withKinds(code: string): string {
+  if (!CLASSY.test(code)) return code;
+  const boxes = boxKinds(code);
+  if (!boxes.size) return code;
+  const clean = code
+    .replace(/\s*:::\s*([A-Za-z]+)/g, (all, k: string) => (isKind(k.toLowerCase()) ? "" : all))
+    .replace(CLASS_LINE, (all, _ids: string, k: string) => (isKind(k.toLowerCase()) ? "" : all));
+  const rules = [...boxes].map(([id, k]) => `  style ${id} fill:${KINDS[k].fill},stroke:${KINDS[k].stroke},stroke-width:1.5px,color:#22272e`);
+  return `${clean.replace(/\s+$/, "")}\n${rules.join("\n")}`;
+}
+
 export const withoutQuotes = (code: string) =>
   /^\s*(sequenceDiagram|timeline)\b/.test(code) ? code.replace(/"([^"\n]*)"/g, "$1") : code;
 
@@ -145,7 +195,8 @@ export function Diagram({ code }: { code: string }) {
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [vertical, setVertical] = useState(false);
   const [look, setLook] = useLook();
-  const drawCode = withLook(withoutQuotes(vertical ? topToBottom(code) : code), look);
+  const drawCode = withLook(withKinds(withoutQuotes(vertical ? topToBottom(code) : code)), look);
+  const used = kindsUsed(code);
   const [showText, setShowText] = useState(false);
   const [tries, setTries] = useState(0);
   const drawCount = useRef(0);
@@ -199,6 +250,16 @@ export function Diagram({ code }: { code: string }) {
         <>
           <div className="diagram-svg" role="img" aria-label="Diagram" dangerouslySetInnerHTML={{ __html: state.svg }} />
           {showText && <pre className="diagram-text">{code}</pre>}
+          {used.length > 0 && (
+            <ul className="diagram-key" aria-label="Colour key">
+              {used.map((k) => (
+                <li key={k}>
+                  <span className="dk-swatch" style={{ background: KINDS[k].fill, borderColor: KINDS[k].stroke }} aria-hidden="true" />
+                  {KINDS[k].label}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="diagram-tools">
             <button type="button" onClick={() => bigRef.current?.showModal()}>See bigger</button>
             <button type="button" aria-pressed={showText} onClick={() => setShowText((v) => !v)}>

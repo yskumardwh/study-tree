@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { parsePicture, PictureBlock } from "./Picture.tsx";
 
 /**
  * Teaching blocks (12 Dec, B1): the AI marks parts of an answer as ```keyidea, ```steps, ```example, ```watchout
@@ -8,11 +9,11 @@ import remarkGfm from "remark-gfm";
  * The app's labels ("Key idea", the A–D letters, "B is right.") carry data-no-anchor and never count in highlight
  * positions. A block that can't be read shows its text as it is, never an error.
  */
-export const BLOCK_KINDS = ["keyidea", "steps", "example", "watchout", "check"] as const;
+export const BLOCK_KINDS = ["keyidea", "steps", "example", "watchout", "check", "picture"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 export const isBlockKind = (lang: string | null): lang is BlockKind => (BLOCK_KINDS as readonly string[]).includes(lang ?? "");
 
-const LABEL: Record<Exclude<BlockKind, "check" | "steps">, string> = {
+const LABEL: Record<Exclude<BlockKind, "check" | "steps" | "picture">, string> = {
   keyidea: "Key idea",
   example: "Example",
   watchout: "Watch out",
@@ -28,6 +29,10 @@ export function TeachingBlock(props: { kind: BlockKind; source: string }) {
   if (kind === "check") {
     const check = parseCheck(source);
     return check ? <CheckCard check={check} /> : <div className="tb tb-plain"><Inner text={source} /></div>;
+  }
+  if (kind === "picture") {
+    // Picture block (12 Dec): drawn by the app; one it can't read shows as text.
+    return parsePicture(source) ? <PictureBlock source={source} /> : <div className="tb tb-plain"><Inner text={source} /></div>;
   }
   if (kind === "steps") {
     return <div className="tb tb-steps"><Inner text={source} /></div>;
