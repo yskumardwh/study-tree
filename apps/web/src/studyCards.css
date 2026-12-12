@@ -15,6 +15,8 @@
   --sc-rule: #e7e1d4;
   --sc-light: #e8efe9;
   --sc-dim: #a9c0b6;
+  --sc-knew: #5fbf7f;
+  --sc-notyet: #f0a04b;
   --sc-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --sc-read: "Sitka Text", Charter, "Bitstream Charter", Georgia, serif;
   --sc-w: min(760px, calc(100vw - 180px));
@@ -74,7 +76,95 @@ body.sc-open { overflow: hidden; }
 .sc-note.error { color: #ffb4a8; }
 .sc-wait { color: var(--sc-light); text-align: center; margin: 80px 0; font: 15px var(--sc-ui); }
 
-.sc-stage {
+/* Top bar: Show answers switch and the Save menu (v2) */
+.sc-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.sc-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sc-track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: #4d6d63; transition: background 0.2s; }
+.sc-track::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+.sc-switch input:checked + .sc-track { background: var(--sc-teal); }
+.sc-switch input:checked + .sc-track::after { transform: translateX(14px); }
+.sc-switch input:focus-visible + .sc-track { outline: 3px solid var(--sc-hl); outline-offset: 2px; }
+.sc-save { position: relative; }
+.sc-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 240px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+}
+.sc-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--sc-ink);
+  text-align: left;
+  font: 14px var(--sc-ui);
+  cursor: pointer;
+}
+.sc-menu button:hover, .sc-menu button:focus-visible { background: #eef5f2; outline: none; }
+.sc-menu small { display: block; color: var(--sc-muted); font-size: 12px; }
+
+.sc-card {
+  position: relative;
+  background: var(--sc-paper);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 #e2dccd, 0 18px 40px rgb(0 0 0 / 35%);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* Study mode: one card at a time, as tall as its content, with the faint edges of the cards still to come. */
+.sc-solo { position: relative; width: var(--sc-w); margin: clamp(20px, 7vh, 72px) auto 0; }
+.sc-solo::before, .sc-solo::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -8px;
+  height: 20px;
+  border-radius: 0 0 6px 6px;
+  background: #e9e4d8;
+  opacity: 0.55;
+}
+.sc-solo::after { left: 28px; right: 28px; bottom: -15px; opacity: 0.3; }
+.sc-solo.last::before, .sc-solo.last::after { display: none; }
+.sc-solo .sc-card { z-index: 1; min-height: 240px; max-height: calc(100vh - 270px); overflow: auto; animation: sc-enter 0.28s ease-out; }
+.sc-solo .sc-card.closed { cursor: pointer; }
+.sc-solo .sc-card h2 { border: 0; padding-bottom: 0; }
+.sc-hint-card { margin: 12px 0 0; font: 14px var(--sc-ui); color: var(--sc-muted); }
+.sc-back { margin-top: 4px; padding-top: 16px; border-top: 2px dashed var(--sc-rule); }
+.sc-back.shown { animation: sc-reveal 0.25s ease-out; }
+@keyframes sc-enter { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes sc-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.sc-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 26px auto 0; padding: 0 14px; }
+.sc-big { min-width: 150px; padding: 11px 20px; border-radius: 10px; border: 2px solid transparent; font: 700 15px var(--sc-ui); cursor: pointer; }
+.sc-big.go { min-width: 220px; background: var(--sc-hl); color: #2b2510; }
+.sc-big.go:hover { background: #ffe07a; }
+.sc-big.notyet { background: #fff1e0; border-color: var(--sc-notyet); color: #7a3e00; }
+.sc-big.knew { background: #e5f6ea; border-color: var(--sc-knew); color: #1c5a32; }
+.sc-big.plain { background: #fff; border-color: #cfc7b6; color: var(--sc-ink); }
+.sc-big kbd { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 8%); font: 600 11px var(--sc-ui); }
+.sc-big:focus-visible { outline: 3px solid var(--sc-hl); outline-offset: 2px; }
+
+.sc-carry { margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; background: #eef5f2; color: var(--sc-teal); font: 14px var(--sc-ui); }
+.sc-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.sc-score { margin: 4px 0 2px; font: 700 42px/1.2 var(--sc-read); }
+.sc-missed { margin: 10px 0 0; padding: 0; list-style: none; }
+.sc-missed li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--sc-rule); font-size: 16px; }
+.sc-missed li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--sc-notyet); }
+
+/* The reel: every card with its answer. Hidden in the app; it is what Print shows and the downloaded file's carousel. */
+.sc-reel { display: none; }
+.sc-file .sc-reel {
+  display: block;
   position: relative;
   height: calc(var(--sc-h) + 24px);
   margin: 14px auto 0;
@@ -82,20 +172,17 @@ body.sc-open { overflow: hidden; }
   overflow: hidden;
   perspective: 1600px;
 }
-.sc-card {
+.sc-reel .sc-card {
   position: absolute;
   left: 50%;
   top: 10px;
   width: var(--sc-w);
   height: var(--sc-h);
   margin-left: calc(var(--sc-w) / -2);
-  background: var(--sc-paper);
-  border-radius: 6px;
-  box-shadow: 0 1px 0 #e2dccd, 0 18px 40px rgb(0 0 0 / 35%);
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.45s, filter 0.45s;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
 }
+.sc-reel .sc-inner { height: 100%; }
+.sc-reel .sc-body { flex: 1; min-height: 0; overflow: auto; }
 .sc-card::before {
   content: "";
   position: absolute;
@@ -107,14 +194,14 @@ body.sc-open { overflow: hidden; }
   background: var(--sc-teal);
 }
 .sc-card.sc-branch::before { background: var(--sc-hl); }
-.sc-card[data-d="0"] { z-index: 10; }
-.sc-card[data-d="-1"], .sc-card[data-d="1"] { z-index: 9; opacity: 0.55; cursor: pointer; filter: saturate(0.6) brightness(0.92); }
-.sc-card[data-d="-1"] { transform: translateX(calc(var(--sc-w) * -0.88)) scale(0.84) rotateY(8deg); }
-.sc-card[data-d="1"] { transform: translateX(calc(var(--sc-w) * 0.88)) scale(0.84) rotateY(-8deg); }
-.sc-card[data-d="-2"] { transform: translateX(calc(var(--sc-w) * -1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
-.sc-card[data-d="2"] { transform: translateX(calc(var(--sc-w) * 1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
+.sc-reel .sc-card[data-d="0"] { z-index: 10; }
+.sc-reel .sc-card[data-d="-1"], .sc-reel .sc-card[data-d="1"] { z-index: 9; opacity: 0.55; cursor: pointer; filter: saturate(0.6) brightness(0.92); }
+.sc-reel .sc-card[data-d="-1"] { transform: translateX(calc(var(--sc-w) * -0.88)) scale(0.84) rotateY(8deg); }
+.sc-reel .sc-card[data-d="1"] { transform: translateX(calc(var(--sc-w) * 0.88)) scale(0.84) rotateY(-8deg); }
+.sc-reel .sc-card[data-d="-2"] { transform: translateX(calc(var(--sc-w) * -1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
+.sc-reel .sc-card[data-d="2"] { transform: translateX(calc(var(--sc-w) * 1.6)) scale(0.7); opacity: 0; z-index: 8; pointer-events: none; }
 
-.sc-inner { display: flex; flex-direction: column; height: 100%; padding: 32px 44px 22px; }
+.sc-inner { display: flex; flex-direction: column; padding: 32px 44px 22px; }
 .sc-card h2 { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 2px solid var(--sc-rule); font-size: 26px; line-height: 1.25; }
 .sc-kind { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; font: 600 12.5px var(--sc-ui); color: var(--sc-muted); }
 .sc-ctx { font-weight: 400; }
@@ -142,7 +229,7 @@ body.sc-open { overflow: hidden; }
 .sc-kind .sc-leaf { margin-right: 0; }
 .sc-quote { margin: -4px 0 12px; font-style: italic; color: var(--sc-soft); }
 .sc-card mark { background: var(--sc-hl); color: inherit; padding: 0 3px; border-radius: 2px; }
-.sc-body { flex: 1; min-height: 0; overflow: auto; padding-right: 6px; }
+.sc-body { padding-right: 6px; }
 .sc-p { margin: 0 0 10px; font-size: 17.5px; }
 .sc-body ul, .sc-body ol { margin: 0 0 10px; padding-left: 22px; }
 .sc-body li { margin: 0 0 6px; font-size: 17.5px; line-height: 1.6; }
@@ -205,11 +292,19 @@ body.sc-open { overflow: hidden; }
 .sc-node-question > circle { fill: var(--sc-teal); }
 .sc-node-cover > circle, .sc-node-learned > circle { fill: var(--sc-light); }
 .sc-node-branch ellipse { fill: var(--sc-leaf); stroke: var(--sc-leaf-dark); stroke-width: 1.5; }
-.sc-node text { fill: #fff; font: 700 11px var(--sc-ui); pointer-events: none; }
+.sc-node.knew circle, .sc-node.knew ellipse { fill: var(--sc-knew); }
+.sc-node.notyet circle, .sc-node.notyet ellipse { fill: var(--sc-notyet); }
 .sc-node.on circle, .sc-node.on ellipse { fill: var(--sc-hl); transform: scale(1.4); }
-.sc-node.on text { fill: #2b2510; }
 .sc-node:focus-visible circle, .sc-node:focus-visible ellipse { stroke: #fff; stroke-width: 3; }
 .sc-overlay .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* On a phone: a row of dots big enough to tap, in place of the tree. */
+.sc-dots { display: none; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 0; }
+.sc-dot { width: 22px; height: 22px; padding: 0; border: 2px solid var(--sc-dim); border-radius: 50%; background: transparent; cursor: pointer; }
+.sc-dot.leafy { border-radius: 11px 2px; }
+.sc-dot.knew { background: var(--sc-knew); border-color: var(--sc-knew); }
+.sc-dot.notyet { background: var(--sc-notyet); border-color: var(--sc-notyet); }
+.sc-dot.on { outline: 3px solid var(--sc-hl); outline-offset: 2px; }
+.sc-label { min-height: 20px; margin: 4px 0 0; text-align: center; font: 13.5px var(--sc-ui); color: var(--sc-light); }
 .sc-hint { margin: 2px 0 0; text-align: center; font: 13px var(--sc-ui); color: var(--sc-dim); }
 .sc-hint-phone { display: none; }
 
@@ -223,14 +318,21 @@ body.sc-open { overflow: hidden; }
   .sc-inner { padding: 24px 20px 16px; }
   .sc-card h2 { font-size: 21px; }
   .sc-cover h2 { font-size: 27px; }
-  .sc-card[data-d="-1"] { transform: translateX(calc(-100vw)); opacity: 0; }
-  .sc-card[data-d="1"] { transform: translateX(100vw); opacity: 0; }
+  .sc-reel .sc-card[data-d="-1"] { transform: translateX(calc(-100vw)); opacity: 0; }
+  .sc-reel .sc-card[data-d="1"] { transform: translateX(100vw); opacity: 0; }
+  .sc-solo .sc-card { max-height: none; }
+  .sc-big, .sc-big.go { flex: 1; min-width: 0; }
+  .sc-big kbd { display: none; }
+  .sc-tree { display: none; }
+  .sc-file .sc-tree { display: block; }
+  .sc-dots { display: flex; }
   .sc-nav { display: none; }
   .sc-hint-wide { display: none; }
   .sc-hint-phone { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sc-card, .sc-node circle, .sc-node ellipse { transition: none; }
+  .sc-solo .sc-card, .sc-back.shown { animation: none; }
 }
 
 /* Print and Save as PDF: every card, one per page, and nothing else. */
@@ -239,10 +341,11 @@ body.sc-open { overflow: hidden; }
   body.sc-open > *:not(.sc-overlay) { display: none !important; }
   body.sc-open { overflow: visible; }
   .sc-overlay { position: static; overflow: visible; background: #fff; }
-  .sc-bar, .sc-note, .sc-spine, .sc-nav, .sc-full, .diagram-tools { display: none !important; }
+  .sc-bar, .sc-note, .sc-spine, .sc-nav, .sc-full, .diagram-tools, .sc-solo, .sc-actions { display: none !important; }
+  .sc-reel { display: block; }
   .sc-stage { height: auto; overflow: visible; perspective: none; margin: 0; max-width: none; }
-  .sc-card,
-  .sc-card[data-d] {
+  .sc-reel .sc-card,
+  .sc-reel .sc-card[data-d] {
     position: relative;
     left: auto;
     top: auto;
@@ -258,7 +361,7 @@ body.sc-open { overflow: hidden; }
     break-after: page;
     break-inside: avoid;
   }
-  .sc-card:last-of-type { break-after: auto; }
-  .sc-inner { height: auto; min-height: 150mm; }
-  .sc-body { overflow: visible; }
+  .sc-reel .sc-card:last-of-type { break-after: auto; }
+  .sc-reel .sc-inner { height: auto; min-height: 150mm; }
+  .sc-reel .sc-body { overflow: visible; }
 }

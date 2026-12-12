@@ -1063,7 +1063,9 @@ export function App() {
         )}
       </main>
 
-      {cards && <StudyCards source={cards} onClose={() => setCards(null)} />}
+      {cards && (
+        <StudyCards source={cards} onClose={() => setCards(null)} onRevised={(t) => changedOnRevision(t.id, { thread: t })} />
+      )}
       {branch && !marginOn && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
       {margin?.arrow && (
         <svg className="mb-arrow" aria-hidden="true">

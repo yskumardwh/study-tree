@@ -41,10 +41,41 @@ export interface StudyCard {
 }
 
 export interface Deck {
+  /** Where your progress is kept: the chat's id, or "topic:" and the topic. */
+  key: string;
   title: string;
   emoji: string | null;
   cards: StudyCard[];
 }
+
+/** Study cards v2: how you marked each card, and where you stopped. Kept in this browser. */
+export type Mark = "knew" | "notyet";
+export interface Progress {
+  /** The card you were on (its id), or null at the start. */
+  at: string | null;
+  marks: Record<string, Mark>;
+}
+
+const PROGRESS = (key: string) => `study-tree:cards:${key}`;
+
+export function readProgress(key: string): Progress {
+  try {
+    const v = JSON.parse(localStorage.getItem(PROGRESS(key)) ?? "null") as Partial<Progress> | null;
+    const marks: Record<string, Mark> = {};
+    for (const [id, m] of Object.entries(v?.marks ?? {})) if (m === "knew" || m === "notyet") marks[id] = m;
+    return { at: typeof v?.at === "string" ? v.at : null, marks };
+  } catch {
+    return { at: null, marks: {} };
+  }
+}
+
+export function saveProgress(key: string, p: Progress) {
+  if (p.at === null && Object.keys(p.marks).length === 0) localStorage.removeItem(PROGRESS(key));
+  else localStorage.setItem(PROGRESS(key), JSON.stringify(p));
+}
+
+/** About half a minute a card. */
+export const minutesFor = (cards: number) => Math.max(1, Math.round(cards / 2));
 
 const FENCE = /^\s*(```|~~~)/;
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -83,10 +114,26 @@ function fromAnswer(markdown: string): Pick<StudyCard, "lead" | "points" | "numb
   const list = listOf(markdown);
   if (list) {
     const first = gistOf(markdown);
-    const lead = first && !list.items.some((i) => first.includes(i.slice(0, 30))) ? [first] : [];
+    const lead = first && !isFiller(first) && !list.items.some((i) => first.includes(i.slice(0, 30))) ? [first] : [];
     return { lead, points: list.items, numbered: list.numbered };
   }
-  return { lead: sentencesOf(markdown, 3), points: [], numbered: false };
+  const sentences = sentencesOf(markdown, 4);
+  const kept = sentences.filter((s) => !isFiller(s)).slice(0, 3);
+  return { lead: kept.length ? kept : sentences.slice(0, 3), points: [], numbered: false };
+}
+
+/**
+ * Study cards v2: an answer's opening chit-chat is not worth a line on a card.
+ * "Sure!", "Great question.", "Here's a short version of each.", "You said yes to both, so…", a line that only leads into a list.
+ */
+export function isFiller(sentence: string): boolean {
+  const s = sentence.trim();
+  return (
+    /^(sure|okay|ok|of course|absolutely|certainly|great question|good question|happy to help|let me|let's)\b/i.test(s) ||
+    /\bhere('s| is| are)\b/i.test(s) ||
+    /^you said yes\b/i.test(s) ||
+    /:$/.test(s)
+  );
 }
 
 /** A diagram shown on the card face is left out of "Full answer" (it would be drawn twice). */
@@ -192,7 +239,7 @@ export function buildChatDeck(
     tags: [],
   };
   const end = learnedCard(cards);
-  return { title: chat.conversation.title, emoji: chat.conversation.emoji, cards: [cover, ...cards, ...(end ? [end] : [])] };
+  return { key: chat.conversation.id, title: chat.conversation.title, emoji: chat.conversation.emoji, cards: [cover, ...cards, ...(end ? [end] : [])] };
 }
 
 /** A Revision topic: its branches from every chat, then What I learned. */
@@ -216,7 +263,7 @@ export function buildTopicDeck(topic: string, items: RevisionItem[], details: Th
     tags: [],
   };
   const end = learnedCard(cards);
-  return { title: topic, emoji: null, cards: [cover, ...cards, ...(end ? [end] : [])] };
+  return { key: `topic:${topic}`, title: topic, emoji: null, cards: [cover, ...cards, ...(end ? [end] : [])] };
 }
 
 /** "Copy as Markdown": the cards as notes to paste into another app. */
