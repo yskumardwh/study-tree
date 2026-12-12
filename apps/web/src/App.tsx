@@ -21,8 +21,8 @@ import { AboutCard, AboutYou, allPersonas, AnswerAs, ChatSetup, personaOf, Perso
 import { locate } from "./marks.ts";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
-import { childMap, descendantIds, levelColour, trailOf } from "./nesting.ts";
-import { flashQuote, growStem } from "./stem.ts";
+import { childMap, descendantIds, trailOf } from "./nesting.ts";
+import { flashQuote } from "./stem.ts";
 import { Icon } from "./Icon.tsx";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
@@ -420,8 +420,7 @@ export function App() {
     for (let l = 2; l <= MAX_BRANCH_DEPTH; l++) clearMarks(`branch-marks-l${l}`);
   }, []);
 
-  // The growing stem: a side chat opened from the main chat on a laptop grows a line from its words to its quote.
-  // Deeper down (or on a phone), its quote lights up instead.
+  // Side chat polish (12 Dec): when a side chat opens, its quote lights up (the flying stem is gone).
   const stemFor = useRef<string | null>(null);
   useEffect(() => {
     const id = branch?.thread.id ?? null;
@@ -432,12 +431,8 @@ export function App() {
     stemFor.current = id;
     if (cameFrom.current) return; // going back up: the words light up instead
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const quote = document.querySelector("aside.branch .quote");
-      if (!quote) return;
-      const mark = branchTrailRef.current.length === 1 && !phone ? marksRef.current.find((m) => m.branch.id === id) : undefined;
-      const rect = mark?.range.getBoundingClientRect();
-      if (rect && rect.bottom > 0 && rect.top < window.innerHeight) growStem(rect, quote, levelColour(1));
-      else flashQuote(quote);
+      const quote = document.querySelector("aside.branch .b-quote");
+      if (quote) flashQuote(quote);
     }));
   }, [branch?.thread.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1595,12 +1590,10 @@ export function App() {
       {branch && !marginOn && <div className="shade" aria-hidden="true" onClick={closeBranch} />}
       {margin?.arrow && (
         <svg className="mb-arrow" aria-hidden="true">
+          {/* Side chat polish (12 Dec): a dot at the end of the line of text, a thin line to the card. No curl. */}
+          <circle className="dot" cx={margin.arrow.x0} cy={margin.arrow.y0} r={3.5} />
           <path
-            d={`M${margin.arrow.x0} ${margin.arrow.y0} C ${margin.arrow.x0 + 18} ${margin.arrow.y0 - 8}, ${margin.arrow.x1 - 20} ${margin.arrow.y1 - 8}, ${margin.arrow.x1} ${margin.arrow.y1}`}
-          />
-          <path
-            className="tip"
-            d={`M${margin.arrow.x1 - 10} ${margin.arrow.y1 - 5} L${margin.arrow.x1} ${margin.arrow.y1} L${margin.arrow.x1 - 10} ${margin.arrow.y1 + 5} L${margin.arrow.x1 - 7} ${margin.arrow.y1} Z`}
+            d={`M${margin.arrow.x0} ${margin.arrow.y0} C ${(margin.arrow.x0 + margin.arrow.x1) / 2} ${margin.arrow.y0}, ${(margin.arrow.x0 + margin.arrow.x1) / 2} ${margin.arrow.y1}, ${margin.arrow.x1} ${margin.arrow.y1}`}
           />
         </svg>
       )}
@@ -1613,6 +1606,10 @@ export function App() {
           busy={sideStreaming !== null}
           fromNumber={branchFrom}
           onShowSource={showBranchSource}
+          onBackToMain={() => {
+            showBranchSource();
+            closeBranch();
+          }}
           onSend={(text) => void sendBranch({ content: text })}
           onRetry={(m) => void sendBranch({ retryMessageId: m.id })}
           onStop={() => streams.stop(branch.thread.id)}

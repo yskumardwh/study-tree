@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { branchName } from "./names.ts";
 import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
 import { levelColour } from "./nesting.ts";
-import { shorten } from "./outline.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
 import { Icon } from "./Icon.tsx";
@@ -14,7 +13,6 @@ import { Icon } from "./Icon.tsx";
  * UI pass 2: its left edge can be dragged (item 7); on a phone it fills the screen with "Back to the chat" (item 6).
  */
 const WIDTH_KEY = "study-tree:branch-width";
-const TRAIL_KEY = "study-tree:trail-folded";
 const MIN_W = 300;
 const maxW = () => Math.max(MIN_W, Math.round(window.innerWidth * 0.6));
 const clampW = (w: number) => Math.min(maxW(), Math.max(MIN_W, Math.round(w)));
@@ -33,6 +31,8 @@ export function BranchPanel(props: {
   /** Number of the main-chat question whose answer the branch came from. */
   fromNumber: number | null;
   onShowSource: () => void;
+  /** Level 1's back: to the main chat, where the words light up. */
+  onBackToMain: () => void;
   onSend: (text: string) => void;
   onRetry: (message: Message) => void;
   onStop: () => void;
@@ -75,16 +75,32 @@ export function BranchPanel(props: {
   const level = trail.length;
   const above = trail.slice(0, -1);
   const deepest = level >= MAX_BRANCH_DEPTH;
-  // The quote trail can be folded to the last quote; remembered in this browser.
-  const [trailFolded, setTrailFolded] = useState(() => localStorage.getItem(TRAIL_KEY) === "1");
-  // A long quote shows 3 lines until you ask for all of it.
-  const longQuote = (thread.anchor?.quote.length ?? 0) > 220;
+  // Side chat polish: the quote shows 2 lines until clicked; the ⋯ menu holds Rename, Ask another and Show the words.
   const [quoteOpen, setQuoteOpen] = useState(false);
-  useEffect(() => setQuoteOpen(false), [thread.id]);
-  const foldTrail = (on: boolean) => {
-    setTrailFolded(on);
-    localStorage.setItem(TRAIL_KEY, on ? "1" : "0");
-  };
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setQuoteOpen(false);
+    setMenuOpen(false);
+  }, [thread.id]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e: globalThis.PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault(); // Esc closes the menu, not the side chat
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     setTitle(thread.title);
@@ -223,6 +239,16 @@ export function BranchPanel(props: {
       </nav>
       )}
       <header className="branch-head">
+        {/* Side chat polish (12 Dec): row 1 is the way back, and always says where it goes. */}
+        <button
+          type="button"
+          className="b-back"
+          title={level > 1 ? `Back to level ${level - 1} (Esc)` : "Back to the words in the main chat"}
+          onClick={() => (level > 1 ? props.onGoTo?.(above.at(-1) ?? null) : props.onBackToMain())}
+        >
+          <Icon name="back" />
+          <span>{level > 1 ? branchName(above.at(-1)!) : props.fromNumber !== null ? `Question ${props.fromNumber}` : "Main chat"}</span>
+        </button>
         <div className="branch-title">
           {editing ? (
             <form className="rename" onSubmit={(e) => void saveTitle(e)}>
@@ -242,71 +268,58 @@ export function BranchPanel(props: {
               <button type="submit">Save</button>
             </form>
           ) : (
-            <>
-              <h2>{branchName(thread)}</h2>
-              {props.siblings.length <= 1 && (
-                <button type="button" className="add-head" onClick={props.onAskAnother} title="Start another branch on the same words">
-                  + Ask another
-                </button>
-              )}
-              <button type="button" className="icon" aria-label="Rename branch" title="Rename branch" onClick={() => setEditing(true)}>
-                <Icon name="pencil" />
-              </button>
-            </>
+            <h2>{branchName(thread)}</h2>
           )}
-          <button type="button" className="icon" aria-label="Close branch" title="Close branch (Esc)" onClick={props.onClose}>
+          <div className="b-more-wrap" ref={menuRef}>
+            <button
+              type="button"
+              className="icon"
+              aria-label="More"
+              title="More"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <Icon name="more" />
+            </button>
+            {menuOpen && (
+              <div className="b-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setEditing(true); }}>Rename branch</button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); props.onAskAnother(); }}>Ask another about these words</button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); props.onShowSource(); }}>Show the words in the main chat</button>
+              </div>
+            )}
+          </div>
+          <button type="button" className="icon" aria-label="Close branch" title="Close branch" onClick={props.onClose}>
             <Icon name="close" />
           </button>
         </div>
-        {level > 1 && (
-          <div className="b-path-row">
-            <button type="button" className="up" onClick={() => props.onGoTo?.(above.at(-1) ?? null)} title="Back to the side chat this came from (Esc)">
-              ‹ Back
-            </button>
-            <nav className="b-path" aria-label="Path">
-              <button type="button" className="linkish" onClick={() => props.onGoTo?.(null)}>Main</button>
-              {above.map((t) => (
-                <span key={t.id}>
-                  <span aria-hidden="true"> › </span>
-                  <button type="button" className="linkish" title={branchName(t)} aria-label={branchName(t)} onClick={() => props.onGoTo?.(t)}>{shorten(branchName(t), 24)}</button>
-                </span>
-              ))}
-              <span aria-hidden="true"> › </span>
-              <span aria-current="page" title={branchName(thread)}>{shorten(branchName(thread), 32)}</span>
-            </nav>
-            <span className="b-level" title={`Side chat level ${level} of ${MAX_BRANCH_DEPTH}`}>Level {level}</span>
-          </div>
-        )}
-        {/* Quote trail, pinned in the header: one line per level, so you always see how you got here. */}
+        {/* The words you highlighted, once: 2 lines, click to read all of it. */}
+        <figure className={["quote", "b-quote", quoteOpen && "open"].filter(Boolean).join(" ")}>
+          <figcaption className="sr-only">You highlighted</figcaption>
+          <button type="button" className="b-quote-btn" title={quoteOpen ? "Show less" : "Read all of it"} aria-expanded={quoteOpen} onClick={() => setQuoteOpen(!quoteOpen)}>
+            <blockquote>{thread.anchor?.quote}</blockquote>
+          </button>
+        </figure>
         {above.length > 0 && (
-          <div className={trailFolded ? "b-trail folded" : "b-trail"} aria-label="How you got here">
-            {!trailFolded && above.map((t, i) => (
-              <button
-                key={t.id}
-                type="button"
-                className="tq"
-                style={{ "--lc": levelColour(i + 1) } as CSSProperties}
-                title={`Back to level ${i + 1}: ${branchName(t)}`}
-                onClick={() => props.onGoTo?.(t)}
-              >
-                “{t.anchor?.quote.replace(/\s+/g, " ")}”
-              </button>
-            ))}
-            <span className="tq now" style={{ "--lc": levelColour(level) } as CSSProperties} title={thread.anchor?.quote}>
-              “{thread.anchor?.quote.replace(/\s+/g, " ")}”
-            </span>
-            <button type="button" className="trail-fold" onClick={() => foldTrail(!trailFolded)}>
-              {trailFolded ? `Show how you got here (${above.length} more)` : "Show only the last"}
-            </button>
-          </div>
-        )}
-        {props.fromNumber !== null && (
-          <p className="from">
-            From{" "}
-            <button type="button" className="linkish" onClick={props.onShowSource}>
-              question {props.fromNumber}
-            </button>
-          </p>
+          <details className="b-how">
+            <summary>How you got here ({above.length})</summary>
+            <ol>
+              {above.map((t, i) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    style={{ "--lc": levelColour(i + 1) } as CSSProperties}
+                    title={`Back to level ${i + 1}: ${branchName(t)}`}
+                    onClick={() => props.onGoTo?.(t)}
+                  >
+                    <small>{i === 0 ? (props.fromNumber !== null ? `Question ${props.fromNumber}, main chat` : "Main chat") : `Level ${i}: ${branchName(above[i - 1]!)}`}</small>
+                    “{t.anchor?.quote.replace(/\s+/g, " ")}”
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
       </header>
       {renameError && <p role="alert" className="error">{renameError}</p>}
@@ -320,15 +333,6 @@ export function BranchPanel(props: {
         }}
         onClick={props.onMsgsClick}
       >
-        <figure className={longQuote && !quoteOpen ? "quote clamped" : "quote"}>
-          <figcaption>You highlighted</figcaption>
-          <div className="quote-text"><blockquote>{thread.anchor?.quote}</blockquote></div>
-          {longQuote && (
-            <button type="button" className="trail-fold" onClick={() => setQuoteOpen(!quoteOpen)}>
-              {quoteOpen ? "Show less" : "Show all"}
-            </button>
-          )}
-        </figure>
         {isNew && props.streaming === null && (
           <p className="empty">Ask about the highlighted part. The branch is named after your question.</p>
         )}

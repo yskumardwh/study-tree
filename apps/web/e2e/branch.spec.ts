@@ -78,7 +78,8 @@ test("a branch can be renamed", async ({ page }) => {
   await branch.getByRole("button", { name: "Send", exact: true }).click();
   await expect(branch.getByRole("heading", { level: 2 })).toHaveText("Fake: first question");
 
-  await branch.getByRole("button", { name: "Rename branch" }).click();
+  await branch.getByRole("button", { name: "More" }).click();
+  await branch.getByRole("menuitem", { name: "Rename branch" }).click();
   await branch.getByRole("textbox", { name: "Branch title" }).fill("Chunk sizes");
   await branch.getByRole("button", { name: "Save" }).click();
   await expect(branch.getByRole("heading", { level: 2 })).toHaveText("Chunk sizes");

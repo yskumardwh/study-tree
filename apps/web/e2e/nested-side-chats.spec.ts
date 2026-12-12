@@ -52,7 +52,7 @@ async function goDeep(page: Page, levels: number) {
   for (let l = 2; l <= levels; l++) {
     await selectIn(panel, "Fake answer");
     await page.getByRole("button", { name: "Ask about this" }).click();
-    await expect(panel.getByText(`Level ${l}`, { exact: true })).toBeVisible();
+    await expect(panel.locator(".b-back")).toHaveText(`question at level ${l - 1}`);
     await ask(panel, `question at level ${l}`);
   }
   return { main, panel };
@@ -65,23 +65,25 @@ test("select words in a side chat: a side chat opens inside it, with the path, t
   await expect(page.getByRole("button", { name: "Add a note" })).toBeHidden();
   await page.getByRole("button", { name: "Ask about this" }).click();
 
-  await expect(panel.getByText("Level 2", { exact: true })).toBeVisible();
+  // Row 1 says where Back goes; the words you highlighted show once, in the header.
+  const back = panel.locator(".b-back");
+  await expect(back).toHaveText("question at level 1");
   await expect(panel.getByRole("figure", { name: "You highlighted" }).getByRole("blockquote")).toHaveText("Fake answer");
-  const path = panel.getByRole("navigation", { name: "Path" });
-  await expect(path).toContainText("Main");
-  await expect(path).toContainText("question at level 1");
-  // The quote trail shows the words highlighted one level up, pinned in the header (seen without scrolling).
+  await expect(panel.locator(".msgs .quote")).toHaveCount(0);
+  // "How you got here" shows the words highlighted one level up.
+  await panel.getByText("How you got here (1)").click();
   await expect(panel.getByRole("button", { name: "“answer to”" })).toBeVisible();
-  await expect(panel.locator(".branch-head .b-trail")).toContainText("“Fake answer”");
+  // No flying line: the quote lights up instead.
+  await expect(page.locator("svg.stem")).toHaveCount(0);
   // The page edge of level 1 is on the left.
   await expect(panel.getByRole("button", { name: "Back to level 1: question at level 1" })).toBeVisible();
   await ask(panel, "question at level 2");
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("question at level 2");
 
   // Back: to level 1, where the words you went deeper from are marked (level 2's colour).
-  await panel.getByRole("button", { name: "‹ Back" }).click();
+  await back.click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("question at level 1");
-  await expect(path).toBeHidden();
+  await expect(back).toHaveText("Question 1");
   await expect.poll(() => page.evaluate(() => CSS.highlights.get("branch-marks-l2")?.size ?? 0)).toBe(1);
   // A leaf chip under the level-1 answer names the side chat made inside it.
   await expect(panel.getByRole("button", { name: "Branch: question at level 2" })).toBeVisible();
@@ -123,11 +125,10 @@ test("5 levels at most: the deepest side chat offers no Ask about this; the map 
   // Its answers can't be highlighted: selecting words offers nothing.
   await expect(panel.getByRole("article", { name: "Answer" }).last().locator("[data-highlightable]")).toHaveCount(0);
 
-  // The quote trail folds to the last quote, and a quote takes you back to its level.
-  await panel.getByRole("button", { name: "Show only the last" }).click();
-  await expect(panel.getByRole("button", { name: "“answer to”" })).toBeHidden();
-  await panel.getByRole("button", { name: /Show how you got here/ }).click();
-  await panel.getByRole("button", { name: "Back to level 2: question at level 2" }).first().click();
+  // "How you got here" lists the 4 levels above; one takes you back to its level.
+  await panel.getByText("How you got here (4)").click();
+  await expect(panel.locator(".b-how li button")).toHaveCount(4);
+  await panel.locator(".b-how li button").nth(1).click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("question at level 2");
   await panel.getByRole("button", { name: "Close branch" }).click();
 
@@ -198,4 +199,23 @@ test("selected words show a highlight colour (the colour name must not point at 
     return ["--hl-soft", "--hl", "--hl-edge", "--l2", "--l2s", "--teal"].filter((n) => css.getPropertyValue(n).trim() === "");
   });
   expect(broken).toEqual([]);
+});
+
+test("side chat polish: ⋯ menu, the quote opens, leaf chips, thin scrollbars", async ({ page }) => {
+  const { main, panel } = await goDeep(page, 1);
+  // The ⋯ menu holds Rename, Ask another and Show the words; Esc closes the menu, not the side chat.
+  await panel.getByRole("button", { name: "More" }).click();
+  await expect(panel.getByRole("menuitem")).toHaveText(["Rename branch", "Ask another about these words", "Show the words in the main chat"]);
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("menu")).toBeHidden();
+  await expect(panel).toBeVisible();
+  // The quote opens on a click.
+  const quote = panel.locator(".b-quote-btn");
+  await expect(quote).toHaveAttribute("aria-expanded", "false");
+  await quote.click();
+  await expect(quote).toHaveAttribute("aria-expanded", "true");
+  // The chip under the main answer has the leaf icon; scrollbars are thin.
+  const icon = main.locator(".branch-note .leaf-ic").first();
+  await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).maskImage)).toContain("svg");
+  expect(await panel.locator(".msgs").evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe("thin");
 });

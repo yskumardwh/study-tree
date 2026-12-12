@@ -179,9 +179,10 @@ test("10–11: on a laptop window a branch makes room; Esc closes it; From quest
   const panel = await branchOn(page, 0, "Fake", "why fake?");
   await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0); // sidebar made room
 
-  await expect(panel.getByText("From question 1")).toBeVisible();
-  await panel.getByRole("button", { name: "question 1" }).click();
+  // Row 1, "‹ Question 1", goes back to the words in the main chat; they light up.
+  await panel.getByRole("button", { name: "Question 1" }).click();
   await expect.poll(() => page.evaluate(() => CSS.highlights.has("branch-flash"))).toBe(true);
+  await expect(panel).toBeHidden();
 
   await page.getByRole("main").getByRole("textbox", { name: "Your message" }).focus();
   await page.keyboard.press("Escape");
