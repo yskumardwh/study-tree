@@ -5574,3 +5574,33 @@ nav {
 .diagram-retry:hover {
   background: var(--teal-soft);
 }
+
+/* Charts (12 Dec): a Vega-Lite chart in the same card as a diagram, inside the text column. */
+.chart {
+  margin: 4px 0 14px;
+}
+
+.chart-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  padding: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.chart-box > * {
+  max-width: 100%;
+}
+
+/* Maths (12 Dec): formulas in the reading font's size; a long one scrolls on its own. */
+.answer .katex {
+  font-size: 1.05em;
+}
+
+.answer .katex-display {
+  margin: 10px 0 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}

@@ -14,6 +14,11 @@ export const DIAGRAM_RULES = [
   "At most one diagram per answer and at most 12 boxes. Short labels in plain words. In a flowchart put each label in double quotes; in other diagrams use no quotes.",
   "For a flowchart with more than 4 boxes, draw it top to bottom (flowchart TD).",
   "Put one sentence before the diagram that says what it shows. No diagram for a plain definition.",
+  // Charts and maths (12 Dec).
+  "When an answer compares numbers (costs, speeds, counts, sizes, a trend), you may add one chart as a ```vega-lite code block:",
+  "valid Vega-Lite JSON, a bar, line or arc chart, at most 12 values, the values written inside the block under data.values, never a data url.",
+  "Put one sentence before the chart that says what it shows. No chart when there are fewer than 3 numbers.",
+  "Write maths only between $$ and $$ (KaTeX), for example $$p = \\frac{1}{6}$$; a single $ is a price, never maths.",
 ].join(" ");
 
 /**

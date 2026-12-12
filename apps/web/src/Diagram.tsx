@@ -20,6 +20,8 @@ function loadMermaid(): Promise<MermaidApi> {
       flowchart: { htmlLabels: false },
       // 12 Dec: the name boxes only at the top; a second row at the bottom read like an unfinished copy.
       sequence: { mirrorActors: false },
+      // The sketch look (12 Dec) draws the same strokes every time.
+      handDrawnSeed: 1,
       themeVariables: {
         fontSize: "14px",
         primaryColor: token("--paper", "#f7f6f1"),
@@ -99,6 +101,40 @@ export function tooSmallSideways(code: string, svg: SVGSVGElement, roomPx: numbe
 export const topToBottom = (code: string) => code.replace(SIDEWAYS, "$1TD");
 
 /** 12 Dec: sequence diagrams and timelines print double quotes as written, so they are taken out before drawing. */
+/** Sketch look (12 Dec): Mermaid's own hand-drawn style, for the diagram kinds it supports. */
+export type Look = "sketch" | "clean";
+const LOOK_KEY = "study-tree:diagram-look";
+const LOOK_EVENT = "study-tree:diagram-look";
+const SKETCHABLE = /^\s*(flowchart|graph|stateDiagram(-v2)?)\b/;
+export const canSketch = (code: string) => SKETCHABLE.test(code);
+function readLook(): Look {
+  try {
+    return localStorage.getItem(LOOK_KEY) === "clean" ? "clean" : "sketch";
+  } catch {
+    return "sketch";
+  }
+}
+function saveLook(look: Look) {
+  try {
+    localStorage.setItem(LOOK_KEY, look);
+  } catch {
+    // Storage blocked: the choice lasts until the page closes.
+  }
+  window.dispatchEvent(new CustomEvent(LOOK_EVENT));
+}
+/** The choice is shared by every diagram on the page. */
+function useLook(): [Look, (l: Look) => void] {
+  const [look, setLook] = useState<Look>(readLook);
+  useEffect(() => {
+    const sync = () => setLook(readLook());
+    window.addEventListener(LOOK_EVENT, sync);
+    return () => window.removeEventListener(LOOK_EVENT, sync);
+  }, []);
+  return [look, saveLook];
+}
+export const withLook = (code: string, look: Look) =>
+  look === "sketch" && canSketch(code) && !/^\s*---/.test(code) ? `---\nconfig:\n  look: handDrawn\n---\n${code}` : code;
+
 export const withoutQuotes = (code: string) =>
   /^\s*(sequenceDiagram|timeline)\b/.test(code) ? code.replace(/"([^"\n]*)"/g, "$1") : code;
 
@@ -108,9 +144,11 @@ export function Diagram({ code }: { code: string }) {
   const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [vertical, setVertical] = useState(false);
-  const drawCode = withoutQuotes(vertical ? topToBottom(code) : code);
+  const [look, setLook] = useLook();
+  const drawCode = withLook(withoutQuotes(vertical ? topToBottom(code) : code), look);
   const [showText, setShowText] = useState(false);
   const [tries, setTries] = useState(0);
+  const drawCount = useRef(0);
   const bigRef = useRef<HTMLDialogElement | null>(null);
   // 12 Dec: a diagram always stays in the text column (no spreading into the margin).
   const figRef = useRef<HTMLElement | null>(null);
@@ -118,10 +156,11 @@ export function Diagram({ code }: { code: string }) {
   useEffect(() => {
     let live = true;
     setState({ kind: "drawing" });
-    drawWithRetry(id, drawCode, () => live)
+    // Each drawing gets its own name: re-using the name of the picture on screen made Mermaid draw a broken copy (12 Dec).
+    drawWithRetry(`${id}r${++drawCount.current}`, drawCode, () => live)
       .then((svg) => live && setState({ kind: "drawn", svg }))
       .catch((err: unknown) => {
-        document.getElementById(id)?.remove(); // Mermaid can leave a half-drawn element behind
+        document.querySelectorAll(`[id^="${id}r"]`).forEach((el) => { if (!el.closest(".diagram-svg, .diagram-big-svg")) el.remove(); }); // Mermaid can leave a half-drawn element behind
         if (live) setState({ kind: "failed", load: err instanceof LoadFailed });
       });
     return () => {
@@ -165,6 +204,11 @@ export function Diagram({ code }: { code: string }) {
             <button type="button" aria-pressed={showText} onClick={() => setShowText((v) => !v)}>
               {showText ? "Hide text" : "Show as text"}
             </button>
+            {canSketch(code) && (
+              <button type="button" onClick={() => setLook(look === "sketch" ? "clean" : "sketch")}>
+                {look === "sketch" ? "Clean look" : "Sketch look"}
+              </button>
+            )}
           </div>
           {/* Screen readers get the diagram's own text. */}
           {!showText && <pre className="sr-only">{code}</pre>}

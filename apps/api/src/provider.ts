@@ -177,6 +177,18 @@ function fakeExtras(question: string): string {
       "After the diagram.",
     );
   }
+  if (question.includes("[chart]")) {
+    // 12 Dec: a chart comparing numbers.
+    parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { values: [{ tool: "Unit", seconds: 2 }, { tool: "API", seconds: 9 }, { tool: "UI", seconds: 40 }] }, encoding: { x: { field: "tool", type: "nominal", title: "Test kind" }, y: { field: "seconds", type: "quantitative", title: "Seconds" } } }, null, 2), FENCE].join("\n"));
+  }
+  if (question.includes("[url-chart]")) {
+    // 12 Dec: a chart that asks to load data from a web address; the app must not draw or fetch it.
+    parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { url: "http://127.0.0.1:4399/should-not-load.json" }, encoding: { x: { field: "a", type: "nominal" }, y: { field: "b", type: "quantitative" } } }), FENCE].join("\n"));
+  }
+  if (question.includes("[math]")) {
+    // 12 Dec: a formula next to a price.
+    parts.push("The chance of a six is $$p = \\frac{1}{6}$$ and the run costs $0.10 or $0.20.");
+  }
   if (question.includes("[seq-diagram]")) {
     // 12 Dec: quotes in a sequence diagram, as Claude wrote them; the app takes them out.
     parts.push([`${FENCE}mermaid`, "sequenceDiagram", 'participant T as "Test"', 'participant D as "Docker"', 'T->>D: "Start postgres"', 'D-->>T: "Ready"', FENCE].join("\n"));

@@ -2,6 +2,9 @@ import { lazy, memo, Suspense, useMemo, useState, type ReactNode } from "react";
 import { codeNeedsRoom, tableNeedsRoom, useBleed } from "./bleed.ts";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import { isBlockKind, TeachingBlock } from "./TeachingBlocks.tsx";
 
 /**
@@ -11,6 +14,12 @@ import { isBlockKind, TeachingBlock } from "./TeachingBlocks.tsx";
  * The app's own controls carry data-no-anchor, so they never count in highlight positions.
  */
 const Diagram = lazy(() => import("./Diagram.tsx").then((m) => ({ default: m.Diagram })));
+const Chart = lazy(() => import("./Chart.tsx").then((m) => ({ default: m.Chart })));
+
+/** 12 Dec: maths only between $$ and $$, so prices like $0.10 stay plain text. */
+const remarkPlugins = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]] as const;
+const rehypePlugins = [rehypeKatex] as const;
+const isChart = (lang: string | null) => lang === "vega-lite" || lang === "vegalite";
 
 interface HastNode {
   type: string;
@@ -74,6 +83,21 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
       const source = textOf(code).replace(/\n$/, "");
       // Teaching blocks (12 Dec): the AI marked this part as a key idea, steps, example, watch out or check.
       if (isBlockKind(lang)) return <TeachingBlock kind={lang} source={source} />;
+      // Charts (12 Dec): numbers compared in a Vega-Lite chart, drawn once the answer is complete.
+      if (isChart(lang)) {
+        if (!drawDiagrams) {
+          return (
+            <CodeBlock lang="chart (drawn when the answer is complete)" code={source}>
+              {children}
+            </CodeBlock>
+          );
+        }
+        return (
+          <Suspense fallback={<p className="diagram-wait" data-no-anchor="">Drawing the chart…</p>}>
+            <Chart source={source} />
+          </Suspense>
+        );
+      }
       if (lang === "mermaid") {
         if (!drawDiagrams) {
           return (
@@ -93,9 +117,14 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
     table({ children }) {
       return <TableWrap>{children}</TableWrap>;
     },
+    // A formula is drawn twice by KaTeX (for eyes and for screen readers); it is skipped by highlights.
+    span({ node: _node, className, ...rest }) {
+      const outer = typeof className === "string" && /(^| )katex(-display)?( |$)/.test(className);
+      return outer ? <span className={className} data-no-anchor="" {...rest} /> : <span className={className} {...rest} />;
+    },
   }), [drawDiagrams]);
   return (
-    <Markdown remarkPlugins={[remarkGfm]} components={components}>
+    <Markdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} components={components}>
       {props.text}
     </Markdown>
   );
