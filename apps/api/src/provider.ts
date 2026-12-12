@@ -80,6 +80,8 @@ export interface ChatProvider {
   quiz(input: QuizInput): Promise<string[]>;
   /** B: your replies, checked (one small call). */
   checkQuiz(input: QuizInput, items: QuizCheckItem[]): Promise<QuizVerdict[]>;
+  /** Bring back (12 Dec): a 1 to 3 sentence draft of what a side chat taught (one small call). */
+  bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
   nameChat(question: string, answer: string): Promise<ChatName>;
 }
@@ -128,6 +130,12 @@ export class FakeProvider implements ChatProvider {
       topic,
       model: null, inputTokens: null, outputTokens: null,
     };
+  }
+
+  async bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string> {
+    // Test hook: "[draft-fail]" in the first question fails.
+    if (input.turns.find((t) => t.role === "user")?.content.includes("[draft-fail]")) throw new ShownError("Couldn't draft it just now. Write it yourself, or try again.");
+    return `Fake draft: what ${input.turns.length} messages taught about ${input.quote.trim()}.`;
   }
 
   async quiz(input: QuizInput): Promise<string[]> {

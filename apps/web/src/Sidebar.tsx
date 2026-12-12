@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Conversation, Thread } from "@study-tree/contracts";
 import { ChatTree } from "./ChatTree.tsx";
+import { MiniTree } from "./MiniTree.tsx";
 import type { OutlineItem } from "./outline.ts";
 import { ago, type Place } from "./places.ts";
 import { Icon } from "./Icon.tsx";
@@ -16,6 +17,9 @@ export interface SidebarProps {
   outline: OutlineItem[];
   /** Nested side chats (12 Dec): side chats inside each side chat, by the parent's id. */
   nested?: Map<string, Thread[]> | undefined;
+  /** Sidebar tree (12 Dec): side chats brought back, and opening the full map. */
+  broughtIds?: Set<string> | undefined;
+  onMap?: (() => void) | undefined;
   openBranchId: string | null;
   readingId: string | null;
   resume: { place: Place; conversation: Conversation } | null;
@@ -259,6 +263,18 @@ export function Sidebar(p: SidebarProps) {
                           </button>
                         ))}
                       </div>
+                    )}
+                    {on && (
+                      <MiniTree
+                        items={p.outline}
+                        nested={p.nested}
+                        readingId={p.readingId}
+                        openBranchId={p.openBranchId}
+                        broughtIds={p.broughtIds}
+                        onJump={p.onJump}
+                        onOpenBranch={p.onOpenBranch}
+                        onMap={p.onMap}
+                      />
                     )}
                     {on && (
                       <ChatTree

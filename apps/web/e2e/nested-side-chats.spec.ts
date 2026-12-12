@@ -205,7 +205,7 @@ test("side chat polish: ⋯ menu, the quote opens, leaf chips, thin scrollbars",
   const { main, panel } = await goDeep(page, 1);
   // The ⋯ menu holds Rename, Ask another and Show the words; Esc closes the menu, not the side chat.
   await panel.getByRole("button", { name: "More" }).click();
-  await expect(panel.getByRole("menuitem")).toHaveText(["Rename branch", "Ask another about these words", "Show the words in the main chat"]);
+  await expect(panel.getByRole("menuitem")).toHaveText(["Rename branch", "Ask another about these words", "Show the words in the main chat", "Bring back to main"]);
   await page.keyboard.press("Escape");
   await expect(panel.getByRole("menu")).toBeHidden();
   await expect(panel).toBeVisible();

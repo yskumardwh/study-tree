@@ -141,6 +141,23 @@ export const Thread = z.object({
 });
 export type Thread = z.infer<typeof Thread>;
 
+/** What Claude saw (12 Dec): a short record of what went into an answer. Ids only, not the text. */
+export const ContextInfo = z.object({
+  personaId: z.string(),
+  personaName: z.string(),
+  aboutYou: z.boolean(),
+  goal: z.boolean(),
+  /** This thread's earlier messages that were sent. */
+  messageIds: z.array(z.string()),
+  /** Side chats: each level up the trail (main first), the messages sent from it and the words highlighted there. */
+  levels: z.array(z.object({ threadId: z.string(), quote: z.string(), messageIds: z.array(z.string()) })),
+  /** Brought-back notes that were sent. */
+  broughtNoteIds: z.array(z.string()),
+  /** The window: how many of this thread's messages can be sent. */
+  window: z.number().int(),
+});
+export type ContextInfo = z.infer<typeof ContextInfo>;
+
 export const Message = z.object({
   id: z.string(),
   threadId: z.string(),
@@ -152,6 +169,8 @@ export const Message = z.object({
   outputTokens: z.number().int().nullable(),
   /** Personas: who gave this answer (null for questions, and for answers from before personas). */
   personaId: z.string().nullable(),
+  /** What Claude saw: null for questions and for answers from before 12 Dec. */
+  contextInfo: ContextInfo.nullable(),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof Message>;
@@ -171,10 +190,18 @@ export const Note = z.object({
   end: z.number().int().min(1),
   quote: z.string(),
   body: z.string(),
+  /** Bring back (12 Dec): "brought" is what a side chat taught, written under the answer it started from. */
+  kind: z.enum(["note", "brought"]),
+  /** For a brought-back note: the side chat it came from (null once that side chat is deleted). */
+  branchThreadId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Note = z.infer<typeof Note>;
+export const BringBackBody = z.object({ body: z.string().trim().min(1).max(2000) });
+export type BringBackBody = z.infer<typeof BringBackBody>;
+export const BringBackDraftResponse = z.object({ draft: z.string() });
+export type BringBackDraftResponse = z.infer<typeof BringBackDraftResponse>;
 export const CreateNoteBody = z.object({
   start: z.number().int().min(0),
   end: z.number().int().min(1),

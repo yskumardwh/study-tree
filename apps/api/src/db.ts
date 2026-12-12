@@ -118,6 +118,16 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Bring back to main and What Claude saw (12 Dec).
+    id: 7,
+    sql: `
+      ALTER TABLE notes ADD COLUMN kind TEXT NOT NULL DEFAULT 'note' CHECK (kind IN ('note', 'brought'));
+      ALTER TABLE notes ADD COLUMN branch_thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL;
+      CREATE UNIQUE INDEX notes_brought_once ON notes (branch_thread_id) WHERE kind = 'brought' AND branch_thread_id IS NOT NULL;
+      ALTER TABLE messages ADD COLUMN context_info JSONB;
+    `,
+  },
 ];
 
 export type Db = PGlite;

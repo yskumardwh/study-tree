@@ -9,6 +9,7 @@ import {
   HealthResponse,
   KeyPointsResponse,
   NoteResponse,
+  BringBackDraftResponse,
   PersonaResponse,
   Profile,
   RevisionResponse,
@@ -77,6 +78,9 @@ export const api = {
   /** Main page E: your notes (no Claude calls). */
   addNote: (messageId: string, note: { start: number; end: number; quote: string; body: string }) =>
     getJson(`/api/messages/${messageId}/notes`, NoteResponse, jsonBody("POST", note)),
+  /** Bring back (12 Dec): save a side chat's lesson (no Claude call); draft one (one small Claude call). */
+  bringBack: (threadId: string, body: string) => getJson(`/api/threads/${threadId}/bring-back`, NoteResponse, jsonBody("PUT", { body })),
+  bringBackDraft: (threadId: string) => getJson(`/api/threads/${threadId}/bring-back/draft`, BringBackDraftResponse, { method: "POST" }),
   editNote: (id: string, body: string) => getJson(`/api/notes/${id}`, NoteResponse, jsonBody("PATCH", { body })),
   deleteNote: async (id: string) => {
     const res = await fetch(`/api/notes/${id}`, { method: "DELETE" });

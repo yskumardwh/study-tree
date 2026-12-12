@@ -540,6 +540,7 @@ export function App() {
     }
     const ranges: Range[] = [];
     for (const n of open.notes) {
+      if (n.kind !== "note") continue; // a brought-back note sits on words that are already marked
       const answer = box.querySelector<HTMLElement>(`[data-highlightable][data-message-id="${CSS.escape(n.messageId)}"]`);
       const range = answer && locate(answer, n.start, n.end, n.quote);
       if (range) ranges.push(range);
@@ -649,10 +650,40 @@ export function App() {
   /** Main page E: notes per answer; answers with a branch or a note keep their place (no "Answer again", no Edit). */
   const notesByMessage = useMemo(() => {
     const map = new Map<string, Note[]>();
-    for (const n of open?.notes ?? []) map.set(n.messageId, [...(map.get(n.messageId) ?? []), n]);
+    for (const n of open?.notes ?? []) if (n.kind === "note") map.set(n.messageId, [...(map.get(n.messageId) ?? []), n]);
     return map;
   }, [open?.notes]);
-  const kept = useMemo(() => new Set([...branchesByMessage.keys(), ...notesByMessage.keys()]), [branchesByMessage, notesByMessage]);
+  /** Bring back (12 Dec): what side chats taught, under the answer each started from. */
+  const broughtByMessage = useMemo(() => {
+    const map = new Map<string, Note[]>();
+    for (const n of open?.notes ?? []) if (n.kind === "brought") map.set(n.messageId, [...(map.get(n.messageId) ?? []), n]);
+    return map;
+  }, [open?.notes]);
+  const broughtIds = useMemo(() => new Set((open?.notes ?? []).flatMap((n) => (n.kind === "brought" && n.branchThreadId ? [n.branchThreadId] : []))), [open?.notes]);
+  const kept = useMemo(() => new Set([...branchesByMessage.keys(), ...notesByMessage.keys(), ...broughtByMessage.keys()]), [branchesByMessage, notesByMessage, broughtByMessage]);
+  const openThread = (id: string) => {
+    const t = open?.branches.find((b) => b.id === id);
+    return t ? () => void openBranch(t) : undefined;
+  };
+  /** What Claude saw (12 Dec): names for the panel. */
+  const saw = open ? {
+    mainMessages: open.messages,
+    threadName: (id: string) => {
+      const t = open.branches.find((b) => b.id === id);
+      return t ? branchName(t) : "Main chat";
+    },
+    notes: open.notes,
+    onGoTo: (messageId: string) => {
+      if (open.messages.some((m) => m.id === messageId)) revealIfFolded(open.conversation.id, messageId);
+      window.setTimeout(() => document.getElementById(`msg-${messageId}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    },
+  } : undefined;
+  async function bringBack(thread: Thread, body: string) {
+    const { note } = await api.bringBack(thread.id, body);
+    setOpen((o) => (o && o.conversation.id === thread.conversationId
+      ? { ...o, notes: [...o.notes.filter((n) => !(n.kind === "brought" && n.branchThreadId === thread.id)), note] }
+      : o));
+  }
 
   /** Fix 3: a new selection that overlaps a branch's highlight offers that branch. */
   const existingForPending = useMemo(() => {
@@ -1188,6 +1219,8 @@ export function App() {
           openId={open?.conversation.id ?? null}
           outline={outline}
           nested={nested}
+          broughtIds={broughtIds}
+          onMap={() => setView("map")}
           openBranchId={branch?.thread.id ?? null}
           readingId={readingId}
           resume={resume}
@@ -1500,6 +1533,9 @@ export function App() {
                   tip={!tipDone && (open?.branches.length ?? 0) === 0}
                   onCloseTip={closeTip}
                   notesByMessage={notesByMessage}
+                  broughtByMessage={broughtByMessage}
+                  openThread={openThread}
+                  {...(saw ? { saw } : {})}
                   onEditNote={editNote}
                   onDeleteNote={deleteNote}
                   onShowNote={showNote}
@@ -1520,7 +1556,7 @@ export function App() {
                 onOpen={(t) => void openBranch(t)}
                 onAskAnother={askAnother}
                 info={branchInfo}
-                nameOf={branchName}
+                nameOf={(b) => (broughtIds.has(b.id) ? `${branchName(b)} ✓` : branchName(b))}
                 compact={marginOn}
                 hoverKey={hoverKey}
                 onHover={setHoverKey}
@@ -1645,6 +1681,14 @@ export function App() {
           onMsgsClick={onSideClick}
           branchesByMessage={branchesByMessage}
           onOpenBranch={(t) => void openBranch(t)}
+          brought={open?.notes.find((n) => n.kind === "brought" && n.branchThreadId === branch.thread.id) ?? null}
+          onBringBack={(body) => bringBack(branch.thread, body)}
+          onDraft={async () => (await api.bringBackDraft(branch.thread.id)).draft}
+          broughtByMessage={broughtByMessage}
+          openThread={openThread}
+          onEditNote={editNote}
+          onDeleteNote={deleteNote}
+          {...(saw ? { saw } : {})}
         />
       )}
 

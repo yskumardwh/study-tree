@@ -5,7 +5,8 @@ import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { dollarsOf, dollarsText, tokensText } from "./cost.ts";
-import { AnswerNotes } from "./notes.tsx";
+import { AnswerNotes, BroughtNotes } from "./notes.tsx";
+import { WhatClaudeSaw } from "./WhatClaudeSaw.tsx";
 import { Icon } from "./Icon.tsx";
 import { printAnswer } from "./print.ts";
 
@@ -147,10 +148,48 @@ export function MessageList(props: {
   onShowNote?: (note: Note) => void;
   /** Personas (11 Dec): who gave an answer; a line marks where the chat changed persona. */
   personaOf?: (id: string | null) => { name: string; emoji: string };
+  /** Bring back (12 Dec): what side chats taught, per answer they started from. */
+  broughtByMessage?: Map<string, Note[]>;
+  /** Open a side chat by id (undefined when it can't be opened). */
+  openThread?: (threadId: string) => (() => void) | undefined;
+  /** What Claude saw (12 Dec): what the panel needs to name things. */
+  saw?: {
+    mainMessages: Message[];
+    threadName: (threadId: string) => string;
+    notes: Note[];
+    onGoTo?: (messageId: string) => void;
+  };
 }) {
   const [showGreetings, setShowGreetings] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [sawOpen, setSawOpen] = useState<string | null>(null);
+  const sawButton = (m: Message, className?: string) => props.saw ? (
+    <button
+      type="button"
+      {...(className ? { className } : {})}
+      aria-expanded={sawOpen === m.id}
+      data-tip="What went into this answer"
+      onClick={() => setSawOpen((s) => (s === m.id ? null : m.id))}
+    >
+      What Claude saw
+    </button>
+  ) : null;
+  const sawPanel = (m: Message) => {
+    if (!props.saw || sawOpen !== m.id) return null;
+    const d = m.inputTokens === null ? null : dollarsOf([{ model: m.model, inputTokens: m.inputTokens ?? 0, outputTokens: m.outputTokens ?? 0 }]);
+    return (
+      <WhatClaudeSaw
+        answer={m}
+        messages={props.messages}
+        mainMessages={props.saw.mainMessages}
+        threadName={props.saw.threadName}
+        notes={props.saw.notes}
+        costText={d === null ? null : dollarsText(d)}
+        onGoTo={props.saw.onGoTo}
+      />
+    );
+  };
   const ctxOf = (m: Message) => {
     const ctx = props.highlightable === true ? replyContext(props.messages, m.id) : null;
     return ctx ? <span className="q-ctx" title={ctx}> → {ctx}</span> : null;
@@ -355,12 +394,24 @@ export function MessageList(props: {
                   {notes.length > 0 && props.onEditNote && props.onDeleteNote && (
                     <AnswerNotes notes={notes} onEdit={props.onEditNote} onDelete={props.onDeleteNote} onShow={props.onShowNote} />
                   )}
+                  {(props.broughtByMessage?.get(m.id)?.length ?? 0) > 0 && props.onEditNote && props.onDeleteNote && (
+                    <BroughtNotes
+                      notes={props.broughtByMessage!.get(m.id)!}
+                      onOpen={(id) => props.openThread?.(id)}
+                      onEdit={props.onEditNote}
+                      onDelete={props.onDeleteNote}
+                      onShow={props.onShowNote}
+                    />
+                  )}
                   {(branches.length > 0 || (!main && props.onDrawIt && latest && m.status === "complete" && !hasDiagram(m.content))) && (
                     <div className="after">
                       {branches.map((b) => (
                         <button key={b.id} type="button" className="branch-note" onClick={() => props.onOpenBranch?.(b)}>
                           <span className="leaf-ic" aria-hidden="true" />
                           <span className="sr-only">Branch: </span><span className="bn-name">{branchName(b)}</span>
+                          {props.broughtByMessage?.get(m.id)?.some((n) => n.branchThreadId === b.id) && (
+                            <span className="bn-done" title="Brought back">✓<span className="sr-only"> brought back</span></span>
+                          )}
                         </button>
                       ))}
                       {!main && props.onDrawIt && latest && m.status === "complete" && !hasDiagram(m.content) && (
@@ -394,6 +445,7 @@ export function MessageList(props: {
                       >
                         Save as PDF
                       </button>
+                      {sawButton(m)}
                       {m.status === "complete" && props.onReply && (
                         <>
                           <button type="button" className="ask" data-tip={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
@@ -420,6 +472,10 @@ export function MessageList(props: {
                       {cost && <span className="a-cost" data-tip={cost.title} data-tip-end=""><Icon name="coins" />{cost.text}</span>}
                     </div>
                   )}
+                  {!main && m.role === "assistant" && m.status !== "failed" && !m.id.startsWith("local-") && props.saw && (
+                    <div className="saw-row">{sawButton(m, "saw-link")}</div>
+                  )}
+                  {sawPanel(m)}
                   {latest && props.tip && (
                     <div className="tip" role="note">
                       <Icon name="bulb" className="tip-ic" />

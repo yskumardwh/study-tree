@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { branchName } from "./names.ts";
-import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type Thread } from "@study-tree/contracts";
+import { BringBackBox } from "./notes.tsx";
 import { levelColour } from "./nesting.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
@@ -64,6 +65,16 @@ export function BranchPanel(props: {
   /** Side chats made from each answer here, shown as leaf chips under it (as in the main chat). */
   branchesByMessage?: Map<string, Thread[]>;
   onOpenBranch?: (t: Thread) => void;
+  /** Bring back (12 Dec): this side chat's note, if it was brought back already. */
+  brought?: Note | null;
+  onBringBack?: (body: string) => Promise<void>;
+  onDraft?: () => Promise<string>;
+  /** Notes brought back into this side chat from the ones inside it, and how to open those. */
+  broughtByMessage?: Map<string, Note[]>;
+  openThread?: (threadId: string) => (() => void) | undefined;
+  onEditNote?: (note: Note, body: string) => Promise<void>;
+  onDeleteNote?: (note: Note) => Promise<void>;
+  saw?: Parameters<typeof MessageList>[0]["saw"];
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -78,11 +89,17 @@ export function BranchPanel(props: {
   // Side chat polish: the quote shows 2 lines until clicked; the ⋯ menu holds Rename, Ask another and Show the words.
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bringing, setBringing] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setQuoteOpen(false);
     setMenuOpen(false);
+    setBringing(false);
   }, [thread.id]);
+  // Bring back goes one level up: to the main chat from level 1, else to the side chat this one came from.
+  const bringTarget = level > 1 && above.at(-1) ? `“${branchName(above.at(-1)!)}”` : "the main chat";
+  const canBring = props.onBringBack !== undefined && props.streaming === null &&
+    props.messages.some((m) => m.role === "assistant" && m.status === "complete" && !m.id.startsWith("local-"));
   useEffect(() => {
     if (!menuOpen) return;
     const away = (e: globalThis.PointerEvent) => {
@@ -287,6 +304,11 @@ export function BranchPanel(props: {
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setEditing(true); }}>Rename branch</button>
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); props.onAskAnother(); }}>Ask another about these words</button>
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); props.onShowSource(); }}>Show the words in the main chat</button>
+                {canBring && (
+                  <button type="button" role="menuitem" className="b-menu-bring" onClick={() => { setMenuOpen(false); setBringing(true); }}>
+                    {props.brought ? "Bring back again" : `Bring back to ${level > 1 ? "level " + (level - 1) : "main"}`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -347,7 +369,37 @@ export function BranchPanel(props: {
           streaming={props.streaming}
           onRetry={props.onRetry}
           onDrawIt={() => props.onSend(DRAW_IT_QUESTION)}
+          {...(props.broughtByMessage ? { broughtByMessage: props.broughtByMessage } : {})}
+          {...(props.openThread ? { openThread: props.openThread } : {})}
+          {...(props.onEditNote ? { onEditNote: props.onEditNote } : {})}
+          {...(props.onDeleteNote ? { onDeleteNote: props.onDeleteNote } : {})}
+          {...(props.saw ? { saw: props.saw } : {})}
         />
+        {canBring && !bringing && (
+          props.brought ? (
+            <p className="bb-done">
+              ✓ Brought back to {bringTarget}.{" "}
+              <button type="button" onClick={() => setBringing(true)}>Bring back again</button>
+            </p>
+          ) : (
+            <p className="bb-nudge">
+              Got it?{" "}
+              <button type="button" onClick={() => setBringing(true)}>Bring it back to {bringTarget}</button>
+            </p>
+          )
+        )}
+        {bringing && props.onBringBack && props.onDraft && (
+          <BringBackBox
+            initial={props.brought?.body ?? ""}
+            target={bringTarget}
+            onDraft={props.onDraft}
+            onSave={async (body) => {
+              await props.onBringBack!(body);
+              setBringing(false);
+            }}
+            onCancel={() => setBringing(false)}
+          />
+        )}
         {props.error && <p role="alert" className="error">{props.error}</p>}
         {!isNew && (
           <KeyPointsCard

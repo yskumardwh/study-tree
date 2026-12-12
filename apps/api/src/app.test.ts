@@ -125,6 +125,7 @@ describe("POST /api/threads/:id/messages", () => {
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
+      bringBackDraft: async () => "",
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -149,6 +150,7 @@ describe("POST /api/threads/:id/messages", () => {
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
+      bringBackDraft: async () => "",
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -162,7 +164,7 @@ describe("POST /api/threads/:id/messages", () => {
 
 describe("context builder (main thread)", () => {
   const msg = (role: "user" | "assistant", content: string, status: Message["status"] = "complete"): Message => ({
-    id: content, threadId: "t", role, content, status, model: null, inputTokens: null, outputTokens: null, personaId: null,
+    id: content, threadId: "t", role, content, status, model: null, inputTokens: null, outputTokens: null, personaId: null, contextInfo: null,
     createdAt: new Date().toISOString(),
   });
 
@@ -192,7 +194,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(6); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas
+    expect(res.rows[0]?.n).toBe(7); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw
   });
 
   it("titles long questions to 60 characters", () => {
@@ -354,11 +356,72 @@ why fake?`);
     await db.query("DELETE FROM threads WHERE id = $1", [outer.id]);
     expect(await store.getThread(inner.id)).toBeNull();
   });
+
+  it("bring back (12 Dec): a side chat's lesson goes under its words; again replaces it; Claude sees it in that thread", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, conversation, messages } = await chatWithTwoAnswers(app);
+    const side = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`, payload: { messageId: messages[1]!.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+
+    // Nothing to bring back before the side chat has an answer.
+    const early = await app.inject({ method: "PUT", url: `/api/threads/${side.id}/bring-back`, payload: { body: "x" } });
+    expect(early.statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: `/api/threads/${mainThread.id}/bring-back`, payload: { body: "x" } })).statusCode).toBe(400);
+
+    await app.inject({ method: "POST", url: `/api/threads/${side.id}/messages`, payload: { content: "what does it mean?" } });
+    const draft = await app.inject({ method: "POST", url: `/api/threads/${side.id}/bring-back/draft` });
+    expect(draft.statusCode).toBe(200);
+    expect(draft.json().draft).toContain("Fake draft");
+
+    const first = await app.inject({ method: "PUT", url: `/api/threads/${side.id}/bring-back`, payload: { body: "It means the first thing." } });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().note).toMatchObject({ kind: "brought", branchThreadId: side.id, messageId: messages[1]!.id, quote: "Fake", body: "It means the first thing." });
+    const again = await app.inject({ method: "PUT", url: `/api/threads/${side.id}/bring-back`, payload: { body: "It means the second thing." } });
+    const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    const brought = detail.notes.filter((n: { kind: string }) => n.kind === "brought");
+    expect(brought).toHaveLength(1);
+    expect(brought[0].id).toBe(again.json().note.id);
+
+    // The next main question: the note is in what Claude sees, and the answer records it.
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "next question" } });
+    expect(provider.seen.at(-1)!.system).toContain('About "Fake": It means the second thing.');
+    const answer = (await store.listMessages(mainThread.id)).at(-1)!;
+    expect(answer.contextInfo).toMatchObject({ broughtNoteIds: [brought[0].id], levels: [], window: 12 });
+    expect(answer.contextInfo!.messageIds).toEqual(messages.map((m) => m.id));
+
+    // If the side chat is ever gone, the note stays, without its link.
+    await db.query("DELETE FROM threads WHERE id = $1", [side.id]); // the app keeps side chats with messages; this is the database rule
+    const kept = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json().notes;
+    expect(kept.find((n: { kind: string }) => n.kind === "brought")).toMatchObject({ branchThreadId: null, body: "It means the second thing." });
+  });
+
+  it("bring back: a side chat inside a side chat comes back one level up; What Claude saw lists each level", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, messages } = await chatWithTwoAnswers(app);
+    const outer = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`, payload: { messageId: messages[1]!.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    await app.inject({ method: "POST", url: `/api/threads/${outer.id}/messages`, payload: { content: "why?" } });
+    const outerAnswer = (await store.listMessages(outer.id)).at(-1)!;
+    const inner = (await app.inject({ method: "POST", url: `/api/threads/${outer.id}/branches`, payload: { messageId: outerAnswer.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    await app.inject({ method: "POST", url: `/api/threads/${inner.id}/messages`, payload: { content: "deeper?" } });
+    const innerAnswer = (await store.listMessages(inner.id)).at(-1)!;
+    expect(innerAnswer.contextInfo!.levels.map((l) => l.threadId)).toEqual([mainThread.id, outer.id]);
+    expect(innerAnswer.contextInfo!.levels[0]!.messageIds).toEqual([messages[0]!.id, messages[1]!.id]);
+    expect(innerAnswer.contextInfo!.window).toBe(12);
+
+    const note = (await app.inject({ method: "PUT", url: `/api/threads/${inner.id}/bring-back`, payload: { body: "Deeper lesson." } })).json().note;
+    expect(note.messageId).toBe(outerAnswer.id);
+    // Asked again in the outer side chat: Claude sees it there; the main chat does not get it.
+    await app.inject({ method: "POST", url: `/api/threads/${outer.id}/messages`, payload: { content: "and then?" } });
+    expect(provider.seen.at(-1)!.system).toContain("Deeper lesson.");
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "main again" } });
+    expect(provider.seen.at(-1)!.system).not.toContain("Deeper lesson.");
+  });
 });
 
 describe("context builder (branch)", () => {
   const msg = (id: string, role: "user" | "assistant"): Message => ({
-    id, threadId: "t", role, content: id, status: "complete", model: null, inputTokens: null, outputTokens: null, personaId: null,
+    id, threadId: "t", role, content: id, status: "complete", model: null, inputTokens: null, outputTokens: null, personaId: null, contextInfo: null,
     createdAt: new Date().toISOString(),
   });
 
@@ -419,6 +482,7 @@ describe("try again (fix 5)", () => {
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
+      bringBackDraft: async () => "",
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type ContextInfo, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -32,6 +32,7 @@ interface MessageRow {
   id: string; thread_id: string; role: "user" | "assistant"; content: string;
   status: "complete" | "interrupted" | "failed"; model: string | null;
   input_tokens: number | null; output_tokens: number | null; persona_id: string | null; created_at: Date;
+  context_info?: ContextInfo | null;
 }
 
 const toConversation = (r: ConversationRow): Conversation => ({
@@ -63,14 +64,17 @@ const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
 interface NoteRow {
   id: string; conversation_id: string; message_id: string; start_at: number; end_at: number;
   quote: string; body: string; created_at: Date; updated_at: Date;
+  kind: "note" | "brought"; branch_thread_id: string | null;
 }
 const toNote = (r: NoteRow): Note => ({
   id: r.id, conversationId: r.conversation_id, messageId: r.message_id, start: r.start_at, end: r.end_at,
-  quote: r.quote, body: r.body, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
+  quote: r.quote, body: r.body, kind: r.kind, branchThreadId: r.branch_thread_id,
+  createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
 });
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
-  inputTokens: r.input_tokens, outputTokens: r.output_tokens, personaId: r.persona_id ?? null, createdAt: r.created_at.toISOString(),
+  inputTokens: r.input_tokens, outputTokens: r.output_tokens, personaId: r.persona_id ?? null,
+  contextInfo: r.context_info ?? null, createdAt: r.created_at.toISOString(),
 });
 
 export const NEW_CHAT_TITLE = "New chat";
@@ -320,6 +324,30 @@ export class Store {
     return toNote(res.rows[0]!);
   }
 
+  /** Bring back (12 Dec): what a side chat taught, under the words it started from. Bringing back again replaces it. */
+  async bringBack(branch: Thread, body: string): Promise<Note> {
+    const anchor = branch.anchor!;
+    return this.db.transaction(async (tx) => {
+      await tx.query("DELETE FROM notes WHERE kind = 'brought' AND branch_thread_id = $1", [branch.id]);
+      const res = await tx.query<NoteRow>(
+        `INSERT INTO notes (id, conversation_id, message_id, start_at, end_at, quote, body, kind, branch_thread_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'brought', $8) RETURNING *`,
+        [randomUUID(), branch.conversationId, anchor.messageId, anchor.start, anchor.end, anchor.quote, body, branch.id],
+      );
+      return toNote(res.rows[0]!);
+    });
+  }
+
+  /** Brought-back notes on a thread's answers: Claude sees them when that thread is asked in. */
+  async broughtInto(threadId: string): Promise<Note[]> {
+    const res = await this.db.query<NoteRow>(
+      `SELECT n.* FROM notes n JOIN messages m ON m.id = n.message_id
+        WHERE m.thread_id = $1 AND n.kind = 'brought' ORDER BY n.created_at, n.id`,
+      [threadId],
+    );
+    return res.rows.map(toNote);
+  }
+
   async editNote(id: string, body: string): Promise<Note | null> {
     const res = await this.db.query<NoteRow>(
       "UPDATE notes SET body = $2, updated_at = now() WHERE id = $1 RETURNING *",
@@ -401,12 +429,14 @@ export class Store {
     threadId: string; role: "user" | "assistant"; content: string;
     status: Message["status"]; model?: string | null; inputTokens?: number | null; outputTokens?: number | null;
     personaId?: string | null;
+    contextInfo?: ContextInfo | null;
   }): Promise<Message> {
     const res = await this.db.query<MessageRow>(
-      `INSERT INTO messages (id, thread_id, role, content, status, model, input_tokens, output_tokens, persona_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      `INSERT INTO messages (id, thread_id, role, content, status, model, input_tokens, output_tokens, persona_id, context_info)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
       [randomUUID(), input.threadId, input.role, input.content, input.status,
-        input.model ?? null, input.inputTokens ?? null, input.outputTokens ?? null, input.personaId ?? null],
+        input.model ?? null, input.inputTokens ?? null, input.outputTokens ?? null, input.personaId ?? null,
+        input.contextInfo ? JSON.stringify(input.contextInfo) : null],
     );
     return toMessage(res.rows[0]!);
   }

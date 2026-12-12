@@ -127,6 +127,18 @@ export class ClaudeProvider implements ChatProvider {
     }
   }
 
+  /** Bring back (12 Dec): what the side chat taught, 1 to 3 sentences. Small and cheap. */
+  async bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string> {
+    const out = await this.parseSmall(DraftSchema, [
+      "A learner had a short side conversation about some words they highlighted while studying.",
+      "Write what they worked out, as a note for them to keep: 1 to 3 short sentences in plain words.",
+      "Write the idea itself, not the conversation: never start with 'The learner' or 'We discussed'.",
+    ].join(" "), branchTranscript({ quote: input.quote, turns: input.turns, topics: [] }), "Couldn't draft it just now. Write it yourself, or try again.");
+    const draft = out.summary.replace(/\s+/g, " ").trim().slice(0, 1200);
+    if (!draft) throw new ShownError("Couldn't draft it just now. Write it yourself, or try again.");
+    return draft;
+  }
+
   /** B, Test me: three short questions. Small and cheap: low effort, a few hundred tokens. */
   async quiz(input: QuizInput): Promise<string[]> {
     const out = await this.parseSmall(QuizSchema, [
@@ -178,6 +190,7 @@ export class ClaudeProvider implements ChatProvider {
 
 const KeyPointsSchema = z.object({ points: z.array(z.string()), topic: z.string() });
 const QuizSchema = z.object({ questions: z.array(z.string()) });
+const DraftSchema = z.object({ summary: z.string() });
 const CheckSchema = z.object({ results: z.array(z.object({ verdict: z.enum(["right", "partly", "wrong"]), note: z.string() })) });
 
 function quizMaterial(input: QuizInput): string {

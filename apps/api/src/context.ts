@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONA_ID, type Message, type Persona } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, type Message, type Note, type Persona } from "@study-tree/contracts";
 import type { ChatContext, ChatTurn } from "./provider.ts";
 
 /**
@@ -125,6 +125,30 @@ function push(turns: ChatTurn[], role: ChatTurn["role"], content: string) {
   const last = turns.at(-1);
   if (last && last.role === role) last.content += `\n\n${content}`;
   else turns.push({ role, content });
+}
+
+/** Bring back (12 Dec): what the learner worked out in side chats, added to the system prompt of the thread they came back to. */
+export function withBroughtBack(system: string, notes: Pick<Note, "quote" | "body">[]): string {
+  if (notes.length === 0) return system;
+  const lines = notes.map((n) => `- About "${n.quote.replace(/\s+/g, " ").trim().slice(0, 200)}": ${n.body.trim()}`);
+  return `${system} The learner worked these out in side chats, in their own words. Build on them when it helps:\n${lines.join("\n")}`;
+}
+
+/** What Claude saw (12 Dec): the ids of a main chat's messages that buildMainContext sends. */
+export function mainIncluded(history: Message[]): string[] {
+  return lastN(history, MAX_HISTORY_MESSAGES).map((m) => m.id);
+}
+
+/** What Claude saw: for each level, the ids buildNestedBranchContext sends; then this side chat's own. */
+export function nestedIncluded(levels: TrailLevel[], branchMessages: Message[]): { levels: string[][]; own: string[] } {
+  return {
+    levels: levels.map((level, i) => {
+      const at = level.messages.findIndex((m) => m.id === level.anchorMessageId);
+      const upToAnchor = at === -1 ? [] : level.messages.slice(0, at + 1);
+      return lastN(usable(upToAnchor), i === 0 ? BRANCH_MAIN_MESSAGES : NESTED_LEVEL_MESSAGES).map((m) => m.id);
+    }),
+    own: usable(branchMessages).slice(-MAX_BRANCH_MESSAGES).map((m) => m.id),
+  };
 }
 
 export function buildMainContext(history: Message[], newQuestion: string, system: string = SYSTEM_PROMPT): ChatContext {

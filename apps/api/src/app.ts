@@ -12,6 +12,9 @@ import {
   CreateBranchBody,
   MAX_BRANCH_DEPTH,
   CreateNoteBody,
+  BringBackBody,
+  BringBackDraftResponse,
+  type ContextInfo,
   EditNoteBody,
   NoteResponse,
   CreatedConversation,
@@ -33,7 +36,7 @@ import {
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
-import { buildMainContext, buildNestedBranchContext, buildSystemPrompt } from "./context.ts";
+import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, mainIncluded, MAX_BRANCH_MESSAGES, MAX_HISTORY_MESSAGES, nestedIncluded, withBroughtBack } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
 
@@ -284,6 +287,39 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     return reply.code(201).send(NoteResponse.parse({ note }));
   });
 
+  /** Bring back (12 Dec): a side chat's lesson, as a note under the words it started from. */
+  async function sideChatToBringBack(threadId: string) {
+    const thread = await store.getThread(threadId);
+    if (!thread) return { error: 404 as const, message: "Side chat not found" };
+    if (thread.kind !== "branch" || !thread.anchor) return { error: 400 as const, message: "Only a side chat can be brought back." };
+    const messages = (await store.listMessages(thread.id)).filter((m) => m.status === "complete");
+    if (!messages.some((m) => m.role === "assistant")) return { error: 400 as const, message: "Ask something in this side chat first." };
+    return { thread, messages };
+  }
+
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/bring-back/draft", async (req, reply) => {
+    const found = await sideChatToBringBack(req.params.threadId);
+    if ("error" in found) return reply.code(found.error).send({ error: found.message });
+    try {
+      const draft = await provider.bringBackDraft({
+        quote: found.thread.anchor!.quote,
+        turns: found.messages.map((m) => ({ role: m.role, content: m.content })),
+      });
+      return BringBackDraftResponse.parse({ draft });
+    } catch (err) {
+      return shown(reply, err);
+    }
+  });
+
+  app.put<{ Params: { threadId: string } }>("/api/threads/:threadId/bring-back", async (req, reply) => {
+    const parsed = BringBackBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Write 1 to 2,000 characters." });
+    const found = await sideChatToBringBack(req.params.threadId);
+    if ("error" in found) return reply.code(found.error).send({ error: found.message });
+    const note = await store.bringBack(found.thread, parsed.data.body);
+    return NoteResponse.parse({ note });
+  });
+
   app.patch<{ Params: { id: string } }>("/api/notes/:id", async (req, reply) => {
     const parsed = EditNoteBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "A note must be 1 to 2,000 characters." });
@@ -347,25 +383,41 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     const chat = await store.conversation(thread.conversationId);
     const persona = (chat && (await store.persona(chat.personaId))) ?? (await store.persona(DEFAULT_PERSONA_ID))!;
     const isBranch = thread.kind === "branch" && thread.anchor !== null && thread.parentThreadId !== null;
-    const system = buildSystemPrompt({
+    const background = chat?.useBackground ? await store.background() : null;
+    // Bring back (12 Dec): what side chats taught, brought back into this thread, goes in too.
+    const brought = await store.broughtInto(thread.id);
+    const system = withBroughtBack(buildSystemPrompt({
       persona,
-      background: chat?.useBackground ? await store.background() : null,
+      background,
       goal: chat?.goal,
       branch: isBranch,
-    });
+    }), brought);
+    // What Claude saw (12 Dec): a short record kept with the answer.
+    const contextInfo: ContextInfo = {
+      personaId: persona.id, personaName: persona.name,
+      aboutYou: Boolean(background?.trim()), goal: Boolean(chat?.goal?.trim()),
+      messageIds: [], levels: [], broughtNoteIds: brought.map((n) => n.id),
+      window: isBranch ? MAX_BRANCH_MESSAGES : MAX_HISTORY_MESSAGES,
+    };
     let context;
     if (isBranch && thread.anchor && thread.parentThreadId) {
       // Nested side chats (12 Dec): every level up the trail, each with the words highlighted in it.
       const trail = await store.trail(thread.id);
       const levels = [];
+      const levelThreads: string[] = [];
       for (let i = 1; i < trail.length; i++) {
         const child = trail[i]!;
         if (!child.anchor) continue;
         levels.push({ messages: await store.listMessages(trail[i - 1]!.id), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
+        levelThreads.push(trail[i - 1]!.id);
       }
       context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: question, system });
+      const sent = nestedIncluded(levels, history);
+      contextInfo.messageIds = sent.own;
+      contextInfo.levels = levels.map((l, i) => ({ threadId: levelThreads[i]!, quote: l.quote, messageIds: sent.levels[i] ?? [] }));
     } else {
       context = buildMainContext(history, question, system);
+      contextInfo.messageIds = mainIncluded(history);
     }
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
@@ -403,13 +455,13 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
       const status = abort.signal.aborted ? "interrupted" : "complete";
       const answer = await store.addMessage({
         threadId: thread.id, role: "assistant", content: text, status,
-        model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id,
+        model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id, contextInfo,
       });
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
     } catch (err) {
       const partial = text.length > 0
-        ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted", personaId: persona.id })
+        ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted", personaId: persona.id, contextInfo })
         : null;
       await store.touchConversation(thread.conversationId, nameFrom);
       const shown = err instanceof ShownError
