@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { type Anchor, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -17,6 +17,7 @@ import { buildOutline, visibleOutline } from "./outline.ts";
 import { Composer, MessageList, shortQuote } from "./parts.tsx";
 import { usageDetail, usageText, addUsage } from "./cost.ts";
 import { NoteBox } from "./notes.tsx";
+import { AboutCard, AboutYou, allPersonas, AnswerAs, ChatSetup, personaOf, PersonaForm, sameSetup, type Setup } from "./persona.tsx";
 import { locate } from "./marks.ts";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
@@ -59,6 +60,10 @@ export const QUICK_QUESTIONS = [
 const TEXT_SIZE = "study-tree:text-size";
 /** Main page C: the branching tip was closed (or you made a branch), so it is not shown again. */
 const TIP_DONE = "study-tree:tip-branch";
+/** Personas: the one-time "Tell the AI a little about you" card was answered (written or skipped). */
+const ABOUT_ASKED = "study-tree:about-asked";
+
+const setupOf = (c: Chat): Setup => ({ personaId: c.personaId, goal: c.goal ?? "", useBackground: c.useBackground });
 /** Main page E: notes sit beside the answer when the space left of the column is at least this wide. */
 const NOTE_ROOM = 270;
 
@@ -149,6 +154,16 @@ export function App() {
   const [noteDraft, setNoteDraft] = useState<PendingHighlight | null>(null);
   const [notesSide, setNotesSide] = useState(false);
   const [menu, setMenu] = useState(false);
+  // Personas (11 Dec): About you, your own personas, and the new chat's setup line.
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [setup, setSetup] = useState<Setup>({ personaId: DEFAULT_PERSONA_ID, goal: "", useBackground: true });
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [aboutAsked, setAboutAsked] = useState(() => localStorage.getItem(ABOUT_ASKED) === "1");
+  const [personaForm, setPersonaForm] = useState<{ persona?: Persona; from: "setup" | "answer-as" | "about" } | null>(null);
+  const [answerAs, setAnswerAs] = useState(false);
+  const [answerAsPick, setAnswerAsPick] = useState<string | null>(null);
+  const personas = useMemo(() => allPersonas(profile?.personas), [profile]);
+  const hasBackground = (profile?.background ?? "") !== "";
   const phone = usePhone();
   const [winW, setWinW] = useState(() => window.innerWidth);
   useEffect(() => {
@@ -272,6 +287,16 @@ export function App() {
     refreshActivity();
     refreshRevision();
   }, [refreshList, openConversation, refreshActivity, refreshRevision]);
+
+  useEffect(() => {
+    api.profile().then(setProfile).catch(() => undefined);
+  }, []);
+
+  // Personas: the setup line starts from the open chat (a new chat already has your last persona).
+  useEffect(() => {
+    if (open) setSetup(setupOf(open.conversation));
+    else if (profile) setSetup((s) => ({ ...s, personaId: profile.lastPersonaId }));
+  }, [open?.conversation.id, profile?.lastPersonaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 4a for chats from before naming existed: named when you open them (if they have a real question).
   useEffect(() => {
@@ -661,7 +686,7 @@ export function App() {
    * Starts a new chat. While it is being created, a Send waits for it
    * instead of creating a second chat (a quick New chat then Send made two).
    */
-  function startChat(): Promise<Open> {
+  function startChat(chatSetup?: Setup): Promise<Open> {
     if (creatingRef.current) return creatingRef.current;
     const seq = ++navSeq.current;
     setLoadError(null);
@@ -669,7 +694,10 @@ export function App() {
     setPending(null);
     setRenaming(null);
     setView("chat");
-    const p = api.createConversation().then((created) => {
+    const body = chatSetup
+      ? { personaId: chatSetup.personaId, useBackground: chatSetup.useBackground, ...(chatSetup.goal.trim() ? { goal: chatSetup.goal.trim() } : {}) }
+      : undefined;
+    const p = api.createConversation(body).then((created) => {
       const fresh: Open = { ...created, messages: [], branches: [], usage: [], notes: [] };
       if (seq === navSeq.current) {
         setOpen(fresh);
@@ -691,7 +719,8 @@ export function App() {
   }
 
   async function sendMain(body: SendMessageBody) {
-    const target = creatingRef.current ? await creatingRef.current : open ?? (await startChat());
+    let target = creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup));
+    if (target.messages.length === 0 && "content" in body) target = await applySetup(target);
     const tid = target.mainThread.id;
     const mine = (o: Open | null) => o !== null && o.mainThread.id === tid;
     await streams.run(tid, body, {
@@ -707,6 +736,81 @@ export function App() {
     });
     await refreshList();
     refreshActivity();
+  }
+
+  /** Personas: what you picked on the setup line is saved on the chat before its first question. */
+  async function applySetup(target: Open): Promise<Open> {
+    if (sameSetup(setup, setupOf(target.conversation))) return target;
+    try {
+      const { conversation } = await api.updateConversation(target.conversation.id, {
+        personaId: setup.personaId, goal: setup.goal.trim(), useBackground: setup.useBackground,
+      });
+      setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+      setProfile((pr) => pr && { ...pr, lastPersonaId: conversation.personaId });
+      return { ...target, conversation };
+    } catch {
+      return target;
+    }
+  }
+
+  async function savePersona(body: PersonaBody) {
+    const form = personaForm;
+    if (!form) return;
+    const { persona } = form.persona ? await api.editPersona(form.persona.id, body) : await api.addPersona(body);
+    setProfile((pr) => pr && {
+      ...pr,
+      personas: form.persona ? pr.personas.map((x) => (x.id === persona.id ? persona : x)) : [...pr.personas, persona],
+    });
+    if (!form.persona && form.from === "setup") setSetup((s) => ({ ...s, personaId: persona.id }));
+    if (!form.persona && form.from === "answer-as") setAnswerAsPick(persona.id);
+    setPersonaForm(null);
+  }
+
+  async function removePersona(persona: Persona) {
+    await api.deletePersona(persona.id);
+    setProfile((pr) => pr && {
+      ...pr,
+      personas: pr.personas.filter((x) => x.id !== persona.id),
+      lastPersonaId: pr.lastPersonaId === persona.id ? DEFAULT_PERSONA_ID : pr.lastPersonaId,
+    });
+    setSetup((s) => (s.personaId === persona.id ? { ...s, personaId: DEFAULT_PERSONA_ID } : s));
+    // Chats that used it now use the default persona (the server changed them too).
+    setOpen((o) => (o && o.conversation.personaId === persona.id
+      ? { ...o, conversation: { ...o.conversation, personaId: DEFAULT_PERSONA_ID } }
+      : o));
+  }
+
+  async function saveBackground(text: string) {
+    await api.setBackground(text);
+    setProfile((pr) => pr && { ...pr, background: text });
+    if (text) skipAbout();
+  }
+
+  function skipAbout() {
+    localStorage.setItem(ABOUT_ASKED, "1");
+    setAboutAsked(true);
+  }
+
+  async function openAbout() {
+    setDrawer(false);
+    if (!profile) {
+      const loaded = await api.profile().catch(() => null);
+      if (!loaded) return;
+      setProfile(loaded);
+    }
+    setAboutOpen(true);
+  }
+
+  /** "⋯ → Answer as…": for the next answers in this chat. */
+  async function saveAnswerAs(next: Setup) {
+    if (!open) return;
+    const { conversation } = await api.updateConversation(open.conversation.id, {
+      personaId: next.personaId, goal: next.goal.trim(), useBackground: next.useBackground,
+    });
+    setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+    setProfile((pr) => pr && { ...pr, lastPersonaId: conversation.personaId });
+    setAnswerAs(false);
+    setAnswerAsPick(null);
   }
 
   /** Main page A and D: ask the last question again (changed first, for an edit). Its answer is replaced. */
@@ -1005,6 +1109,7 @@ export function App() {
             setPage("revision");
             refreshRevision();
           }}
+          onAbout={() => void openAbout()}
           onResume={() => void resumeReading()}
           onJump={jumpTo}
           onSection={jumpToSection}
@@ -1096,6 +1201,20 @@ export function App() {
                     {branchCount === 1 ? "branch" : "branches"}
                   </span>
                 )}
+                {open && !empty && (() => {
+                  const who = personaOf(personas, open.conversation.personaId);
+                  return (
+                    <button
+                      type="button"
+                      className="head-persona"
+                      aria-label={`Answer as: ${who.name}. Change`}
+                      title="Who answers in this chat. Click to change."
+                      onClick={() => setAnswerAs(true)}
+                    >
+                      <span aria-hidden="true">{who.emoji}</span> <span className="hp-name">{who.name}</span>
+                    </button>
+                  );
+                })()}
                 {open && chatCost && (
                   <span className="head-cost" title={usageDetail(open.usage)}>{chatCost}</span>
                 )}
@@ -1163,6 +1282,16 @@ export function App() {
                         Larger text
                       </button>
                     )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        setAnswerAs(true);
+                      }}
+                    >
+                      Answer as…
+                    </button>
                     {questions > 0 && (
                       <button
                         type="button"
@@ -1268,6 +1397,7 @@ export function App() {
                   onEditNote={editNote}
                   onDeleteNote={deleteNote}
                   onShowNote={showNote}
+                  personaOf={(id) => personaOf(personas, id)}
                   highlightable
                   folded={folded}
                   onUnfold={(id) => open && reveal(open.conversation.id, id)}
@@ -1293,6 +1423,20 @@ export function App() {
               />
             </div>
 
+            {empty && mainStreaming === null && (
+              <div className="setup-wrap">
+                {profile && !hasBackground && !aboutAsked && (
+                  <AboutCard onWrite={() => void openAbout()} onSkip={skipAbout} />
+                )}
+                <ChatSetup
+                  value={setup}
+                  onChange={setSetup}
+                  personas={personas}
+                  hasBackground={hasBackground}
+                  onWriteOwn={() => setPersonaForm({ from: "setup" })}
+                />
+              </div>
+            )}
             <Composer
               label="Your message"
               placeholder={!phone && open?.messages.some((m) => m.role === "assistant")
@@ -1309,6 +1453,34 @@ export function App() {
         )}
       </main>
 
+      {aboutOpen && profile && (
+        <AboutYou
+          background={profile.background}
+          personas={personas}
+          onSaveBackground={saveBackground}
+          onNewPersona={() => setPersonaForm({ from: "about" })}
+          onEditPersona={(persona) => setPersonaForm({ persona, from: "about" })}
+          onDeletePersona={removePersona}
+          onClose={() => setAboutOpen(false)}
+        />
+      )}
+      {answerAs && open && (
+        <AnswerAs
+          value={setupOf(open.conversation)}
+          pick={answerAsPick}
+          personas={personas}
+          hasBackground={hasBackground}
+          onWriteOwn={() => setPersonaForm({ from: "answer-as" })}
+          onSave={saveAnswerAs}
+          onClose={() => {
+            setAnswerAs(false);
+            setAnswerAsPick(null);
+          }}
+        />
+      )}
+      {personaForm && (
+        <PersonaForm persona={personaForm.persona} onSave={savePersona} onClose={() => setPersonaForm(null)} />
+      )}
       {cards && (
         <StudyCards source={cards} onClose={() => setCards(null)} onRevised={(t) => changedOnRevision(t.id, { thread: t })} />
       )}

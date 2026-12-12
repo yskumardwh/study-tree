@@ -35,6 +35,8 @@ export interface SidebarProps {
   /** Step 5 (F6): the revision page. */
   revision: { on: boolean; withPoints: number; due: number };
   onRevision: () => void;
+  /** Personas (11 Dec): About you and your own personas. */
+  onAbout: () => void;
 }
 
 const EMOJIS = [
@@ -281,6 +283,9 @@ export function Sidebar(p: SidebarProps) {
           {p.status}
         </div>
       </div>
+      <button type="button" className="about-btn" onClick={p.onAbout} title="Your background and your own personas">
+        <span aria-hidden="true">👤</span> About you
+      </button>
     </aside>
   );
 }

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { StreamEvent, type Message } from "@study-tree/contracts";
+import { BUILT_IN_PERSONAS, StreamEvent, type Message } from "@study-tree/contracts";
 import { buildApp } from "./app.ts";
 import {
   BRANCH_MAIN_MESSAGES,
   BRANCH_SYSTEM_PROMPT,
   buildBranchContext,
   buildMainContext,
+  buildSystemPrompt,
+  SYSTEM_PROMPT,
   highlightNote,
   MAX_HISTORY_MESSAGES,
 } from "./context.ts";
@@ -158,7 +160,7 @@ describe("POST /api/threads/:id/messages", () => {
 
 describe("context builder (main thread)", () => {
   const msg = (role: "user" | "assistant", content: string, status: Message["status"] = "complete"): Message => ({
-    id: content, threadId: "t", role, content, status, model: null, inputTokens: null, outputTokens: null,
+    id: content, threadId: "t", role, content, status, model: null, inputTokens: null, outputTokens: null, personaId: null,
     createdAt: new Date().toISOString(),
   });
 
@@ -188,7 +190,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(5); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes
+    expect(res.rows[0]?.n).toBe(6); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas
   });
 
   it("titles long questions to 60 characters", () => {
@@ -297,7 +299,7 @@ why fake?`);
 
 describe("context builder (branch)", () => {
   const msg = (id: string, role: "user" | "assistant"): Message => ({
-    id, threadId: "t", role, content: id, status: "complete", model: null, inputTokens: null, outputTokens: null,
+    id, threadId: "t", role, content: id, status: "complete", model: null, inputTokens: null, outputTokens: null, personaId: null,
     createdAt: new Date().toISOString(),
   });
 
@@ -711,5 +713,138 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
       outputTokens: answers.reduce((n, m) => n + (m.outputTokens ?? 0), 0),
     }]);
     expect(detail.usage[0].inputTokens).toBeGreaterThan(0);
+  });
+});
+
+describe("personas (11 Dec): who answers, About you, goal", () => {
+  /** A fake AI that also keeps the system prompt of each request. */
+  function recording() {
+    const fake = new FakeProvider();
+    const systems: string[] = [];
+    const provider: ChatProvider = Object.assign(Object.create(Object.getPrototypeOf(fake)), fake, {
+      streamAnswer(context: ChatContext, signal: AbortSignal) {
+        systems.push(context.system);
+        return fake.streamAnswer(context, signal);
+      },
+    });
+    return { provider, systems };
+  }
+  const teacher = BUILT_IN_PERSONAS[0]!;
+  const coach = BUILT_IN_PERSONAS.find((p) => p.id === "exam-coach")!;
+
+  it("builds the prompt from its parts, and the default is exactly today's prompt", () => {
+    expect(buildSystemPrompt({ persona: teacher })).toBe(SYSTEM_PROMPT);
+    expect(buildSystemPrompt({ persona: teacher, branch: true })).toBe(BRANCH_SYSTEM_PROMPT);
+
+    const full = buildSystemPrompt({
+      persona: { id: "own-1", role: "You are a principal automation architect.", how: "Give trade-offs." },
+      background: "Senior SDET",
+      goal: "design a framework",
+    });
+    expect(full.startsWith("You are a principal automation architect, helping one learner study.")).toBe(true);
+    expect(full).toContain('The learner says about themself: "Senior SDET". Use this only when it helps the answer.');
+    expect(full).toContain('Their goal for this chat: "design a framework".');
+    expect(full).toContain("Give trade-offs.");
+    // The app's rules come last and always include honesty.
+    expect(full.endsWith("Be honest: say when you are not sure, and do not make up facts, names or numbers.")).toBe(true);
+
+    const plain = buildSystemPrompt({ persona: coach, background: "  ", goal: "" });
+    expect(plain).not.toContain("learner says");
+    expect(plain).not.toContain("goal");
+  });
+
+  it("starts a chat with your last persona; a new pick becomes the last one", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const first = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    expect(first.conversation).toMatchObject({ personaId: "teacher", goal: null, useBackground: true });
+
+    const picked = await app.inject({ method: "POST", url: "/api/conversations",
+      payload: { personaId: "exam-coach", goal: "AWS exam", useBackground: false } });
+    expect(picked.statusCode).toBe(201);
+    expect(picked.json().conversation).toMatchObject({ personaId: "exam-coach", goal: "AWS exam", useBackground: false });
+
+    const next = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    expect(next.conversation.personaId).toBe("exam-coach");
+    expect((await app.inject({ method: "GET", url: "/api/profile" })).json().lastPersonaId).toBe("exam-coach");
+
+    const bad = await app.inject({ method: "POST", url: "/api/conversations", payload: { personaId: "nobody" } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it("sends persona, background and goal; a branch uses its chat's persona", async () => {
+    const { provider, systems } = recording();
+    const app = buildApp({ provider, store });
+    await app.inject({ method: "PUT", url: "/api/profile/background", payload: { background: "Senior SDET" } });
+    const { conversation, mainThread } = (await app.inject({ method: "POST", url: "/api/conversations",
+      payload: { personaId: "interviewer", goal: "job interview" } })).json();
+
+    const res = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is RAG" } });
+    expect(parseEvents(res.payload).at(-1)).toMatchObject({ type: "done", message: { personaId: "interviewer" } });
+    expect(systems[0]).toContain("You are a technical interviewer");
+    expect(systems[0]).toContain('"Senior SDET"');
+    expect(systems[0]).toContain('"job interview"');
+
+    // Background switched off: not sent.
+    await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { useBackground: false, goal: "" } });
+    const answer = (await store.listMessages(mainThread.id))[1]!;
+    const branch = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: answer.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    await app.inject({ method: "POST", url: `/api/threads/${branch.id}/messages`, payload: { content: "why?" } });
+    expect(systems[1]).toContain("You are a technical interviewer");
+    expect(systems[1]).toContain("This is a side question");
+    expect(systems[1]).not.toContain("Senior SDET");
+    expect(systems[1]).not.toContain("goal");
+  });
+
+  it("changes persona mid-chat; each answer keeps who gave it", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { conversation, mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "one" } });
+    const changed = await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { personaId: "senior-engineer" } });
+    expect(changed.json().conversation.personaId).toBe("senior-engineer");
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "two" } });
+    const answers = (await store.listMessages(mainThread.id)).filter((m) => m.role === "assistant");
+    expect(answers.map((m) => m.personaId)).toEqual(["teacher", "senior-engineer"]);
+    expect((await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { personaId: "x" } })).statusCode).toBe(400);
+  });
+
+  it("saves, edits and deletes your own personas; chats using one go back to the default", async () => {
+    const { provider, systems } = recording();
+    const app = buildApp({ provider, store });
+    const made = await app.inject({ method: "POST", url: "/api/personas",
+      payload: { name: "Principal Automation Architect", role: "a principal automation architect", how: "Give trade-offs." } });
+    expect(made.statusCode).toBe(201);
+    const persona = made.json().persona;
+    expect(persona).toMatchObject({ emoji: "✨", builtIn: false, blurb: "Give trade-offs." });
+    expect((await app.inject({ method: "POST", url: "/api/personas", payload: { name: "", role: "x", how: "" } })).statusCode).toBe(400);
+
+    const edited = await app.inject({ method: "PATCH", url: `/api/personas/${persona.id}`,
+      payload: { name: "Architect", emoji: "🏛", role: "a principal automation architect", how: "Name the risks." } });
+    expect(edited.json().persona).toMatchObject({ name: "Architect", emoji: "🏛" });
+    expect((await app.inject({ method: "PATCH", url: "/api/personas/teacher", payload: { name: "x", role: "x", how: "" } })).statusCode).toBe(404);
+
+    const { conversation, mainThread } = (await app.inject({ method: "POST", url: "/api/conversations", payload: { personaId: persona.id } })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is a test pyramid" } });
+    expect(systems[0]).toContain("You are a principal automation architect, helping one learner study.");
+    expect(systems[0]).toContain("Name the risks.");
+
+    const profile = (await app.inject({ method: "GET", url: "/api/profile" })).json();
+    expect(profile.personas.map((p: { name: string }) => p.name)).toEqual(["Architect"]);
+    expect(profile.lastPersonaId).toBe(persona.id);
+
+    expect((await app.inject({ method: "DELETE", url: `/api/personas/${persona.id}` })).statusCode).toBe(204);
+    expect((await app.inject({ method: "DELETE", url: `/api/personas/${persona.id}` })).statusCode).toBe(404);
+    const after = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    expect(after.conversation.personaId).toBe("teacher");
+    // The old answer still says who gave it.
+    expect(after.messages[1].personaId).toBe(persona.id);
+    expect((await app.inject({ method: "GET", url: "/api/profile" })).json().lastPersonaId).toBe("teacher");
+  });
+
+  it("keeps your background within 600 characters", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    expect((await app.inject({ method: "PUT", url: "/api/profile/background", payload: { background: "x".repeat(601) } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/api/profile/background", payload: { background: "  Senior SDET  " } })).statusCode).toBe(204);
+    expect((await app.inject({ method: "GET", url: "/api/profile" })).json().background).toBe("Senior SDET");
   });
 });

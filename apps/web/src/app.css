@@ -4500,3 +4500,404 @@ nav {
 .msg.user.can-edit .q.editing {
   padding-right: 12px;
 }
+
+/* ---------- Personas (11 Dec): who answers, About you ---------- */
+.setup-wrap {
+  padding: 0 24px 8px;
+}
+
+.setup-wrap > * {
+  max-width: calc(var(--column) - var(--gutter));
+  margin-left: auto;
+  margin-right: auto;
+  position: relative;
+  left: calc(var(--gutter) / 2);
+}
+
+.chat-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: var(--size-m);
+  color: var(--muted);
+}
+
+.chat-setup .cs-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-setup select,
+.chat-setup input:not([type="checkbox"]) {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--ink);
+}
+
+.chat-setup select {
+  font-weight: 600;
+  max-width: 260px;
+}
+
+.chat-setup .cs-goal input {
+  width: 250px;
+}
+
+.chat-setup select:focus,
+.chat-setup input:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+
+.chat-setup .cs-bg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chat-setup .cs-bg input {
+  accent-color: var(--teal);
+  width: 15px;
+  height: 15px;
+}
+
+.chat-setup .cs-blurb {
+  flex-basis: 100%;
+  font-size: var(--size-s);
+}
+
+.chat-setup.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.chat-setup.stacked .cs-field {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+}
+
+.chat-setup.stacked select,
+.chat-setup.stacked .cs-goal input {
+  width: 100%;
+  max-width: none;
+}
+
+.about-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--hl-edge);
+  border-radius: 10px;
+  background: var(--hl-soft);
+  padding: 10px 12px;
+  font-size: var(--size-m);
+  color: var(--ink-soft);
+}
+
+.about-card p {
+  margin: 0;
+  flex: 1;
+}
+
+.about-card b {
+  font-family: var(--font-read);
+  color: var(--ink);
+}
+
+.about-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+
+.about-card button,
+.p-form button,
+.p-own button {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 5px 12px;
+  font: inherit;
+  font-size: var(--size-m);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.about-card button.primary,
+.p-form button.primary {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+  font-weight: 600;
+}
+
+.p-form button.primary:disabled {
+  border-color: var(--line);
+  background: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+.p-own button.danger {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+/* The label in the header: who answers in this chat. */
+.head-persona {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 1px 10px;
+  font: var(--size-s) var(--font-ui);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.head-persona:hover {
+  border-color: var(--teal);
+  color: var(--teal-ink);
+}
+
+@container (max-width: 860px) {
+  .head-persona { max-width: 150px; }
+}
+
+@container (max-width: 700px) {
+  .head-persona { display: none; }
+}
+
+/* Where the chat changed persona. */
+.persona-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 18px;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.persona-switch::before,
+.persona-switch::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--line-strong);
+}
+
+/* Dialogs: your own persona, About you, Answer as. */
+.p-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(34 39 46 / 28%);
+  padding: 16px;
+}
+
+.p-dialog {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: 18px 20px;
+  box-shadow: 0 18px 50px rgb(34 39 46 / 22%);
+}
+
+.p-dialog.wide {
+  width: min(560px, 100%);
+}
+
+.p-form h2,
+.p-own h3 {
+  margin: 0 0 12px;
+  font: 700 18px var(--font-read);
+  color: var(--ink);
+}
+
+.p-own h3 {
+  font-size: 16px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.p-form label {
+  display: block;
+  margin-top: 10px;
+  font-size: var(--size-m);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.p-form label input,
+.p-form label textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 7px 10px;
+  font: 15px/1.45 var(--font-read);
+  font-weight: 400;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.p-form label input:focus,
+.p-form label textarea:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+
+.p-form .p-row {
+  display: grid;
+  grid-template-columns: 1fr 84px;
+  gap: 10px;
+}
+
+.p-form .p-row label {
+  margin-top: 0;
+}
+
+.p-opt {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.p-hint {
+  margin: 4px 0 0;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.p-count {
+  white-space: nowrap;
+}
+
+.p-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.p-saved {
+  margin-right: auto;
+  font-size: var(--size-s);
+  color: var(--ok);
+}
+
+.p-own ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.p-own li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.p-who {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: var(--size-m);
+}
+
+.p-who small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.p-row-tools,
+.p-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.p-confirm {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 300px;
+  font-size: var(--size-s);
+  color: var(--ink-soft);
+}
+
+/* The sidebar's way in to About you. */
+.about-btn {
+  margin-top: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  padding: 6px 8px;
+  text-align: left;
+  font: var(--size-m) var(--font-ui);
+  color: inherit;
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.about-btn:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 8%);
+}
+
+@media (max-width: 699px) {
+  .setup-wrap { padding: 0 12px 6px; }
+  .setup-wrap > * { left: 0; }
+  .chat-setup .cs-goal input { width: 180px; }
+  .chat-setup .cs-blurb { display: none; }
+  .about-card { flex-direction: column; align-items: stretch; }
+}
+
+/* Personas, after screenshots: boxes stay inside their dialog; a long persona name gives the chat title room. */
+.p-form input,
+.p-form textarea,
+.chat-setup select,
+.chat-setup input {
+  box-sizing: border-box;
+}
+
+.persona-switch > span {
+  flex: none;
+}
+
+@container (max-width: 1100px) {
+  .head-persona { max-width: 160px; }
+}
+
+@container (max-width: 860px) {
+  .head-persona .hp-name { display: none; }
+}
+
+@media (max-width: 699px) {
+  .chat-setup .cs-goal { flex: 1 1 100%; min-width: 0; }
+  .chat-setup .cs-goal input { width: auto; flex: 1; min-width: 0; }
+}

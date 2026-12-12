@@ -1,13 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { branchName, DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, BUILT_IN_PERSONAS, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
 
 interface ConversationRow {
   id: string; title: string; emoji: string | null; title_source: "auto" | "ai" | "user"; pinned: boolean;
-  question_count: number; branch_at: number[] | null; created_at: Date; updated_at: Date;
+  question_count: number; branch_at: number[] | null; persona_id: string; goal: string | null; use_background: boolean;
+  created_at: Date; updated_at: Date;
 }
+interface PersonaRow { id: string; name: string; emoji: string; role: string; how: string; created_at: Date }
+const toPersona = (r: PersonaRow): Persona => ({
+  id: r.id, name: r.name, emoji: r.emoji, role: r.role, how: r.how, builtIn: false,
+  blurb: oneLine(r.how || r.role),
+});
+function oneLine(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > 60 ? `${flat.slice(0, 58).trimEnd()}…` : flat;
+}
+/** Your own personas get this emoji when you leave it empty. */
+export const OWN_PERSONA_EMOJI = "✨";
 interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
   parent_thread_id: string | null; anchor: Anchor | null; title: string; title_source: "auto" | "user"; topic: string | null;
@@ -19,12 +31,13 @@ interface KeyPointsRow {
 interface MessageRow {
   id: string; thread_id: string; role: "user" | "assistant"; content: string;
   status: "complete" | "interrupted" | "failed"; model: string | null;
-  input_tokens: number | null; output_tokens: number | null; created_at: Date;
+  input_tokens: number | null; output_tokens: number | null; persona_id: string | null; created_at: Date;
 }
 
 const toConversation = (r: ConversationRow): Conversation => ({
   id: r.id, title: r.title, emoji: r.emoji, titleSource: r.title_source, pinned: r.pinned,
   questionCount: r.question_count, branchAt: r.branch_at ?? [],
+  personaId: r.persona_id, goal: r.goal, useBackground: r.use_background,
   createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
 });
 
@@ -57,7 +70,7 @@ const toNote = (r: NoteRow): Note => ({
 });
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
-  inputTokens: r.input_tokens, outputTokens: r.output_tokens, createdAt: r.created_at.toISOString(),
+  inputTokens: r.input_tokens, outputTokens: r.output_tokens, personaId: r.persona_id ?? null, createdAt: r.created_at.toISOString(),
 });
 
 export const NEW_CHAT_TITLE = "New chat";
@@ -78,11 +91,19 @@ export class Store {
     return res.rows[0] ? toConversation(res.rows[0]) : null;
   }
 
-  async createConversation(): Promise<{ conversation: Conversation; mainThread: Thread }> {
+  /** Personas: a new chat starts with the persona you used last, unless you picked one. */
+  async createConversation(
+    setup: { personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined } = {},
+  ): Promise<{ conversation: Conversation; mainThread: Thread }> {
     const conversationId = randomUUID();
     const threadId = randomUUID();
+    const personaId = setup.personaId ?? (await this.lastPersonaId());
+    if (setup.personaId !== undefined) await this.setSetting("last_persona", setup.personaId);
     return this.db.transaction(async (tx) => {
-      await tx.query("INSERT INTO conversations (id, title) VALUES ($1, $2)", [conversationId, NEW_CHAT_TITLE]);
+      await tx.query(
+        "INSERT INTO conversations (id, title, persona_id, goal, use_background) VALUES ($1, $2, $3, $4, $5)",
+        [conversationId, NEW_CHAT_TITLE, personaId, setup.goal || null, setup.useBackground ?? true],
+      );
       const c = await tx.query<ConversationRow>(`${CONVERSATION_SELECT} WHERE c.id = $1`, [conversationId]);
       const t = await tx.query<ThreadRow>(
         "INSERT INTO threads (id, conversation_id, kind, title) VALUES ($1, $2, 'main', $3) RETURNING *",
@@ -347,12 +368,13 @@ export class Store {
   async addMessage(input: {
     threadId: string; role: "user" | "assistant"; content: string;
     status: Message["status"]; model?: string | null; inputTokens?: number | null; outputTokens?: number | null;
+    personaId?: string | null;
   }): Promise<Message> {
     const res = await this.db.query<MessageRow>(
-      `INSERT INTO messages (id, thread_id, role, content, status, model, input_tokens, output_tokens)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      `INSERT INTO messages (id, thread_id, role, content, status, model, input_tokens, output_tokens, persona_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
       [randomUUID(), input.threadId, input.role, input.content, input.status,
-        input.model ?? null, input.inputTokens ?? null, input.outputTokens ?? null],
+        input.model ?? null, input.inputTokens ?? null, input.outputTokens ?? null, input.personaId ?? null],
     );
     return toMessage(res.rows[0]!);
   }
@@ -372,18 +394,94 @@ export class Store {
     return (await this.conversation(conversationId))!;
   }
 
-  /** Your changes: a new name (kept for good), an emoji, a pin. */
-  async updateConversation(id: string, change: { title?: string | undefined; emoji?: string | undefined; pinned?: boolean | undefined }): Promise<Conversation | null> {
+  /** Your changes: a new name (kept for good), an emoji, a pin; who answers, the goal ("" clears it), the background switch. */
+  async updateConversation(id: string, change: {
+    title?: string | undefined; emoji?: string | undefined; pinned?: boolean | undefined;
+    personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined;
+  }): Promise<Conversation | null> {
     const res = await this.db.query(
       `UPDATE conversations SET
          title = COALESCE($2, title),
          title_source = CASE WHEN $2::text IS NULL THEN title_source ELSE 'user' END,
          emoji = COALESCE($3, emoji),
-         pinned = COALESCE($4, pinned)
+         pinned = COALESCE($4, pinned),
+         persona_id = COALESCE($5, persona_id),
+         goal = CASE WHEN $6::text IS NULL THEN goal ELSE NULLIF($6::text, '') END,
+         use_background = COALESCE($7, use_background)
        WHERE id = $1`,
-      [id, change.title ?? null, change.emoji ?? null, change.pinned ?? null],
+      [id, change.title ?? null, change.emoji ?? null, change.pinned ?? null,
+        change.personaId ?? null, change.goal ?? null, change.useBackground ?? null],
     );
+    if (res.affectedRows && change.personaId !== undefined) await this.setSetting("last_persona", change.personaId);
     return res.affectedRows ? this.conversation(id) : null;
+  }
+
+  // ---- Personas and About you (11 Dec) ----
+
+  private async setting(key: string): Promise<string | null> {
+    const res = await this.db.query<{ value: string }>("SELECT value FROM settings WHERE key = $1", [key]);
+    return res.rows[0]?.value ?? null;
+  }
+
+  private async setSetting(key: string, value: string): Promise<void> {
+    await this.db.query(
+      "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+      [key, value],
+    );
+  }
+
+  async background(): Promise<string> {
+    return (await this.setting("background")) ?? "";
+  }
+
+  async setBackground(text: string): Promise<void> {
+    await this.setSetting("background", text);
+  }
+
+  /** The persona you used last; the default one if it was deleted. */
+  async lastPersonaId(): Promise<string> {
+    const id = (await this.setting("last_persona")) ?? DEFAULT_PERSONA_ID;
+    return (await this.persona(id)) ? id : DEFAULT_PERSONA_ID;
+  }
+
+  async ownPersonas(): Promise<Persona[]> {
+    const res = await this.db.query<PersonaRow>("SELECT * FROM personas ORDER BY created_at, id");
+    return res.rows.map(toPersona);
+  }
+
+  /** A built-in persona or one of yours; null if there is none with this id. */
+  async persona(id: string): Promise<Persona | null> {
+    const builtIn = BUILT_IN_PERSONAS.find((p) => p.id === id);
+    if (builtIn) return builtIn;
+    const res = await this.db.query<PersonaRow>("SELECT * FROM personas WHERE id = $1", [id]);
+    return res.rows[0] ? toPersona(res.rows[0]) : null;
+  }
+
+  async addPersona(body: PersonaBody): Promise<Persona> {
+    const res = await this.db.query<PersonaRow>(
+      "INSERT INTO personas (id, name, emoji, role, how) VALUES ($1, $2, $3, $4, $5) RETURNING *",
+      [`own-${randomUUID()}`, body.name, body.emoji || OWN_PERSONA_EMOJI, body.role, body.how],
+    );
+    return toPersona(res.rows[0]!);
+  }
+
+  async editPersona(id: string, body: PersonaBody): Promise<Persona | null> {
+    const res = await this.db.query<PersonaRow>(
+      "UPDATE personas SET name = $2, emoji = $3, role = $4, how = $5 WHERE id = $1 RETURNING *",
+      [id, body.name, body.emoji || OWN_PERSONA_EMOJI, body.role, body.how],
+    );
+    return res.rows[0] ? toPersona(res.rows[0]) : null;
+  }
+
+  /** Chats that used it go back to the default persona. Their old answers keep its id (shown as a deleted persona). */
+  async deletePersona(id: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const res = await tx.query("DELETE FROM personas WHERE id = $1", [id]);
+      if (!res.affectedRows) return false;
+      await tx.query("UPDATE conversations SET persona_id = $2 WHERE persona_id = $1", [id, DEFAULT_PERSONA_ID]);
+      await tx.query("DELETE FROM settings WHERE key = $1 AND value = $2", ["last_persona", id]);
+      return true;
+    });
   }
 
   /** 4a: Claude's short name and emoji. Never replaces a name you gave. */

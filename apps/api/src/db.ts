@@ -95,6 +95,29 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       CREATE INDEX notes_conversation_idx ON notes (conversation_id);
     `,
   },
+  {
+    // Personas (11 Dec): who answers in each chat, your goal for it, your own personas, and About you.
+    // Built-in personas live in the code; a chat or answer may name one of them or one of yours.
+    id: 6,
+    sql: `
+      ALTER TABLE conversations ADD COLUMN persona_id TEXT NOT NULL DEFAULT 'teacher';
+      ALTER TABLE conversations ADD COLUMN goal TEXT;
+      ALTER TABLE conversations ADD COLUMN use_background BOOLEAN NOT NULL DEFAULT true;
+      ALTER TABLE messages ADD COLUMN persona_id TEXT;
+      CREATE TABLE personas (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        emoji       TEXT NOT NULL,
+        role        TEXT NOT NULL,
+        how         TEXT NOT NULL,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE settings (
+        key    TEXT PRIMARY KEY,
+        value  TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

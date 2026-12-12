@@ -1,4 +1,4 @@
-import type { Message } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, type Message, type Persona } from "@study-tree/contracts";
 import type { ChatContext, ChatTurn } from "./provider.ts";
 
 /**
@@ -22,11 +22,51 @@ export const SYSTEM_PROMPT = [
   DIAGRAM_RULES,
 ].join(" ");
 
-export const BRANCH_SYSTEM_PROMPT = [
-  SYSTEM_PROMPT,
+const BRANCH_RULES = [
   "This is a side question: the learner highlighted part of an earlier answer and asks about it.",
   "Answer about that part only. Do not move the main lesson forward.",
 ].join(" ");
+
+export const BRANCH_SYSTEM_PROMPT = `${SYSTEM_PROMPT} ${BRANCH_RULES}`;
+
+/** Personas (11 Dec): the app's own rules, always last, whatever the persona says. */
+export const APP_RULES = [
+  "Use plain words. Keep answers short unless the learner asks for more. Use markdown for lists, tables and code.",
+  DIAGRAM_RULES,
+  "Be honest: say when you are not sure, and do not make up facts, names or numbers.",
+].join(" ");
+
+/**
+ * Personas (11 Dec): the system prompt from four parts (role, about the learner, goal, how to answer) plus the app's rules.
+ * Empty parts are left out. The default persona with no background and no goal gives exactly today's prompt.
+ */
+export function buildSystemPrompt(input: {
+  persona: Pick<Persona, "id" | "role" | "how">;
+  background?: string | null | undefined;
+  goal?: string | null | undefined;
+  branch?: boolean | undefined;
+}): string {
+  const background = input.background?.trim();
+  const goal = input.goal?.trim();
+  let prompt: string;
+  if (input.persona.id === DEFAULT_PERSONA_ID && !background && !goal) {
+    prompt = SYSTEM_PROMPT;
+  } else {
+    // "You are a ..." typed into your own persona is not doubled.
+    const role = input.persona.role.trim().replace(/^you are\s+/i, "").replace(/[.\s]+$/, "");
+    const how = input.persona.how.trim();
+    prompt = [
+      `You are ${role}, helping one learner study.`,
+      background
+        ? `The learner says about themself: "${background}". Use this only when it helps the answer. Do not bring it into unrelated topics.`
+        : "",
+      goal ? `Their goal for this chat: "${goal}".` : "",
+      how,
+      APP_RULES,
+    ].filter(Boolean).join(" ");
+  }
+  return input.branch ? `${prompt} ${BRANCH_RULES}` : prompt;
+}
 
 /** How many earlier main-chat messages the AI sees. Keeps cost steady as chats grow. */
 export const MAX_HISTORY_MESSAGES = 12;
@@ -51,11 +91,11 @@ function push(turns: ChatTurn[], role: ChatTurn["role"], content: string) {
   else turns.push({ role, content });
 }
 
-export function buildMainContext(history: Message[], newQuestion: string): ChatContext {
+export function buildMainContext(history: Message[], newQuestion: string, system: string = SYSTEM_PROMPT): ChatContext {
   const turns: ChatTurn[] = [];
   for (const m of lastN(history, MAX_HISTORY_MESSAGES)) push(turns, m.role, m.content);
   push(turns, "user", newQuestion);
-  return { system: SYSTEM_PROMPT, turns };
+  return { system, turns };
 }
 
 export function highlightNote(quote: string): string {
@@ -69,6 +109,8 @@ export function buildBranchContext(input: {
   quote: string;
   branchMessages: Message[];
   newQuestion: string;
+  /** Personas: built with branch: true. Defaults to today's branch prompt. */
+  system?: string;
 }): ChatContext {
   const at = input.mainMessages.findIndex((m) => m.id === input.anchorMessageId);
   // The past, not the future: nothing after the highlighted message.
@@ -80,5 +122,5 @@ export function buildBranchContext(input: {
   // The branch's own history may start with an answer once capped; the highlight note keeps the order valid.
   for (const m of usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
   push(turns, "user", input.newQuestion);
-  return { system: BRANCH_SYSTEM_PROMPT, turns };
+  return { system: input.system ?? BRANCH_SYSTEM_PROMPT, turns };
 }

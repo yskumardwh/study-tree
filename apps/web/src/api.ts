@@ -9,6 +9,8 @@ import {
   HealthResponse,
   KeyPointsResponse,
   NoteResponse,
+  PersonaResponse,
+  Profile,
   RevisionResponse,
   SearchResponse,
   StreamEvent,
@@ -16,6 +18,8 @@ import {
   ThreadResponse,
   type Anchor,
   type CheckQuizBody,
+  type CreateConversationBody,
+  type PersonaBody,
   type SendMessageBody,
 } from "@study-tree/contracts";
 
@@ -39,14 +43,15 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
 export const api = {
   health: () => getJson("/api/health", HealthResponse),
   listConversations: () => getJson("/api/conversations", ConversationList),
-  createConversation: () => getJson("/api/conversations", CreatedConversation, { method: "POST" }),
+  createConversation: (setup?: CreateConversationBody) =>
+    getJson("/api/conversations", CreatedConversation, setup ? jsonBody("POST", setup) : { method: "POST" }),
   getConversation: (id: string) => getJson(`/api/conversations/${id}`, ConversationDetail),
   createBranch: (mainThreadId: string, anchor: Anchor) =>
     getJson(`/api/threads/${mainThreadId}/branches`, ThreadResponse, jsonBody("POST", anchor)),
   getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
   renameConversation: (id: string, title: string) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", { title })),
-  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean }) =>
+  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean; personaId?: string; goal?: string; useBackground?: boolean }) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", change)),
   /** 4a: Claude names the chat (once; does nothing if it is already named). */
   nameConversation: (id: string) =>
@@ -75,6 +80,18 @@ export const api = {
   editNote: (id: string, body: string) => getJson(`/api/notes/${id}`, NoteResponse, jsonBody("PATCH", { body })),
   deleteNote: async (id: string) => {
     const res = await fetch(`/api/notes/${id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+  },
+  /** Personas (11 Dec): About you and your own personas (no Claude calls). */
+  profile: () => getJson("/api/profile", Profile),
+  setBackground: async (background: string) => {
+    const res = await fetch("/api/profile/background", jsonBody("PUT", { background }));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  },
+  addPersona: (body: PersonaBody) => getJson("/api/personas", PersonaResponse, jsonBody("POST", body)),
+  editPersona: (id: string, body: PersonaBody) => getJson(`/api/personas/${id}`, PersonaResponse, jsonBody("PATCH", body)),
+  deletePersona: async (id: string) => {
+    const res = await fetch(`/api/personas/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
   },
 };

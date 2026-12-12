@@ -63,7 +63,7 @@ export function useStreams() {
       if (!ended && controller.signal.aborted && text) {
         on.onAnswer({
           id: `local-${Date.now()}`, threadId, role: "assistant", content: text, status: "interrupted",
-          model: null, inputTokens: null, outputTokens: null, createdAt: new Date().toISOString(),
+          model: null, inputTokens: null, outputTokens: null, personaId: null, createdAt: new Date().toISOString(),
         }, null);
       }
       aborts.current.delete(threadId);

@@ -14,6 +14,14 @@ import {
   EditNoteBody,
   NoteResponse,
   CreatedConversation,
+  CreateConversationBody,
+  BackgroundBody,
+  BACKGROUND_MAX,
+  DEFAULT_PERSONA_ID,
+  GOAL_MAX,
+  PersonaBody,
+  PersonaResponse,
+  Profile,
   HealthResponse,
   KeyPointsResponse,
   RevisionResponse,
@@ -24,7 +32,7 @@ import {
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
-import { buildBranchContext, buildMainContext } from "./context.ts";
+import { buildBranchContext, buildMainContext, buildSystemPrompt } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
 
@@ -43,9 +51,45 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     return ConversationList.parse({ conversations: await store.listConversations() });
   });
 
-  app.post("/api/conversations", async (_req, reply) => {
-    const created = await store.createConversation();
+  app.post("/api/conversations", async (req, reply) => {
+    const parsed = CreateConversationBody.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: `A goal can be up to ${GOAL_MAX} characters.` });
+    if (parsed.data.personaId !== undefined && !(await store.persona(parsed.data.personaId))) {
+      return reply.code(400).send({ error: "There is no persona with that id." });
+    }
+    const created = await store.createConversation(parsed.data);
     return reply.code(201).send(CreatedConversation.parse(created));
+  });
+
+  /** Personas (11 Dec): About you (your background), the persona you used last, and your own personas. */
+  app.get("/api/profile", async () =>
+    Profile.parse({ background: await store.background(), lastPersonaId: await store.lastPersonaId(), personas: await store.ownPersonas() }),
+  );
+
+  app.put("/api/profile/background", async (req, reply) => {
+    const parsed = BackgroundBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: `Your background can be up to ${BACKGROUND_MAX} characters.` });
+    await store.setBackground(parsed.data.background);
+    return reply.code(204).send();
+  });
+
+  app.post("/api/personas", async (req, reply) => {
+    const parsed = PersonaBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A persona needs a name (up to 60 characters) and who is answering." });
+    return reply.code(201).send(PersonaResponse.parse({ persona: await store.addPersona(parsed.data) }));
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/personas/:id", async (req, reply) => {
+    const parsed = PersonaBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A persona needs a name (up to 60 characters) and who is answering." });
+    const persona = await store.editPersona(req.params.id, parsed.data);
+    if (!persona) return reply.code(404).send({ error: "Persona not found (built-in personas can't be changed)." });
+    return PersonaResponse.parse({ persona });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/personas/:id", async (req, reply) => {
+    if (!(await store.deletePersona(req.params.id))) return reply.code(404).send({ error: "Persona not found (built-in personas can't be deleted)." });
+    return reply.code(204).send();
   });
 
   app.get<{ Params: { id: string } }>("/api/conversations/:id", async (req, reply) => {
@@ -61,6 +105,9 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   app.patch<{ Params: { id: string } }>("/api/conversations/:id", async (req, reply) => {
     const parsed = RenameConversationBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "A title must be 1 to 120 characters." });
+    if (parsed.data.personaId !== undefined && !(await store.persona(parsed.data.personaId))) {
+      return reply.code(400).send({ error: "There is no persona with that id." });
+    }
     const conversation = await store.updateConversation(req.params.id, parsed.data);
     if (!conversation) return reply.code(404).send({ error: "Conversation not found" });
     return ConversationResponse.parse({ conversation });
@@ -291,17 +338,28 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     }
     // Main-chat questions can name the chat (the first real one does); a branch's first question names the branch.
     const nameFrom = thread.kind === "main" ? question : undefined;
+    // Personas: who answers in this chat (a branch uses its chat's), your goal, and your background if it is switched on.
+    const chat = await store.conversation(thread.conversationId);
+    const persona = (chat && (await store.persona(chat.personaId))) ?? (await store.persona(DEFAULT_PERSONA_ID))!;
+    const isBranch = thread.kind === "branch" && thread.anchor !== null && thread.parentThreadId !== null;
+    const system = buildSystemPrompt({
+      persona,
+      background: chat?.useBackground ? await store.background() : null,
+      goal: chat?.goal,
+      branch: isBranch,
+    });
     let context;
-    if (thread.kind === "branch" && thread.anchor && thread.parentThreadId) {
+    if (isBranch && thread.anchor && thread.parentThreadId) {
       context = buildBranchContext({
         mainMessages: await store.listMessages(thread.parentThreadId),
         anchorMessageId: thread.anchor.messageId,
         quote: thread.anchor.quote,
         branchMessages: history,
         newQuestion: question,
+        system,
       });
     } else {
-      context = buildMainContext(history, question);
+      context = buildMainContext(history, question, system);
     }
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
@@ -339,13 +397,13 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
       const status = abort.signal.aborted ? "interrupted" : "complete";
       const answer = await store.addMessage({
         threadId: thread.id, role: "assistant", content: text, status,
-        model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens,
+        model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id,
       });
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
     } catch (err) {
       const partial = text.length > 0
-        ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted" })
+        ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted", personaId: persona.id })
         : null;
       await store.touchConversation(thread.conversationId, nameFrom);
       const shown = err instanceof ShownError

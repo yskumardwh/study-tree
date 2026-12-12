@@ -23,10 +23,97 @@ export const Conversation = z.object({
   /** For the sprig drawing (8c): how many questions, and after which question each branch hangs. */
   questionCount: z.number().int(),
   branchAt: z.array(z.number().int()),
+  /** Personas (11 Dec): who answers in this chat, your goal for it, and whether your background is sent. */
+  personaId: z.string(),
+  goal: z.string().nullable(),
+  useBackground: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Conversation = z.infer<typeof Conversation>;
+
+/**
+ * Personas (11 Dec): who answers. A role plus "how to answer"; the app adds your background, your goal and its own rules.
+ * Built-in ones live here (the web app lists them, the API builds prompts from them); your own are saved in the database.
+ */
+export const Persona = z.object({
+  id: z.string(),
+  name: z.string(),
+  emoji: z.string(),
+  /** One line for the picker. */
+  blurb: z.string(),
+  /** Who is answering: "a principal automation architect who ...". */
+  role: z.string(),
+  how: z.string(),
+  builtIn: z.boolean(),
+});
+export type Persona = z.infer<typeof Persona>;
+
+export const DEFAULT_PERSONA_ID = "teacher";
+
+export const BUILT_IN_PERSONAS: Persona[] = [
+  {
+    id: DEFAULT_PERSONA_ID, name: "Friendly teacher", emoji: "📘", builtIn: true,
+    blurb: "Plain words, short answers. The usual style.",
+    role: "a patient teacher",
+    how: "Explain in plain words and short sentences. Use a small example when it helps.",
+  },
+  {
+    id: "exam-coach", name: "Exam coach", emoji: "🎯", builtIn: true,
+    blurb: "What gets asked, common traps, one practice question.",
+    role: "an exam coach",
+    how: "Focus on what exams ask about this topic and the common traps. Keep it short. End with one practice question, and give its answer only after the learner replies.",
+  },
+  {
+    id: "interviewer", name: "Interviewer", emoji: "🎤", builtIn: true,
+    blurb: "Answers briefly, then asks you one question back.",
+    role: "a technical interviewer",
+    how: "Answer briefly, then ask the learner one question about it. When they reply, say what their answer got right and what it missed, then ask the next question.",
+  },
+  {
+    id: "senior-engineer", name: "Senior engineer", emoji: "🛠", builtIn: true,
+    blurb: "Trade-offs and what breaks at scale.",
+    role: "a senior engineer with many years of real projects",
+    how: "Explain the trade-offs, what breaks at scale, and what teams actually do in practice. Point out the risks a beginner would miss.",
+  },
+  {
+    id: "new-learner", name: "Explain like I'm new", emoji: "🌱", builtIn: true,
+    blurb: "No jargon. One idea at a time.",
+    role: "a kind teacher for someone completely new to the topic",
+    how: "Use no jargon; when a term is needed, explain it in everyday words. Use everyday comparisons. One idea at a time.",
+  },
+];
+
+/** Your own persona. A role, not a real named person (the form says so). */
+export const PersonaBody = z.object({
+  name: z.string().trim().min(1).max(60),
+  emoji: z.string().trim().max(16).optional(),
+  role: z.string().trim().min(1).max(300),
+  how: z.string().trim().max(600),
+});
+export type PersonaBody = z.infer<typeof PersonaBody>;
+export const PersonaResponse = z.object({ persona: Persona });
+export type PersonaResponse = z.infer<typeof PersonaResponse>;
+
+export const BACKGROUND_MAX = 600;
+export const GOAL_MAX = 200;
+/** About you: your background (set once, used only when it helps), the persona you used last, your own personas. */
+export const Profile = z.object({
+  background: z.string(),
+  lastPersonaId: z.string(),
+  personas: z.array(Persona),
+});
+export type Profile = z.infer<typeof Profile>;
+export const BackgroundBody = z.object({ background: z.string().trim().max(BACKGROUND_MAX) });
+export type BackgroundBody = z.infer<typeof BackgroundBody>;
+
+/** A new chat's setup; anything left out takes the defaults (your last persona, no goal, background on). */
+export const CreateConversationBody = z.object({
+  personaId: z.string().min(1).max(80).optional(),
+  goal: z.string().trim().max(GOAL_MAX).optional(),
+  useBackground: z.boolean().optional(),
+});
+export type CreateConversationBody = z.infer<typeof CreateConversationBody>;
 
 /** Where a branch came from: the highlighted text in one main-chat message. */
 export const Anchor = z.object({
@@ -63,6 +150,8 @@ export const Message = z.object({
   model: z.string().nullable(),
   inputTokens: z.number().int().nullable(),
   outputTokens: z.number().int().nullable(),
+  /** Personas: who gave this answer (null for questions, and for answers from before personas). */
+  personaId: z.string().nullable(),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof Message>;
@@ -163,12 +252,15 @@ export const StreamEvent = z.discriminatedUnion("type", [
 ]);
 export type StreamEvent = z.infer<typeof StreamEvent>;
 
-/** Rename (you), pick an emoji, pin or unpin. */
+/** Rename (you), pick an emoji, pin or unpin; personas: change who answers, the goal ("" clears it), the background switch. */
 export const RenameConversationBody = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   emoji: z.string().trim().min(1).max(16).optional(),
   pinned: z.boolean().optional(),
-}).refine((b) => b.title !== undefined || b.emoji !== undefined || b.pinned !== undefined, "Nothing to change.");
+  personaId: z.string().min(1).max(80).optional(),
+  goal: z.string().trim().max(GOAL_MAX).optional(),
+  useBackground: z.boolean().optional(),
+}).refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to change.");
 export type RenameConversationBody = z.infer<typeof RenameConversationBody>;
 
 export const ConversationResponse = z.object({ conversation: Conversation });

@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type Thread } from "@study-tree/contracts";
 import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
@@ -137,6 +137,8 @@ export function MessageList(props: {
   onEditNote?: (note: Note, body: string) => Promise<void>;
   onDeleteNote?: (note: Note) => Promise<void>;
   onShowNote?: (note: Note) => void;
+  /** Personas (11 Dec): who gave an answer; a line marks where the chat changed persona. */
+  personaOf?: (id: string | null) => { name: string; emoji: string };
 }) {
   const [showGreetings, setShowGreetings] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -170,6 +172,18 @@ export function MessageList(props: {
     </button>
   ) : null;
   let number = 0;
+  // Personas: the question whose answer came from a different persona than the answer before it.
+  const switchAt = new Map<string, string | null>();
+  if (main && props.personaOf) {
+    let before: string | null | undefined;
+    props.messages.forEach((m, i) => {
+      if (m.role !== "assistant" || m.id.startsWith("local-")) return;
+      const who = m.personaId ?? DEFAULT_PERSONA_ID;
+      const asked = props.messages[i - 1];
+      if (before !== undefined && who !== before && asked?.role === "user") switchAt.set(asked.id, m.personaId);
+      before = who;
+    });
+  }
   return (
     <>
       {props.messages.map((m, i) => {
@@ -235,9 +249,15 @@ export function MessageList(props: {
           ? answerTools(latest, prev?.role === "user" ? prev.content : undefined, m.content)
           : null;
         const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !props.kept?.has(m.id);
+        const switched = switchAt.has(m.id) && props.personaOf ? props.personaOf(switchAt.get(m.id) ?? null) : null;
         return (
           <Fragment key={m.id}>
             {lead}
+            {switched && (
+              <p className="persona-switch" role="note">
+                <span>From here: answering as <span aria-hidden="true">{switched.emoji}</span> {switched.name}</span>
+              </p>
+            )}
             <article
               id={`msg-${m.id}`}
               className={`msg ${m.role}${main && m.role === "user" && number === 1 ? " first" : ""}${canFold ? " can-fold" : ""}${canEdit ? " can-edit" : ""}${latest ? " latest" : ""}`}
