@@ -24,7 +24,13 @@ const MAX_QUOTE = 2000;
 export function readHighlight(container: HTMLElement): PendingHighlight | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
-  const range = sel.getRangeAt(0);
+  const range = sel.getRangeAt(0).cloneRange();
+  // A selection that starts or ends inside a formula takes the whole formula.
+  const mathOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest(".katex") ?? null;
+  const m0 = mathOf(range.startContainer);
+  if (m0) range.setStartBefore(m0);
+  const m1 = mathOf(range.endContainer);
+  if (m1) range.setEndAfter(m1);
   const answerOf = (n: Node) =>
     (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>("[data-highlightable]") ?? null;
   const answer = answerOf(range.startContainer);

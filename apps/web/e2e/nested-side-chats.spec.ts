@@ -70,8 +70,9 @@ test("select words in a side chat: a side chat opens inside it, with the path, t
   const path = panel.getByRole("navigation", { name: "Path" });
   await expect(path).toContainText("Main");
   await expect(path).toContainText("question at level 1");
-  // The quote trail shows the words highlighted one level up.
+  // The quote trail shows the words highlighted one level up, pinned in the header (seen without scrolling).
   await expect(panel.getByRole("button", { name: "“answer to”" })).toBeVisible();
+  await expect(panel.locator(".branch-head .b-trail")).toContainText("“Fake answer”");
   // The page edge of level 1 is on the left.
   await expect(panel.getByRole("button", { name: "Back to level 1: question at level 1" })).toBeVisible();
   await ask(panel, "question at level 2");
@@ -82,6 +83,8 @@ test("select words in a side chat: a side chat opens inside it, with the path, t
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("question at level 1");
   await expect(path).toBeHidden();
   await expect.poll(() => page.evaluate(() => CSS.highlights.get("branch-marks-l2")?.size ?? 0)).toBe(1);
+  // A leaf chip under the level-1 answer names the side chat made inside it.
+  await expect(panel.getByRole("button", { name: "Branch: question at level 2" })).toBeVisible();
 
   // After a reload: the sidebar tree has level 2 indented under level 1; it opens from there.
   await page.reload();
@@ -150,4 +153,36 @@ test("phone: the side chats above peek over the sheet as bars; a tap goes back",
   expect(b.width).toBeGreaterThan(300);
   await bar.click();
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("question at level 1");
+});
+
+test("a highlight across a formula keeps the maths in its quote, and its mark is found again after a reload", async ({ page }) => {
+  const main = await chatWithOneAnswer(page, `odds [math] ${Date.now()}`);
+  const answer = main.getByRole("article", { name: "Answer" }).last().locator("[data-highlightable]");
+  await expect(answer.locator(".katex")).toHaveCount(1);
+  // Drag from "chance" to "costs", across the formula.
+  await answer.evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let start: [Node, number] | null = null;
+    let end: [Node, number] | null = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.parentElement?.closest(".katex")) continue;
+      const t = n.textContent ?? "";
+      if (!start && t.includes("chance")) start = [n, t.indexOf("chance")];
+      if (t.includes("costs")) end = [n, t.indexOf("costs") + "costs".length];
+    }
+    const range = document.createRange();
+    range.setStart(...start!);
+    range.setEnd(...end!);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await page.getByRole("button", { name: "Ask about this" }).click();
+  const panel = page.getByRole("complementary", { name: "Branch" });
+  const quote = panel.getByRole("figure", { name: "You highlighted" }).getByRole("blockquote");
+  await expect(quote).toContainText("\\frac{1}{6}");
+  await expect(quote).toContainText("chance of a six is");
+  await ask(panel, "why one in six here");
+
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("branch-marks") ?? [])].map((r) => (r as Range).toString()).join("|"))).toContain("chance of a six");
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { branchName } from "./names.ts";
 import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
 import { levelColour } from "./nesting.ts";
+import { shorten } from "./outline.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
 import { Icon } from "./Icon.tsx";
@@ -60,6 +61,9 @@ export function BranchPanel(props: {
   onBox?: (el: HTMLDivElement | null) => void;
   /** A click in the answers (it may be on a mark). */
   onMsgsClick?: (e: MouseEvent<HTMLDivElement>) => void;
+  /** Side chats made from each answer here, shown as leaf chips under it (as in the main chat). */
+  branchesByMessage?: Map<string, Thread[]>;
+  onOpenBranch?: (t: Thread) => void;
 }) {
   const { thread } = props;
   const [editing, setEditing] = useState(false);
@@ -73,6 +77,10 @@ export function BranchPanel(props: {
   const deepest = level >= MAX_BRANCH_DEPTH;
   // The quote trail can be folded to the last quote; remembered in this browser.
   const [trailFolded, setTrailFolded] = useState(() => localStorage.getItem(TRAIL_KEY) === "1");
+  // A long quote shows 3 lines until you ask for all of it.
+  const longQuote = (thread.anchor?.quote.length ?? 0) > 220;
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  useEffect(() => setQuoteOpen(false), [thread.id]);
   const foldTrail = (on: boolean) => {
     setTrailFolded(on);
     localStorage.setItem(TRAIL_KEY, on ? "1" : "0");
@@ -260,13 +268,36 @@ export function BranchPanel(props: {
               {above.map((t) => (
                 <span key={t.id}>
                   <span aria-hidden="true"> › </span>
-                  <button type="button" className="linkish" onClick={() => props.onGoTo?.(t)}>{branchName(t)}</button>
+                  <button type="button" className="linkish" title={branchName(t)} aria-label={branchName(t)} onClick={() => props.onGoTo?.(t)}>{shorten(branchName(t), 24)}</button>
                 </span>
               ))}
               <span aria-hidden="true"> › </span>
-              <span aria-current="page">{branchName(thread)}</span>
+              <span aria-current="page" title={branchName(thread)}>{shorten(branchName(thread), 32)}</span>
             </nav>
             <span className="b-level" title={`Side chat level ${level} of ${MAX_BRANCH_DEPTH}`}>Level {level}</span>
+          </div>
+        )}
+        {/* Quote trail, pinned in the header: one line per level, so you always see how you got here. */}
+        {above.length > 0 && (
+          <div className={trailFolded ? "b-trail folded" : "b-trail"} aria-label="How you got here">
+            {!trailFolded && above.map((t, i) => (
+              <button
+                key={t.id}
+                type="button"
+                className="tq"
+                style={{ "--lc": levelColour(i + 1) } as CSSProperties}
+                title={`Back to level ${i + 1}: ${branchName(t)}`}
+                onClick={() => props.onGoTo?.(t)}
+              >
+                “{t.anchor?.quote.replace(/\s+/g, " ")}”
+              </button>
+            ))}
+            <span className="tq now" style={{ "--lc": levelColour(level) } as CSSProperties} title={thread.anchor?.quote}>
+              “{thread.anchor?.quote.replace(/\s+/g, " ")}”
+            </span>
+            <button type="button" className="trail-fold" onClick={() => foldTrail(!trailFolded)}>
+              {trailFolded ? `Show how you got here (${above.length} more)` : "Show only the last"}
+            </button>
           </div>
         )}
         {props.fromNumber !== null && (
@@ -289,29 +320,14 @@ export function BranchPanel(props: {
         }}
         onClick={props.onMsgsClick}
       >
-        {/* Quote trail: the words highlighted at each level above, so you see how you got here. */}
-        {above.length > 0 && (
-          <div className={trailFolded ? "b-trail folded" : "b-trail"} aria-label="How you got here">
-            {!trailFolded && above.map((t, i) => (
-              <button
-                key={t.id}
-                type="button"
-                className="tq"
-                style={{ "--lc": levelColour(i + 1) } as CSSProperties}
-                title={`Back to level ${i + 1}: ${branchName(t)}`}
-                onClick={() => props.onGoTo?.(t)}
-              >
-                “{t.anchor?.quote}”
-              </button>
-            ))}
-            <button type="button" className="trail-fold" onClick={() => foldTrail(!trailFolded)}>
-              {trailFolded ? `Show how you got here (${above.length} more)` : "Show only the last"}
-            </button>
-          </div>
-        )}
-        <figure className="quote">
+        <figure className={longQuote && !quoteOpen ? "quote clamped" : "quote"}>
           <figcaption>You highlighted</figcaption>
-          <blockquote>{thread.anchor?.quote}</blockquote>
+          <div className="quote-text"><blockquote>{thread.anchor?.quote}</blockquote></div>
+          {longQuote && (
+            <button type="button" className="trail-fold" onClick={() => setQuoteOpen(!quoteOpen)}>
+              {quoteOpen ? "Show less" : "Show all"}
+            </button>
+          )}
         </figure>
         {isNew && props.streaming === null && (
           <p className="empty">Ask about the highlighted part. The branch is named after your question.</p>
@@ -321,6 +337,8 @@ export function BranchPanel(props: {
         )}
         <MessageList
           highlightAnswers={!deepest}
+          {...(props.branchesByMessage ? { branchesByMessage: props.branchesByMessage } : {})}
+          {...(props.onOpenBranch ? { onOpenBranch: props.onOpenBranch } : {})}
           messages={props.messages}
           streaming={props.streaming}
           onRetry={props.onRetry}

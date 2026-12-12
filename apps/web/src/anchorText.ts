@@ -3,18 +3,26 @@
  * (the code block's language and Copy button, drawn diagrams). Those carry `data-no-anchor`.
  * Keeping them out means adding a control never shifts where an existing branch points (UX review items 6 and 13).
  */
-export function textNodes(root: HTMLElement): Text[] {
+export function textNodes(root: HTMLElement, withMaths = true): Text[] {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) =>
-      n.parentElement?.closest("[data-no-anchor]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    acceptNode: (n) => {
+      const skip = n.parentElement?.closest("[data-no-anchor]");
+      if (!skip) return NodeFilter.FILTER_ACCEPT;
+      // Fix 12 Dec: a formula counts as its written form (KaTeX keeps it in a hidden <annotation>), so a quote keeps its maths.
+      if (withMaths && skip.matches(".katex, .katex-display") && n.parentElement?.closest('annotation[encoding="application/x-tex"]')) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+      return NodeFilter.FILTER_REJECT;
+    },
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   return nodes;
 }
 
-export function readableText(root: HTMLElement): string {
-  return textNodes(root).map((n) => n.data).join("");
+/** `withMaths: false` is the count from before 12 Dec (formulas left out), for marks saved then. */
+export function readableText(root: HTMLElement, withMaths = true): string {
+  return textNodes(root, withMaths).map((n) => n.data).join("");
 }
 
 /** Character position of a DOM point (node + offset) within the readable text of `root`. */
@@ -31,11 +39,11 @@ export function offsetAt(root: HTMLElement, node: Node, offset: number): number 
 }
 
 /** The DOM range for readable-text positions [from, to) in `root`. */
-export function rangeAt(root: HTMLElement, from: number, to: number): Range | null {
+export function rangeAt(root: HTMLElement, from: number, to: number, withMaths = true): Range | null {
   const range = document.createRange();
   let seen = 0;
   let startSet = false;
-  for (const n of textNodes(root)) {
+  for (const n of textNodes(root, withMaths)) {
     const len = n.length;
     if (!startSet && from < seen + len) {
       range.setStart(n, from - seen);

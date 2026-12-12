@@ -1639,6 +1639,8 @@ export function App() {
           onGoTo={(t) => void goToLevel(t)}
           onBox={(el) => (sideBoxRef.current = el)}
           onMsgsClick={onSideClick}
+          branchesByMessage={branchesByMessage}
+          onOpenBranch={(t) => void openBranch(t)}
         />
       )}
 

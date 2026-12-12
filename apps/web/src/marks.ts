@@ -15,16 +15,20 @@ const HIGHLIGHT_NAME = "branch-marks";
 
 /** Finds the anchor's text in one answer: by its stored positions first, then by the quote itself. */
 export function locate(answer: HTMLElement, start: number, end: number, quote: string): Range | null {
-  const text = readableText(answer);
-  let from = start;
-  let to = end;
-  if (text.slice(from, to).trim() !== quote.trim()) {
-    const at = text.indexOf(quote);
-    if (at === -1) return null;
-    from = at;
-    to = at + quote.length;
+  // Formulas count as their written form since 12 Dec; a mark saved before then is found by the old count.
+  for (const withMaths of [true, false]) {
+    const text = readableText(answer, withMaths);
+    let from = start;
+    let to = end;
+    if (text.slice(from, to).trim() !== quote.trim()) {
+      const at = text.indexOf(quote);
+      if (at === -1) continue;
+      from = at;
+      to = at + quote.length;
+    }
+    return rangeAt(answer, from, to, withMaths);
   }
-  return rangeAt(answer, from, to);
+  return null;
 }
 
 /**

@@ -6205,3 +6205,40 @@ svg.stem.fade {
 .b-edge:first-child span {
   color: var(--ink);
 }
+
+/* Fixes 12 Dec (after the founder's look): the trail sits in the header, one line per level. */
+.branch-head .b-trail {
+  margin: 8px 0 2px;
+  gap: 3px;
+}
+
+.b-trail .tq.now {
+  cursor: default;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--lc) 12%, var(--card));
+}
+
+/* A long quote shows 3 lines until "Show all". */
+.quote.clamped .quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.quote .trail-fold {
+  margin-top: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--teal);
+  font-size: var(--size-s);
+  cursor: pointer;
+}
+
+/* Leaf chips under side-chat answers take the colour of the level they open. */
+.branch[data-level="1"] .branch-note .leaf-ic { background: var(--l2); border-color: var(--l2); }
+.branch[data-level="2"] .branch-note .leaf-ic { background: var(--l3); border-color: var(--l3); }
+.branch[data-level="3"] .branch-note .leaf-ic { background: var(--l4); border-color: var(--l4); }
+.branch[data-level="4"] .branch-note .leaf-ic { background: var(--l5); border-color: var(--l5); }
