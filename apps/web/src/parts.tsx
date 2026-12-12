@@ -146,7 +146,7 @@ export function MessageList(props: {
   const [copied, setCopied] = useState<string | null>(null);
   const ctxOf = (m: Message) => {
     const ctx = props.highlightable === true ? replyContext(props.messages, m.id) : null;
-    return ctx ? <span className="q-ctx"> → {ctx}</span> : null;
+    return ctx ? <span className="q-ctx" title={ctx}> → {ctx}</span> : null;
   };
   const busy = props.streaming !== null;
   const main = props.highlightable === true;
@@ -224,7 +224,7 @@ export function MessageList(props: {
                     {sideChats.slice(0, 2).map((b) => (
                       <button key={b.id} type="button" className="fold-chip" onClick={() => props.onOpenBranch?.(b)}>
                         <span className="leaf-ic" aria-hidden="true" />
-                        Branch: {branchName(b)}
+                        <span className="sr-only">Branch: </span>{branchName(b)}
                       </button>
                     ))}
                     {sideChats.length > 2 && (
@@ -352,7 +352,8 @@ export function MessageList(props: {
                     <div className="after">
                       {branches.map((b) => (
                         <button key={b.id} type="button" className="branch-note" onClick={() => props.onOpenBranch?.(b)}>
-                          Branch: {branchName(b)}
+                          <span className="leaf-ic" aria-hidden="true" />
+                          <span className="sr-only">Branch: </span><span className="bn-name">{branchName(b)}</span>
                         </button>
                       ))}
                       {!main && props.onDrawIt && latest && m.status === "complete" && !hasDiagram(m.content) && (

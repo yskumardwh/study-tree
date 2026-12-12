@@ -5090,3 +5090,228 @@ nav {
   background: var(--line);
   color: var(--ink);
 }
+
+/* ---------- Design review 11 Dec, step 3: pages and the 12 refine items ---------- */
+
+/* Refine 1: below 1050 px of header (a 1366 laptop is 1018), AA and Study cards live only in "⋯"; the chat name gets the room. */
+@container (max-width: 1050px) {
+  .wide-only { display: none; }
+}
+
+/* Refine 2: the resume card as one quiet line. */
+.resume-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 4px 8px;
+  margin: -4px 0;
+  color: var(--s-muted);
+  font: var(--size-m) var(--font-ui-side);
+  text-align: left;
+  cursor: pointer;
+}
+
+.resume-line .rl-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume-line:hover {
+  background: var(--s-hover);
+  color: var(--s-ink);
+}
+
+/* Refine 4: the chat list fades at its edges instead of cutting a tile in half. */
+.side nav {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 18px), transparent 100%);
+  padding-top: 8px;
+  padding-bottom: 14px;
+  margin-top: -8px;
+}
+
+/* Refine 6: what a short reply said yes to stays on one small line; hover shows all of it. */
+.msg.user .q .q-ctx {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--size-m) var(--font-ui);
+  color: var(--muted);
+}
+
+/* Refine 7: branch chips carry the leaf, the same mark as in the map and the sidebar. */
+.branch-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Refine 8: "+ Ask another" as a quiet button in the branch header. */
+.branch-title .add-head {
+  flex: none;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 3px 6px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+
+.branch-title .add-head:hover {
+  background: var(--teal-soft);
+}
+
+.branch-title .add-head + .icon {
+  margin-left: 0;
+}
+
+/* Refine 9: a soft fade under the branch header instead of a hard cut. */
+.branch .msgs {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+}
+
+/* Refine 10: Draw it is a round outline like the answer buttons; What I learned is one quiet row, no box. */
+.draw-it {
+  border-radius: var(--r-pill);
+  padding: 3px 12px;
+}
+
+.learned.empty-learned {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 14px 0 4px;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+.learned.empty-learned .learn-btn {
+  height: auto;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border: 0;
+  background: none;
+  color: var(--teal-ink);
+}
+
+.learned.empty-learned .learn-btn:hover:not(:disabled) {
+  background: var(--teal-soft);
+}
+
+.learned.empty-learned .learn-hint {
+  margin: 0;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+/* Refine 11: calmer Revision tiles. The tile opens the branch; Open branch is a quiet link; one green per page. */
+.rev-card {
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.rev-card:hover {
+  border-color: var(--line-strong);
+}
+
+.rev-card .open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  background: none;
+  color: var(--teal-ink);
+  padding: 4px 4px 4px 8px;
+}
+
+.rev-card .open-btn:hover {
+  background: var(--teal-soft);
+}
+
+.rev-card .learn-btn.small {
+  height: 30px;
+  padding: 0 12px;
+}
+
+/* 4.3: the filter switch sits at its own width, not as a full-width bar. */
+.rev-head .view-toggle {
+  width: max-content;
+}
+
+/* Refine 12: on a phone, branch chips sit two to a line; the answer buttons scroll sideways in one line. */
+@media (max-width: 699px) {
+  .after .branch-note {
+    max-width: calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .branch-note .bn-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .a-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-right: -16px;
+    padding-right: 16px;
+  }
+
+  .a-tools > * {
+    flex: none;
+  }
+}
+
+/* 4.2: the sticky question bar ends in a soft fade, not a hard edge, so a highlight under it is not cut;
+   jumps to a place land below the bar. */
+.q-sticky-bar {
+  border-bottom: 0;
+  box-shadow: none;
+  background: var(--paper);
+}
+
+.q-sticky-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+  background: linear-gradient(to bottom, var(--paper), transparent);
+  pointer-events: none;
+}
+
+.msgs h2,
+.msgs h3,
+.msgs article,
+.msgs [id] {
+  scroll-margin-top: 56px;
+}
+
+/* 4.1: the empty chat is one block above the message box. */
+.setup-wrap .welcome {
+  margin-top: 0;
+  margin-bottom: 12px;
+  font: var(--size-read) / 1.55 var(--font-read);
+  color: var(--ink-soft);
+}

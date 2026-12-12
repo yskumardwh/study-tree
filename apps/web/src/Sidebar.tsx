@@ -17,6 +17,8 @@ export interface SidebarProps {
   openBranchId: string | null;
   readingId: string | null;
   resume: { place: Place; conversation: Conversation } | null;
+  /** Refine 2: one quiet line once you have moved on. */
+  resumeCompact?: boolean;
   week: { days: { date: string; asked: boolean; today: boolean }[]; count: number };
   status: ReactNode;
   onNewChat: () => void;
@@ -33,7 +35,7 @@ export interface SidebarProps {
   width: number | null;
   onWidth: (w: number, done: boolean) => void;
   /** Step 5 (F6): the revision page. */
-  revision: { on: boolean; withPoints: number; due: number };
+  revision: { on: boolean; withPoints: number; due: number; branches: number };
   onRevision: () => void;
   /** Personas (11 Dec): About you and your own personas. */
   onAbout: () => void;
@@ -148,7 +150,13 @@ export function Sidebar(p: SidebarProps) {
         New chat
       </button>
 
-      {p.resume && (
+      {p.resume && p.resumeCompact && (
+        <button type="button" className="resume-line" onClick={p.onResume} aria-label={`Pick up where you left off: ${p.resume.conversation.title}`}>
+          <Icon name="back" />
+          <span className="rl-text">Continue: {p.resume.conversation.title}</span>
+        </button>
+      )}
+      {p.resume && !p.resumeCompact && (
         <button type="button" className="resume" onClick={p.onResume} aria-label={`Pick up where you left off: ${p.resume.conversation.title}`}>
           <small>Pick up where you left off, {ago(p.resume.place.at)}</small>
           <span className="r-title">
@@ -172,8 +180,12 @@ export function Sidebar(p: SidebarProps) {
       >
         <RevisionIcon />
         Revision
-        <span className={p.revision.due > 0 ? "rev-count due" : "rev-count"}>
-          {p.revision.due > 0 ? `${p.revision.due} to revise` : p.revision.withPoints}
+        {/* Refine 5: "N to revise" when some are due; otherwise how many branches, in grey. */}
+        <span
+          className={p.revision.due > 0 ? "rev-count due" : "rev-count"}
+          title={p.revision.due > 0 ? undefined : `${p.revision.branches} ${p.revision.branches === 1 ? "branch" : "branches"}, none due`}
+        >
+          {p.revision.due > 0 ? `${p.revision.due} to revise` : p.revision.branches}
         </span>
       </button>
 

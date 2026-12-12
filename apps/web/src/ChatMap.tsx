@@ -12,6 +12,7 @@ import { Icon } from "./Icon.tsx";
  * 11 Dec: cards can be dragged to a new place (Alt + arrows on a focused card). Positions are kept per chat in this
  * browser; new cards still go in the automatic layout, and "Tidy up" puts every card back.
  */
+const MAP_MOVED = "study-tree:map-moved";
 const W = 250; // node width
 const H = 78; // node height (label + two lines of text)
 const GAP = 22; // space between rows
@@ -91,6 +92,14 @@ export function ChatMap(props: {
   const posOf = (id: string): Pos => layout[id] ?? auto[id]!;
   const ids = Object.keys(auto);
   const moved = ids.some((id) => layout[id]);
+  // Design review 4.4: the help line shows until you first move a card (remembered); screen readers keep it.
+  const [knowsMap, setKnowsMap] = useState(() => localStorage.getItem(MAP_MOVED) === "1");
+  useEffect(() => {
+    if (moved && !knowsMap) {
+      localStorage.setItem(MAP_MOVED, "1");
+      setKnowsMap(true);
+    }
+  }, [moved, knowsMap]);
   const height = Math.max(200, ...ids.map((id) => posOf(id).y + H + 30));
   const width = Math.max(BX + W + 40, ...ids.map((id) => posOf(id).x + W + 40));
 
@@ -322,7 +331,7 @@ export function ChatMap(props: {
           )}
         </div>
       </div>
-      <p id="map-help" className="map-help">
+      <p id="map-help" className={knowsMap ? "map-help sr-only" : "map-help"}>
         Drag a card to move it, or the background to look around. Ctrl + wheel to zoom. Alt + arrows move a focused card.
       </p>
       <div className="map-tools" role="group" aria-label="Zoom">

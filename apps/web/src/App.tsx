@@ -591,6 +591,16 @@ export function App() {
     }) ?? null;
   }, [pending, open?.branches]);
 
+  /** Refine 2: after you move on from the chat the app opened with, the resume card becomes one quiet line. */
+  const firstOpen = useRef<string | undefined>(undefined);
+  const [movedOn, setMovedOn] = useState(false);
+  useEffect(() => {
+    const id = open?.conversation.id;
+    if (!id) return;
+    if (firstOpen.current === undefined) firstOpen.current = id;
+    else if (id !== firstOpen.current) setMovedOn(true);
+  }, [open?.conversation.id]);
+
   /** 8a: the most recent place you left, other than what is on screen now. */
   const resume = useMemo(() => {
     const list = Object.values(places).sort((a, b) => b.at - a.at);
@@ -1090,6 +1100,7 @@ export function App() {
           openBranchId={branch?.thread.id ?? null}
           readingId={readingId}
           resume={resume}
+          resumeCompact={movedOn}
           week={week}
           status={status}
           onNewChat={() => void newChat()}
@@ -1103,6 +1114,7 @@ export function App() {
           revision={{
             on: page === "revision",
             withPoints: (revision ?? []).filter((i) => i.keyPoints).length,
+            branches: (revision ?? []).length,
             due: (revision ?? []).filter((i) => isDue(i)).length,
           }}
           onRevision={() => {
@@ -1378,11 +1390,6 @@ export function App() {
                     </button>
                   )}
                 </div>
-                {empty && mainStreaming === null && (
-                  <p className="empty">
-                    Ask your first question. Then select any part of an answer to ask about it on the side.
-                  </p>
-                )}
                 <MessageList
                   messages={open?.messages ?? []}
                   streaming={mainStreaming}
@@ -1426,6 +1433,10 @@ export function App() {
 
             {empty && mainStreaming === null && (
               <div className="setup-wrap">
+                {/* Design review 4.1: welcome, About you and Answer as sit together, just above the message box. */}
+                <p className="welcome">
+                  Ask your first question. Then select any part of an answer to ask about it on the side.
+                </p>
                 {profile && !hasBackground && !aboutAsked && (
                   <AboutCard onWrite={() => void openAbout()} onSkip={skipAbout} />
                 )}

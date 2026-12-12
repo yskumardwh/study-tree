@@ -3,6 +3,7 @@ import { branchName } from "./names.ts";
 import type { KeyPoints, NoteItem, RevisionItem, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { ago } from "./places.ts";
+import { Icon } from "./Icon.tsx";
 
 /**
  * Step 5 (F6): the revision page. Every branch from every chat, grouped by topic, each with its key points.
@@ -16,7 +17,7 @@ export const lastSeen = (i: RevisionItem) =>
 /** A branch with key points that you have not gone over for a week. */
 export const isDue = (i: RevisionItem, now = Date.now()) => i.keyPoints !== null && now - lastSeen(i) >= WEEK;
 
-const NO_TOPIC = "No topic yet";
+const NO_TOPIC = "Without a topic";
 
 export function RevisionPage(props: {
   items: RevisionItem[] | null;
@@ -139,7 +140,17 @@ export function RevisionPage(props: {
           </h2>
           <div className="rev-cards">
             {groups.get(name)!.map((i) => (
-              <article key={i.thread.id} className="rev-card" aria-label={branchName(i.thread)}>
+              <article
+                key={i.thread.id}
+                className="rev-card"
+                aria-label={branchName(i.thread)}
+                // Refine 11: the whole tile opens the branch (keyboard: the Open branch button).
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
+                  if (window.getSelection()?.toString()) return;
+                  props.onOpen(i);
+                }}
+              >
                 <h3>{branchName(i.thread)}</h3>
                 <p className="rev-from">
                   <span aria-hidden="true">{i.emoji ?? "📄"}</span> {i.conversationTitle}
@@ -165,7 +176,7 @@ export function RevisionPage(props: {
                   {i.keyPoints && (
                     <button type="button" className="ghost-btn" onClick={() => props.onOpen(i, true)}>Test me</button>
                   )}
-                  <button type="button" className="open-btn" onClick={() => props.onOpen(i)}>Open branch</button>
+                  <button type="button" className="open-btn" onClick={() => props.onOpen(i)}>Open branch <Icon name="chevron" /></button>
                 </footer>
               </article>
             ))}

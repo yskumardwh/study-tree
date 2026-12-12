@@ -44,9 +44,10 @@ export function ChatTree(props: {
               {!item.answer && <span className="row-tag">no answer</span>}
             </button>
             {here && <span className="here-tag">You are here</span>}
-            {item.parts.length > 0 && (
+            {/* Refine 3: section headings only under the question you are reading; branches always. */}
+            {item.parts.some((p) => here || p.kind === "branch") && (
               <ul>
-                {item.parts.map((p) =>
+                {item.parts.filter((p) => here || p.kind === "branch").map((p) =>
                   p.kind === "branch" ? (
                     branchRow(p.thread)
                   ) : (

@@ -56,7 +56,6 @@ export function BranchPanel(props: {
   const [title, setTitle] = useState(thread.title);
   const [renameError, setRenameError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
   const isNew = props.messages.length === 0;
 
   useEffect(() => {
@@ -69,9 +68,20 @@ export function BranchPanel(props: {
     if (isNew) inputRef.current?.focus();
   }, [thread.id, isNew]);
 
+  // Refine 9: open (and after each new question) with your latest question at the top, so the answer reads from its start.
+  // Only the card scrolls, never the chat behind it.
+  const msgsRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [props.messages.length, props.streaming]);
+    const box = msgsRef.current;
+    if (!box) return;
+    const qs = box.querySelectorAll<HTMLElement>("article.msg.user");
+    const last = qs[qs.length - 1];
+    if (!last) {
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
+    box.scrollTop += last.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+  }, [thread.id, props.messages.length]);
 
   const dragging = useRef(false);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -141,9 +151,10 @@ export function BranchPanel(props: {
         onKeyDown={keyResize}
       />
       <button type="button" className="back" onClick={props.onClose}><Icon name="back" /> Back to the chat</button>
-      <nav className={props.siblings.length > 1 ? "b-tabs" : "b-tabs single"} aria-label="Branches from these words">
-        {props.siblings.length > 1 &&
-          props.siblings.map((s) => (
+      {/* Refine 8: tabs only when two or more branches hang on the same words; otherwise Ask another sits in the header. */}
+      {props.siblings.length > 1 && (
+      <nav className="b-tabs" aria-label="Branches from these words">
+        {props.siblings.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -158,6 +169,7 @@ export function BranchPanel(props: {
           + Ask another
         </button>
       </nav>
+      )}
       <header className="branch-head">
         <div className="branch-title">
           {editing ? (
@@ -180,6 +192,11 @@ export function BranchPanel(props: {
           ) : (
             <>
               <h2>{branchName(thread)}</h2>
+              {props.siblings.length <= 1 && (
+                <button type="button" className="add-head" onClick={props.onAskAnother} title="Start another branch on the same words">
+                  + Ask another
+                </button>
+              )}
               <button type="button" className="icon" aria-label="Rename branch" title="Rename branch" onClick={() => setEditing(true)}>
                 <Icon name="pencil" />
               </button>
@@ -200,7 +217,7 @@ export function BranchPanel(props: {
       </header>
       {renameError && <p role="alert" className="error">{renameError}</p>}
 
-      <div className="msgs" aria-live="polite">
+      <div className="msgs" aria-live="polite" ref={msgsRef}>
         <figure className="quote">
           <figcaption>You highlighted</figcaption>
           <blockquote>{thread.anchor?.quote}</blockquote>
@@ -226,7 +243,6 @@ export function BranchPanel(props: {
             autoQuiz={props.autoQuiz === true}
           />
         )}
-        <div ref={endRef} />
       </div>
 
       <Composer

@@ -85,6 +85,9 @@ test("3: a long answer's sections are in the outline and take you there", async 
   const outline = chats(page).getByRole("list", { name: "Chat outline" });
   await expect(outline.locator(".t-sec")).toHaveText(["What it is", "Why it matters", "How to pick a size"]);
   for (let i = 0; i < 6; i++) await ask(page, `filler ${i} ${Date.now()}`);
+  // Design review, refine 3: sections show only under the question you are reading.
+  await expect(outline.locator(".t-sec")).toHaveCount(0);
+  await outline.getByRole("button", { name: /sections please/ }).click();
   await outline.getByRole("button", { name: "How to pick a size" }).click();
   await expect(page.getByRole("main").getByRole("heading", { name: "How to pick a size" })).toBeInViewport();
 });
@@ -150,7 +153,7 @@ test("8a, 8d: pick up where you left off; you are here", async ({ page }) => {
   await page.waitForTimeout(600); // the place is saved a moment after you stop
   await page.getByRole("button", { name: "New chat", exact: true }).first().click();
   const card = page.getByRole("button", { name: `Pick up where you left off: first place ${stamp}` });
-  await expect(card).toContainText("just now");
+  await expect(card).toContainText(`Continue: first place ${stamp}`); // refine 2: one quiet line once you have moved on
   await card.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`first place ${stamp}`);
 });

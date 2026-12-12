@@ -60,9 +60,9 @@ export function KeyPointsCard(props: {
           <span className="leaf-ic" aria-hidden="true" />
           {busy ? "Writing your key points…" : "What I learned"}
         </button>
-        <p className="learn-hint">
-          {props.canMake ? "Turns this branch into 3 to 5 key points and a topic, for revision." : "Ask something first; then turn the branch into key points."}
-        </p>
+        <span className="learn-hint">
+          {props.canMake ? "turn this branch into key points for revision" : "ask something first, then turn it into key points"}
+        </span>
         {error && <p role="alert" className="error">{error}</p>}
       </section>
     );
