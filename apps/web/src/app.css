@@ -6416,3 +6416,385 @@ nav {
 .answer .table-wrap thead th:nth-child(3) { --vs-soft: #fbeedd; --vs-ink: #a65a06; }
 .answer .table-wrap thead th:nth-child(4) { --vs-soft: #e6ecf8; --vs-ink: #4058a0; }
 .answer .table-wrap thead th:nth-child(5) { --vs-soft: #f3e6f0; --vs-ink: #8c4479; }
+
+/* ---------- Small parts (12 Dec): one look for small things; Check yourself and Key idea in colour ---------- */
+.ic[viewBox="0 0 24 24"] {
+  stroke-width: 2;
+}
+
+/* Top bar buttons: one height, one corner, white with a grey edge, teal when on or pointed at. */
+.head-tools .text-size,
+.head-tools .cards-btn,
+.head-tools .more-btn,
+.head-tools .view-toggle {
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  box-sizing: border-box;
+  box-shadow: none;
+}
+
+.head-tools .cards-btn {
+  display: inline-flex;
+}
+
+/* AA keeps its display from .wide-only, which hides it on narrow screens. */
+.head-tools .text-size,
+.head-tools .cards-btn {
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--ink-soft);
+}
+
+.head-tools .more-btn {
+  width: 34px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-soft);
+}
+
+.head-tools .text-size:hover,
+.head-tools .cards-btn:hover,
+.head-tools .more-btn:hover,
+.head-tools .more-btn[aria-expanded="true"],
+.head-tools .text-size[aria-pressed="true"] {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+}
+
+.head-tools .view-toggle {
+  padding: 0;
+  overflow: hidden;
+}
+
+.head-tools .view-toggle button {
+  height: 100%;
+  border-radius: 0;
+  padding: 0 13px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+}
+
+.head-tools .view-toggle button[aria-pressed="true"] {
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+  box-shadow: none;
+}
+
+/* Facts: the persona says it's AI; tokens and cost are one highlighted pill, at the top and under answers. */
+.head-persona {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: visible;
+  padding: 2px 10px 2px 3px;
+}
+
+.head-persona .hp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-tag {
+  flex: none;
+  border-radius: var(--r-pill);
+  background: #4b3f8f;
+  color: #fff;
+  padding: 0 7px;
+  font: 700 11px/18px var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.head-cost,
+.a-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-pill);
+  background: var(--teal-soft);
+  padding: 2px 10px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  white-space: nowrap;
+}
+
+.a-cost {
+  position: relative;
+}
+
+/* The narrow-screen rules above still hide these chips (they came before the display rules here). */
+@container (max-width: 700px) {
+  .head-persona { display: none; }
+}
+
+@container (max-width: 560px) {
+  .head-cost { display: none; }
+}
+
+/* Helpers: quiet teal words, each with its own symbol. */
+.fold-all,
+.fold-bar .fold-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--teal-ink);
+}
+
+.fold-bar {
+  gap: 18px;
+}
+
+.fold-all:hover {
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.q-sticky-bar .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Answer tools on every answer: quiet on older answers until you point at the answer. */
+.a-tools.older,
+.msg.assistant:hover .a-tools.older {
+  visibility: visible;
+}
+
+.a-tools.older button {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.msg.assistant:hover .a-tools.older button,
+.a-tools.older button:focus-visible {
+  border-color: var(--teal);
+  background: var(--card);
+  color: var(--teal-ink);
+}
+
+.a-tools.older .a-cost {
+  opacity: 0.85;
+}
+
+@media (hover: none) {
+  .a-tools.older {
+    display: flex;
+  }
+}
+
+/* The app's own tooltip (data-tip), after a short pause. data-tip-end: it opens toward the left. */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]::after {
+  content: attr(data-tip) / ""; /* empty alt text: the tip is not read into the button's name */
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: max-content;
+  max-width: 280px;
+  transform: translate(-50%, 4px);
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  padding: 5px 9px;
+  font: 500 12px/1.35 var(--font-ui);
+  text-align: left;
+  white-space: pre-line;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s 0s, transform 0.12s 0s;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.4s;
+}
+
+[data-tip-end]::after {
+  left: auto;
+  right: 0;
+  transform: translateY(4px);
+}
+
+[data-tip-end]:hover::after,
+[data-tip-end]:focus-visible::after {
+  transform: none;
+}
+
+.head-title [data-tip]::after,
+.head-tools [data-tip]::after,
+.fold-bar [data-tip]::after {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+@media (hover: none) {
+  [data-tip]::after {
+    display: none;
+  }
+}
+
+/* Key idea: a soft green card, a lightbulb in a green circle. */
+.tb-keyidea {
+  position: relative;
+  border: 1px solid #cfe3bb;
+  border-left: 4px solid #4d7a22;
+  background: #eef6e6;
+  padding: 12px 16px 12px 60px;
+}
+
+.tb-keyidea::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #4d7a22 center / 18px 18px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.2 12h3.6M6.6 14h2.8M8 2a4 4 0 0 0-2.4 7.2c.5.4.8 1 .8 1.6v.2h3.2v-.2c0-.6.3-1.2.8-1.6A4 4 0 0 0 8 2z'/%3E%3C/svg%3E");
+}
+
+.tb-keyidea .tb-tag {
+  color: #3d6419;
+}
+
+/* Check yourself: a soft blue card with a blue band; A–D in the picture block's colours. */
+.tb-check {
+  border: 1px solid #c9d5f2;
+  background: #eef2fc;
+  padding: 0 16px 12px;
+  overflow: hidden;
+}
+
+.tb-check .tb-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -16px 12px;
+  background: #3b5bb5;
+  color: #fff;
+  padding: 7px 16px;
+}
+
+.tb-check .tb-tag::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.tb-opt {
+  border-color: #c9d5f2;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.tb-opt:nth-child(1) { --c: #1f6f5f; --cs: #e1f0eb; }
+.tb-opt:nth-child(2) { --c: #a65a06; --cs: #fbeedd; }
+.tb-opt:nth-child(3) { --c: #4058a0; --cs: #e6ecf8; }
+.tb-opt:nth-child(4) { --c: #8c4479; --cs: #f3e6f0; }
+.tb-opt:nth-child(5) { --c: #4d7a22; --cs: #e7f2dc; }
+
+.tb-opt > b {
+  background: var(--c, var(--paper));
+  color: #fff;
+}
+
+.tb-opt:hover:not(:disabled) {
+  border-color: var(--c, var(--teal));
+  background: var(--cs, var(--teal-soft));
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgb(34 39 46 / 8%);
+}
+
+.tb-opt.right::after,
+.tb-opt.wrong::after {
+  margin-left: auto;
+  font-weight: 700;
+}
+
+.tb-opt.right::after { content: "✓"; color: var(--ok); }
+.tb-opt.wrong::after { content: "✗"; color: var(--error); }
+
+.tb-check .tb-check-foot button {
+  color: #2f4a94;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-opt {
+    transition: none;
+  }
+
+  .tb-opt:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ---------- Save as PDF: only the one answer is printed ---------- */
+.print-root {
+  display: none;
+}
+
+@media print {
+  body.printing > *:not(.print-root) {
+    display: none !important;
+  }
+
+  html:has(body.printing),
+  body.printing {
+    background: #fff;
+  }
+
+  body.printing .print-root {
+    display: block;
+    max-width: 680px;
+    margin: 0 auto;
+    color: #000;
+    font-family: var(--font-read);
+  }
+
+  .print-root h1 {
+    font: 700 20px/1.3 var(--font-read);
+    margin: 0 0 14px;
+  }
+
+  .print-root .print-foot {
+    margin-top: 24px;
+    border-top: 1px solid #ccc;
+    padding-top: 6px;
+    font: 11px var(--font-ui);
+    color: #555;
+  }
+
+  .print-root figure,
+  .print-root .tb,
+  .print-root .table-wrap,
+  .print-root .pic {
+    break-inside: avoid;
+  }
+
+  .print-root * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

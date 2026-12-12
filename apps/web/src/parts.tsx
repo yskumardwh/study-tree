@@ -7,6 +7,7 @@ import { AnswerText } from "./AnswerText.tsx";
 import { dollarsOf, dollarsText, tokensText } from "./cost.ts";
 import { AnswerNotes } from "./notes.tsx";
 import { Icon } from "./Icon.tsx";
+import { printAnswer } from "./print.ts";
 
 const hasDiagram = (text: string) => /```mermaid\b/.test(text);
 
@@ -125,6 +126,8 @@ export function MessageList(props: {
   onDrawIt?: () => void;
   /** A (11 Dec): the latest answer ends with an offer; one click asks for it. Main page A: the answer tools ask too. */
   onReply?: (request: string) => void;
+  /** Small parts (12 Dec): the chat's name, for the foot of a saved PDF. */
+  chatTitle?: string;
   /** Long chats 1a: questions folded to one line (their answers are not shown). */
   folded?: Set<string>;
   onUnfold?: (questionId: string) => void;
@@ -371,7 +374,7 @@ export function MessageList(props: {
                     <div className={latest ? "a-tools" : "a-tools older"} role="group" aria-label="Answer tools">
                       <button
                         type="button"
-                        title="Copy this answer as Markdown"
+                        data-tip="Copy this answer as Markdown text"
                         onClick={() => {
                           void navigator.clipboard?.writeText(m.content).then(() => {
                             setCopied(m.id);
@@ -381,30 +384,40 @@ export function MessageList(props: {
                       >
                         {copied === m.id ? "Copied" : "Copy answer"}
                       </button>
+                      <button
+                        type="button"
+                        data-tip="Print or save only this answer as a PDF"
+                        onClick={(e) => {
+                          const box = e.currentTarget.closest(".answer")?.querySelector<HTMLElement>("[data-message-id]");
+                          if (box) printAnswer(box, prev?.role === "user" ? prev.content : undefined, props.chatTitle);
+                        }}
+                      >
+                        Save as PDF
+                      </button>
                       {m.status === "complete" && props.onReply && (
                         <>
-                          <button type="button" className="ask" title={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
+                          <button type="button" className="ask" data-tip={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
                             Simpler
                           </button>
-                          <button type="button" className="ask" title={`Ask: ${tools.example}`} onClick={() => props.onReply?.(tools.example)}>
+                          <button type="button" className="ask" data-tip={`Ask: ${tools.example}`} onClick={() => props.onReply?.(tools.example)}>
                             Example
                           </button>
                           {!hasDiagram(m.content) && (
-                            <button type="button" className="ask draw-it" title={`Ask: ${tools.draw}`} onClick={() => props.onReply?.(tools.draw)}>
+                            <button type="button" className="ask draw-it" data-tip={`Ask: ${tools.draw}`} onClick={() => props.onReply?.(tools.draw)}>
                               Draw it
                             </button>
                           )}
-                          <button type="button" className="ask" title={`Ask: ${tools.check}`} onClick={() => props.onReply?.(tools.check)}>
+                          <button type="button" className="ask" data-tip={`Ask: ${tools.check}`} onClick={() => props.onReply?.(tools.check)}>
                             Check me
                           </button>
                         </>
                       )}
                       {canRedo && prev?.role === "user" && (
-                        <button type="button" title="Ask the same question again; this answer is replaced" onClick={() => props.onRedo?.(prev)}>
+                        <button type="button" data-tip="Ask the same question again; this answer is replaced" onClick={() => props.onRedo?.(prev)}>
                           Answer again
                         </button>
                       )}
-                      {cost && <span className="a-cost" title={cost.title}>{cost.text}</span>}
+                      {cost && <span className="a-cost" data-tip={cost.title} data-tip-end=""><Icon name="coins" />{cost.text}</span>}
                     </div>
                   )}
                   {latest && props.tip && (

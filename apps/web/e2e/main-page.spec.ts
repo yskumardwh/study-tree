@@ -105,13 +105,14 @@ test("A and B: tools under each answer, and what the chat used", async ({ page, 
   await expect(main.getByRole("article", { name: "Answer" }).last()).toContainText("Explain your last answer more simply.");
   await expect.poll(async () => Number((await cost.textContent())!.split(" ")[0])).toBeGreaterThan(before);
 
-  // An older answer: its tools show when you point at it, and name it by its question.
+  // An older answer: its tools stay, quiet; pointing at it shows the full buttons (small parts, 12 Dec).
   const first = main.getByRole("article", { name: "Answer" }).first();
   const older = first.getByRole("group", { name: "Answer tools" });
   await page.mouse.move(2, 2); // the mouse was left over the first answer by the click
-  await expect(older).toBeHidden();
-  await first.hover();
   await expect(older).toBeVisible();
+  await expect(older.getByRole("button", { name: "Example" })).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await first.hover();
+  await expect(older.getByRole("button", { name: "Example" })).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await expect(older.getByRole("button", { name: "Answer again" })).toHaveCount(0);
   await older.getByRole("button", { name: "Example" }).click();
   await expect(main.getByRole("heading", { level: 2, name: new RegExp(`Give me a simple example for your answer to “${q}”`) })).toBeVisible();
@@ -201,7 +202,7 @@ test("E: a note on selected words; edit, reload, Revision, delete", async ({ pag
   await card.getByRole("button", { name: "Edit" }).click();
   const mine = `Fake = made up. ${stamp}`;
   await card.getByRole("textbox", { name: "Your note" }).fill(mine);
-  await card.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card).toContainText(mine);
   await page.reload();
   await expect(page.getByRole("main").getByRole("article", { name: "Your note" })).toContainText(mine);

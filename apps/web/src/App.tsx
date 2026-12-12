@@ -1168,7 +1168,8 @@ export function App() {
     <button
       type="button"
       className="cards-btn"
-      title="See this chat as study cards: copy, download, print"
+      data-tip="See this chat as study cards: copy, download, print"
+      data-tip-end=""
       onClick={() => setCards({ kind: "chat", conversation: open.conversation, messages: open.messages, branches: open.branches })}
     >
       <span className="cards-ic" aria-hidden="true" />
@@ -1311,15 +1312,16 @@ export function App() {
                       type="button"
                       className="head-persona"
                       aria-label={`Answer as: ${who.name}. Change`}
-                      title="Who answers in this chat. Click to change."
+                      data-tip="An AI persona: Claude answers in this role. It is not a person. Click to change."
                       onClick={() => setAnswerAs(true)}
                     >
+                      <span className="ai-tag" aria-hidden="true">AI</span>
                       <span aria-hidden="true">{who.emoji}</span> <span className="hp-name">{who.name}</span>
                     </button>
                   );
                 })()}
                 {open && chatCost && (
-                  <span className="head-cost" title={usageDetail(open.usage)}>{chatCost}</span>
+                  <span className="head-cost" data-tip={usageDetail(open.usage)}><Icon name="coins" />{chatCost}</span>
                 )}
               </>
             )}
@@ -1330,7 +1332,8 @@ export function App() {
                 type="button"
                 className="text-size wide-only"
                 aria-pressed={largeText}
-                title={largeText ? "Normal text size" : "Larger text"}
+                data-tip={largeText ? "Normal text size" : "Larger text"}
+                data-tip-end=""
                 onClick={() => setLargeText((l) => !l)}
               >
                 <span aria-hidden="true">A<span>A</span></span>
@@ -1352,7 +1355,8 @@ export function App() {
                   aria-label="Chat options"
                   aria-haspopup="menu"
                   aria-expanded={menu}
-                  title="Text size, study cards, rename, what this chat used"
+                  data-tip="Text size, study cards, rename, what this chat used"
+                  data-tip-end=""
                   onClick={() => setMenu((m) => !m)}
                 >
                   <Icon name="more" />
@@ -1430,12 +1434,14 @@ export function App() {
         {open && view === "chat" && (folded.size > 0 || olderOpen) && (
           <div className="fold-bar">
             {folded.size > 0 && (
-              <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
+              <button type="button" className="fold-all" onClick={unfoldAll} data-tip="Show every question and answer">
+                <Icon name="unfold" />
                 {folded.size} folded · Unfold all
               </button>
             )}
             {olderOpen && (
-              <button type="button" className="fold-all" onClick={foldOlder} title="Fold all but the last two questions">
+              <button type="button" className="fold-all" onClick={foldOlder} data-tip="Fold all but the last two questions">
+                <Icon name="fold" />
                 Fold older
               </button>
             )}
@@ -1477,13 +1483,14 @@ export function App() {
                     >
                       <span className="num">{stickyQ.number}</span>
                       <span className="text">{stickyQ.text}</span>
-                      <span className="back">↑ Start of this answer</span>
+                      <span className="back"><Icon name="totop" /> Start of this answer</span>
                     </button>
                   )}
                 </div>
                 <MessageList
                   messages={open?.messages ?? []}
                   streaming={mainStreaming}
+                  {...(open ? { chatTitle: open.conversation.title } : {})}
                   branchesByMessage={branchesByMessage}
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}

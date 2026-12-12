@@ -16,12 +16,22 @@ const PATHS = {
   bulb: "M6.2 12h3.6M6.6 14h2.8M8 2a4 4 0 0 0-2.4 7.2c.5.4.8 1 .8 1.6v.2h3.2v-.2c0-.6.3-1.2.8-1.6A4 4 0 0 0 8 2z",
 } as const;
 
-export type IconName = keyof typeof PATHS;
+/** Small parts (12 Dec): Lucide icons (ISC), drawn on Lucide's 24-unit grid. */
+const LUCIDE = {
+  unfold: "M12 22v-6m0-8V2M4 12H2m8 0H8m8 0h-2m8 0h-2m-5 7l-3 3l-3-3m6-14l-3-3l-3 3",
+  fold: "M12 22v-6m0-8V2M4 12H2m8 0H8m8 0h-2m8 0h-2m-5 7l-3-3l-3 3m6-14l-3 3l-3-3",
+  totop: "M5 3h14m-1 10l-6-6l-6 6m6-6v14",
+  coins: "M13.744 17.736a6 6 0 1 1-7.48-7.48M15 6h1v4m-8.866 8.768l.866-.5l2 3.464M22 8a6 6 0 1 1-12 0a6 6 0 0 1 12 0",
+  pdf: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5m-8 10v-6m-3 3l3 3l3-3",
+} as const;
+
+export type IconName = keyof typeof PATHS | keyof typeof LUCIDE;
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
+  const big = name in LUCIDE;
   return (
-    <svg className={className ? `ic ${className}` : "ic"} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d={PATHS[name]} />
+    <svg className={className ? `ic ${className}` : "ic"} viewBox={big ? "0 0 24 24" : "0 0 16 16"} aria-hidden="true" focusable="false">
+      <path d={big ? LUCIDE[name as keyof typeof LUCIDE] : PATHS[name as keyof typeof PATHS]} />
     </svg>
   );
 }

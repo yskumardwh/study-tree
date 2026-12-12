@@ -48,7 +48,7 @@ test("F5: What I learned makes key points and a topic; the topic can be changed;
 
   await card.getByRole("button", { name: /Topic: Topic/ }).click();
   await card.getByRole("textbox", { name: "Topic" }).fill(`Mine${stamp}`);
-  await card.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByRole("button", { name: `Topic: Mine${stamp}` })).toBeVisible();
 
   await panel.getByRole("textbox", { name: "Your question about the highlight" }).fill("and then?");

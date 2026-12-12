@@ -122,9 +122,9 @@ test("change who answers mid-chat; a line marks where it changed", async ({ page
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Answer as…" }).click();
   const dialog = page.getByRole("dialog", { name: "Answer as" });
-  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await dialog.getByLabel("Answer as", { exact: true }).selectOption({ label: "🛠 Senior engineer" });
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Answer as: Senior engineer. Change" })).toBeVisible();
 
