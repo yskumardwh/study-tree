@@ -6359,3 +6359,60 @@ nav {
 .branch.nested .branch-head {
   box-shadow: none;
 }
+
+/* ---------- Tables that match the other answer blocks (12 Dec) ---------- */
+/* The card is the wrapper, full column width, like the picture block; a wide table scrolls inside it. */
+.answer .table-wrap {
+  margin: 6px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  overflow-x: auto;
+}
+
+.answer .table-wrap table {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+}
+
+.answer .table-wrap th,
+.answer .table-wrap td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.answer .table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.answer .table-wrap tbody tr:hover td {
+  background: #faf9f5;
+}
+
+/* Other tables: one calm band for the column names. */
+.answer .table-wrap thead th {
+  background: #eef4f2;
+  color: var(--ink);
+  border-bottom: 1px solid #cfe0db;
+}
+
+/* "X vs Y" tables (the top-left name is empty): each compared column in the picture block's colours, same order. */
+.answer .table-wrap table:has(thead th:first-child:empty) thead th {
+  background: var(--vs-soft, var(--card));
+  color: var(--vs-ink, var(--ink));
+  border-bottom: 2px solid var(--vs-ink, var(--line));
+}
+
+.answer .table-wrap table:has(thead th:first-child:empty) thead th:first-child {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.answer .table-wrap thead th:nth-child(2) { --vs-soft: #e1f0eb; --vs-ink: #1f6f5f; }
+.answer .table-wrap thead th:nth-child(3) { --vs-soft: #fbeedd; --vs-ink: #a65a06; }
+.answer .table-wrap thead th:nth-child(4) { --vs-soft: #e6ecf8; --vs-ink: #4058a0; }
+.answer .table-wrap thead th:nth-child(5) { --vs-soft: #f3e6f0; --vs-ink: #8c4479; }

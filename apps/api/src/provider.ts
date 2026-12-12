@@ -201,6 +201,11 @@ function fakeExtras(question: string): string {
     // 12 Dec: a chart that asks to load data from a web address; the app must not draw or fetch it.
     parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { url: "http://127.0.0.1:4399/should-not-load.json" }, encoding: { x: { field: "a", type: "nominal" }, y: { field: "b", type: "quantitative" } } }), FENCE].join("\n"));
   }
+  if (question.includes("[vs-table]")) {
+    // 12 Dec: an "X vs Y" table (empty top-left name) and a normal one.
+    parts.push(["|  | RAG | Fine-tuning |", "| --- | --- | --- |", "| Best for | Facts, changing data | Style, fixed formats |", "| Updating | Edit the documents | Train again |"].join("\n"));
+    parts.push(["| Step | What it does |", "| --- | --- |", "| Chunk | Splits documents |", "| Embed | Turns pieces into numbers |"].join("\n"));
+  }
   if (question.includes("[math]")) {
     // 12 Dec: a formula next to a price.
     parts.push("The chance of a six is $$p = \\frac{1}{6}$$ and the run costs $0.10 or $0.20.");
