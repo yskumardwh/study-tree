@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { diagramNeedsRoom, useBleed } from "./bleed.ts";
 
 /**
  * Item 13 (UX review 10 Dec): Claude writes a diagram as Mermaid text; this draws it.
@@ -19,6 +18,8 @@ function loadMermaid(): Promise<MermaidApi> {
       theme: "base",
       fontFamily: token("--font-read", "Georgia, serif"),
       flowchart: { htmlLabels: false },
+      // 12 Dec: the name boxes only at the top; a second row at the bottom read like an unfinished copy.
+      sequence: { mirrorActors: false },
       themeVariables: {
         fontSize: "14px",
         primaryColor: token("--paper", "#f7f6f1"),
@@ -97,17 +98,22 @@ export function tooSmallSideways(code: string, svg: SVGSVGElement, roomPx: numbe
 
 export const topToBottom = (code: string) => code.replace(SIDEWAYS, "$1TD");
 
+/** 12 Dec: sequence diagrams and timelines print double quotes as written, so they are taken out before drawing. */
+export const withoutQuotes = (code: string) =>
+  /^\s*(sequenceDiagram|timeline)\b/.test(code) ? code.replace(/"([^"\n]*)"/g, "$1") : code;
+
 type State = { kind: "drawing" } | { kind: "drawn"; svg: string } | { kind: "failed"; load: boolean };
 
 export function Diagram({ code }: { code: string }) {
   const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [vertical, setVertical] = useState(false);
-  const drawCode = vertical ? topToBottom(code) : code;
+  const drawCode = withoutQuotes(vertical ? topToBottom(code) : code);
   const [showText, setShowText] = useState(false);
   const [tries, setTries] = useState(0);
   const bigRef = useRef<HTMLDialogElement | null>(null);
-  const [bleedRef, wide] = useBleed<HTMLElement>(diagramNeedsRoom);
+  // 12 Dec: a diagram always stays in the text column (no spreading into the margin).
+  const figRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -127,16 +133,15 @@ export function Diagram({ code }: { code: string }) {
   useEffect(() => {
     if (state.kind !== "drawn" || vertical) return;
     const frame = requestAnimationFrame(() => {
-      const fig = bleedRef.current;
+      const fig = figRef.current;
       const svg = fig?.querySelector<SVGSVGElement>(".diagram-svg svg");
       if (fig && svg && tooSmallSideways(code, svg, fig.clientWidth - 24)) setVertical(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [state, vertical, code, bleedRef]);
+  }, [state, vertical, code]);
 
-  // A diagram turned top-to-bottom is narrow: it stays in the text column, lined up with the words around it.
   return (
-    <figure className={wide && !vertical ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>
+    <figure className="diagram" data-no-anchor="" ref={figRef}>
       {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
       {state.kind === "failed" && (
         <>

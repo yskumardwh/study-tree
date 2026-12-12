@@ -177,6 +177,14 @@ function fakeExtras(question: string): string {
       "After the diagram.",
     );
   }
+  if (question.includes("[seq-diagram]")) {
+    // 12 Dec: quotes in a sequence diagram, as Claude wrote them; the app takes them out.
+    parts.push([`${FENCE}mermaid`, "sequenceDiagram", 'participant T as "Test"', 'participant D as "Docker"', 'T->>D: "Start postgres"', 'D-->>T: "Ready"', FENCE].join("\n"));
+  }
+  if (question.includes("[five-diagram]")) {
+    // 12 Dec: five boxes left to right, a little wider than the column.
+    parts.push([`${FENCE}mermaid`, "flowchart LR", 'A["On-prem containers"] --> B["Push images to ECR"]', 'B --> C["Deploy on ECS or EKS"]', 'C --> D["Test in AWS"]', 'D --> E["Switch endpoints to AWS"]', FENCE].join("\n"));
+  }
   if (question.includes("[wide-diagram]")) {
     // 12 Dec: seven boxes left to right, too wide to read on a laptop.
     parts.push([`${FENCE}mermaid`, "flowchart LR", ...["Code commit", "Build image", "Lint and scan image", "Start container", "Run functional tests", "Integration tests", "Push image"].map((t, i, all) => i < all.length - 1 ? `  N${i}["${t}"] --> N${i + 1}["${all[i + 1]}"]` : "").filter(Boolean), FENCE].join("\n"));

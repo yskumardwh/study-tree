@@ -11,7 +11,7 @@ import type { ChatContext, ChatTurn } from "./provider.ts";
 export const DIAGRAM_RULES = [
   "When the idea is a flow, steps in order, parts that talk to each other, or states, add one small diagram",
   "as a ```mermaid code block (flowchart, sequenceDiagram, stateDiagram-v2, mindmap, timeline or quadrantChart).",
-  "At most one diagram per answer and at most 12 boxes. Short labels in plain words, each label in double quotes.",
+  "At most one diagram per answer and at most 12 boxes. Short labels in plain words. In a flowchart put each label in double quotes; in other diagrams use no quotes.",
   "For a flowchart with more than 4 boxes, draw it top to bottom (flowchart TD).",
   "Put one sentence before the diagram that says what it shows. No diagram for a plain definition.",
 ].join(" ");

@@ -68,3 +68,35 @@ test("a seven-box left-to-right flowchart is drawn top to bottom on a laptop, so
   await main.getByRole("button", { name: "Show as text" }).click();
   await expect(main.locator(".diagram-text")).toContainText("flowchart LR");
 });
+
+async function ask(page: Page, hook: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Your message" }).fill(`show me ${hook} ${Date.now()}`);
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(main.locator(".diagram-svg svg")).toBeVisible({ timeout: 15_000 });
+  return main;
+}
+
+test("on a wide screen a diagram wider than the column stays inside the text column", async ({ page }) => {
+  await page.setViewportSize({ width: 2200, height: 1100 });
+  const main = await ask(page, "[five-diagram]");
+  const edges = await main.locator("[data-highlightable]").last().evaluate((a) => {
+    const fig = a.querySelector("figure.diagram")!.getBoundingClientRect();
+    const col = a.getBoundingClientRect();
+    return [Math.round(fig.left - col.left), Math.round(fig.right - col.right)];
+  });
+  expect(edges).toEqual([0, 0]);
+  await expect(main.locator("figure.diagram.bleed")).toHaveCount(0);
+});
+
+test("a sequence diagram shows names without quote marks, and each name once", async ({ page }) => {
+  const main = await ask(page, "[seq-diagram]");
+  const words = await main.locator(".diagram-svg svg").evaluate((s) => [...s.querySelectorAll("text")].map((t) => t.textContent ?? ""));
+  expect(words.join(" ")).not.toContain('"');
+  expect(words.filter((w) => w.trim() === "Docker")).toHaveLength(1);
+  // Show as text keeps what Claude wrote.
+  await main.getByRole("button", { name: "Show as text" }).click();
+  await expect(main.locator(".diagram-text")).toContainText('"Docker"');
+});

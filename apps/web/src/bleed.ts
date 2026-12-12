@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /**
- * Side-space 1 (11 Dec): a code block, table or diagram spreads into the empty left margin only when its content
+ * Side-space 1 (11 Dec): a code block or table spreads into the empty left margin only when its content
  * does not fit the reading column. Once it has needed the room it keeps it, so it does not jump back and forth.
  */
 export function useBleed<T extends HTMLElement>(needsRoom: (el: T) => boolean) {
@@ -29,9 +29,3 @@ export function useBleed<T extends HTMLElement>(needsRoom: (el: T) => boolean) {
 const overflows = (el: HTMLElement | null) => el !== null && el.scrollWidth > el.clientWidth + 1;
 export const codeNeedsRoom = (el: HTMLElement) => overflows(el.querySelector("pre"));
 export const tableNeedsRoom = (el: HTMLElement) => overflows(el);
-/** A drawn diagram is scaled down to fit; it needs room when its own width is larger than the column. */
-export const diagramNeedsRoom = (el: HTMLElement) => {
-  const svg = el.querySelector<SVGSVGElement>(".diagram-svg svg");
-  const w = svg?.viewBox?.baseVal?.width ?? 0;
-  return w > el.clientWidth - 30;
-};
