@@ -177,6 +177,10 @@ function fakeExtras(question: string): string {
       "After the diagram.",
     );
   }
+  if (question.includes("[wide-diagram]")) {
+    // 12 Dec: seven boxes left to right, too wide to read on a laptop.
+    parts.push([`${FENCE}mermaid`, "flowchart LR", ...["Code commit", "Build image", "Lint and scan image", "Start container", "Run functional tests", "Integration tests", "Push image"].map((t, i, all) => i < all.length - 1 ? `  N${i}["${t}"] --> N${i + 1}["${all[i + 1]}"]` : "").filter(Boolean), FENCE].join("\n"));
+  }
   if (question.includes("[bad-diagram]")) {
     parts.push([`${FENCE}mermaid`, "flowchart LR", "  A[[[ -->", FENCE].join("\n"));
   }

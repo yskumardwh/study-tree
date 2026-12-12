@@ -81,11 +81,29 @@ async function drawWithRetry(id: string, code: string, live: () => boolean): Pro
   }
 }
 
+/** Words in a drawn diagram below this size on screen are hard to read (design review 2.4). */
+const MIN_WORDS_PX = 12;
+const SIDEWAYS = /^(\s*(?:flowchart|graph)\s+)(LR|RL)\b/m;
+
+/** 12 Dec: a left-to-right flowchart that would shrink its words below 12 px is drawn top-to-bottom instead. */
+export function tooSmallSideways(code: string, svg: SVGSVGElement, roomPx: number): boolean {
+  if (!SIDEWAYS.test(code)) return false;
+  const width = svg.viewBox?.baseVal?.width ?? 0;
+  if (!width || !roomPx) return false;
+  const label = svg.querySelector(".nodeLabel, text");
+  const fontPx = label ? parseFloat(getComputedStyle(label).fontSize) || 14 : 14;
+  return fontPx * Math.min(1, roomPx / width) < MIN_WORDS_PX;
+}
+
+export const topToBottom = (code: string) => code.replace(SIDEWAYS, "$1TD");
+
 type State = { kind: "drawing" } | { kind: "drawn"; svg: string } | { kind: "failed"; load: boolean };
 
 export function Diagram({ code }: { code: string }) {
   const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [state, setState] = useState<State>({ kind: "drawing" });
+  const [vertical, setVertical] = useState(false);
+  const drawCode = vertical ? topToBottom(code) : code;
   const [showText, setShowText] = useState(false);
   const [tries, setTries] = useState(0);
   const bigRef = useRef<HTMLDialogElement | null>(null);
@@ -94,7 +112,7 @@ export function Diagram({ code }: { code: string }) {
   useEffect(() => {
     let live = true;
     setState({ kind: "drawing" });
-    drawWithRetry(id, code, () => live)
+    drawWithRetry(id, drawCode, () => live)
       .then((svg) => live && setState({ kind: "drawn", svg }))
       .catch((err: unknown) => {
         document.getElementById(id)?.remove(); // Mermaid can leave a half-drawn element behind
@@ -103,7 +121,18 @@ export function Diagram({ code }: { code: string }) {
     return () => {
       live = false;
     };
-  }, [id, code, tries]);
+  }, [id, drawCode, tries]);
+
+  // After drawing: if a sideways flowchart's words would be too small in the room it has, draw it top-to-bottom.
+  useEffect(() => {
+    if (state.kind !== "drawn" || vertical) return;
+    const frame = requestAnimationFrame(() => {
+      const fig = bleedRef.current;
+      const svg = fig?.querySelector<SVGSVGElement>(".diagram-svg svg");
+      if (fig && svg && tooSmallSideways(code, svg, fig.clientWidth - 24)) setVertical(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [state, vertical, code, bleedRef]);
 
   return (
     <figure className={wide ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>

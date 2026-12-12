@@ -40,3 +40,24 @@ test("when it never loads: a clear message and Try again, which draws it once lo
   await main.getByRole("button", { name: "Try again" }).click();
   await expect(main.getByRole("img", { name: "Diagram" })).toBeVisible({ timeout: 15_000 });
 });
+
+test("a seven-box left-to-right flowchart is drawn top to bottom on a laptop, so its words stay readable", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  const main = page.getByRole("main");
+  const question = `the pipeline [wide-diagram] ${Date.now()}`;
+  await main.getByRole("textbox", { name: "Your message" }).fill(question);
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  const svg = main.locator(".diagram-svg svg");
+  await expect.poll(async () => svg.evaluate((s: SVGSVGElement) => s.viewBox.baseVal.height > s.viewBox.baseVal.width), { timeout: 15_000 }).toBe(true);
+  // The words on screen are 12 px or more.
+  const px = await svg.evaluate((s: SVGSVGElement) => {
+    const label = s.querySelector(".nodeLabel, text")!;
+    return parseFloat(getComputedStyle(label).fontSize) * Math.min(1, s.getBoundingClientRect().width / s.viewBox.baseVal.width);
+  });
+  expect(px).toBeGreaterThanOrEqual(12);
+  // Show as text keeps what Claude wrote.
+  await main.getByRole("button", { name: "Show as text" }).click();
+  await expect(main.locator(".diagram-text")).toContainText("flowchart LR");
+});
