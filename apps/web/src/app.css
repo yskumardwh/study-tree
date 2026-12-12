@@ -10,6 +10,8 @@
   --card: #ffffff;
   --line: #e3e1d9;
   --line-strong: #cfccc2;
+  /* Design review 2.2: the edge of a box you type in (3.1 : 1 on paper, 3.4 : 1 on white). */
+  --edge: #8f8b80;
   --ink: #22272e;
   --ink-soft: #3d434b;
   --muted: #6b7079;
@@ -295,7 +297,7 @@ nav {
 .node-tag {
   flex: none;
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--warn);
 }
 
@@ -862,7 +864,7 @@ nav {
 .hint {
   max-width: calc(var(--column) - var(--gutter));
   margin: 4px auto 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1093,7 +1095,7 @@ nav {
   left: 14px;
   bottom: 10px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   pointer-events: none;
 }
@@ -1193,7 +1195,7 @@ nav {
 .node small {
   display: flex;
   gap: 6px;
-  font: 11px var(--font-ui);
+  font: 12px var(--font-ui);
   color: var(--muted);
 }
 
@@ -1286,7 +1288,7 @@ nav {
 }
 
 .resume small {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #b9bcc2;
 }
 
@@ -1338,7 +1340,7 @@ nav {
 
 .search-btn kbd {
   margin-left: auto;
-  font: 10.5px var(--font-ui);
+  font: 12px var(--font-ui);
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   padding: 0 4px;
@@ -1517,7 +1519,7 @@ nav {
 
 .here-tag {
   flex: none;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #fff;
   background: var(--teal);
@@ -1591,7 +1593,7 @@ nav {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1726,7 +1728,7 @@ nav {
 }
 
 .palette .p-kind {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1739,7 +1741,7 @@ nav {
   margin: 0;
   padding: 8px 16px 10px;
   border-top: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1922,7 +1924,7 @@ nav {
   --s-bg: #1d3832;
   --s-ink: #eef1ea;
   --s-soft: #dfe6e0;
-  --s-muted: #94aaa2;
+  --s-muted: #a3b6af;
   --s-line: #335850;
   --s-hover: #24423b;
   --s-on: #2b4b44;
@@ -2135,7 +2137,7 @@ nav {
   align-items: center;
   gap: 7px;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--s-muted);
   white-space: nowrap;
 }
@@ -2229,7 +2231,7 @@ nav {
   padding: 0;
   background: none;
   border-radius: 0;
-  font: 600 11px var(--font-ui-side);
+  font: 600 12px var(--font-ui-side);
   color: var(--s-mint);
 }
 
@@ -2279,7 +2281,7 @@ nav {
   height: auto;
   border: 0;
   background: none;
-  font: 600 10.5px var(--font-ui-side);
+  font: 600 12px var(--font-ui-side);
   color: #8fa79f;
   outline: 0;
 }
@@ -3274,7 +3276,7 @@ nav {
   border-radius: 999px;
   background: var(--teal);
   color: #fff;
-  font: 600 11.5px var(--font-ui);
+  font: 600 12px var(--font-ui);
 }
 
 .q-sticky-bar .text {
@@ -3573,7 +3575,7 @@ nav {
 }
 
 .twig .more {
-  font: 600 10.5px var(--font-ui);
+  font: 600 12px var(--font-ui);
   color: #4f7f3f;
   margin-left: 2px;
 }
@@ -4360,7 +4362,7 @@ nav {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font: 11.5px var(--font-ui);
+  font: 12px var(--font-ui);
   color: #8a7520;
   cursor: pointer;
 }
@@ -4900,4 +4902,56 @@ nav {
 @media (max-width: 699px) {
   .chat-setup .cs-goal { flex: 1 1 100%; min-width: 0; }
   .chat-setup .cs-goal input { width: auto; flex: 1; min-width: 0; }
+}
+
+/* ---------- Design review 11 Dec, step 1: the phone menu, and contrast ---------- */
+
+/* 1.1 The phone menu fills the screen height (".side { position: relative }" for the resize handle undid it). */
+@media (max-width: 699px) {
+  .side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    height: auto;
+  }
+}
+
+/* 2.1 Hints inside boxes are instructions: 4.7 : 1 on white. */
+::placeholder {
+  color: #6f747c;
+  opacity: 1;
+}
+
+/* 2.2 The edge of every box you type in: 3 : 1 or more. */
+.input .box,
+.rename input,
+.topic-edit input,
+.quiz textarea,
+.q-edit textarea,
+.note-box textarea,
+.chat-setup select,
+.chat-setup input:not([type="checkbox"]),
+.p-form label input,
+.p-form label textarea {
+  border-color: var(--edge);
+}
+
+.input .box:focus-within {
+  border-color: var(--teal);
+}
+
+/* 2.4 Numbers on the highlighter marks: 12 px, dark on yellow (white on yellow was 1.9 : 1). */
+.sn-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  color: var(--ink);
+  font: 700 12px/1 var(--font-ui);
+}
+
+.sn-num {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  color: var(--ink);
+  font: 700 12px/1 var(--font-ui);
 }

@@ -151,7 +151,7 @@ body.sc-open { overflow: hidden; }
 .sc-big.notyet { background: #fff1e0; border-color: var(--sc-notyet); color: #7a3e00; }
 .sc-big.knew { background: #e5f6ea; border-color: var(--sc-knew); color: #1c5a32; }
 .sc-big.plain { background: #fff; border-color: #cfc7b6; color: var(--sc-ink); }
-.sc-big kbd { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 8%); font: 600 11px var(--sc-ui); }
+.sc-big kbd { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 8%); font: 600 12px var(--sc-ui); }
 .sc-big:focus-visible { outline: 3px solid var(--sc-hl); outline-offset: 2px; }
 
 .sc-carry { margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; background: #eef5f2; color: var(--sc-teal); font: 14px var(--sc-ui); }
