@@ -20,10 +20,11 @@ export const DIAGRAM_RULES = [
  * A practice question is a check block, so the app can show it as a card you tap.
  */
 export const BLOCK_RULES = [
-  "You may mark parts of a longer answer as blocks, using fenced code blocks named keyidea, steps, example, watchout or check.",
-  "Use at most three blocks in one answer, and none in a short answer.",
-  "Use a block only when it makes the idea easier to follow; otherwise write normal text.",
-  "A steps block is a numbered list, one step per line. A keyidea block is one or two sentences.",
+  "The app draws these fenced code blocks as designed parts: keyidea, steps, example, watchout and check.",
+  "When an answer will be longer than about 150 words, its first part must be a keyidea block with the main point in one or two sentences.",
+  "Use a steps block for a process or a how-to, an example block for a worked case, and a watchout block for a common mistake or trap.",
+  "Use at most three blocks in one answer, and none in a short answer; everything else is normal text.",
+  "A steps block is a numbered list, one step per line.",
   "A check block has a question, options A) to D) each on its own line, then 'Answer: <letter>' and 'Why: <one sentence>'.",
   "Write any practice question as a check block.",
 ].join(" ");

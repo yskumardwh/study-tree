@@ -757,13 +757,13 @@ describe("personas (11 Dec): who answers, About you, goal", () => {
     for (const persona of BUILT_IN_PERSONAS) {
       for (const branch of [false, true]) {
         const prompt = buildSystemPrompt({ persona, branch });
-        expect(prompt).toContain("fenced code blocks named keyidea, steps, example, watchout or check");
+        expect(prompt).toContain("fenced code blocks as designed parts: keyidea, steps, example, watchout and check");
         expect(prompt).toContain("Write any practice question as a check block.");
         expect(prompt.includes("Do not add practice questions, quizzes or study tips here unless the learner asks for them.")).toBe(branch);
       }
     }
-    expect(coach.how).toContain("When the answer taught a topic, end with one practice question; not after a plan");
-    expect(coach.how).not.toContain("End with one practice question");
+    expect(coach.how).toContain("End with one practice question only when the answer taught a topic. Do not add one to a study plan");
+    expect(coach.how).not.toContain("End with one practice question, and give its answer only after the learner replies.");
     expect(coach.how).toContain("not under a separate Tips heading");
   });
 
