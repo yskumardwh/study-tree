@@ -15,6 +15,7 @@ const MAX_TWIGS = 40;
 const W = 236;
 const PAD = 14;
 const STEP = 17;
+const MAX_GAP = 46;
 
 interface Twig { thread: Thread; level: number; x0: number; y0: number; x: number; y: number }
 
@@ -29,12 +30,19 @@ export function MiniTree(props: {
   onMap?: (() => void) | undefined;
 }) {
   const [label, setLabel] = useState<string | null>(null);
+  const clear = () => setLabel(null);
   const total = props.items.reduce((n, it) => n + it.branches.length, 0);
   if (total === 0) return null;
 
   const n = props.items.length;
-  const gap = n > 1 ? (W - PAD * 2) / (n - 1) : 0;
-  const xOf = (i: number) => (n > 1 ? PAD + i * gap : W / 2);
+  // How far right a question's twigs reach, so the last ones stay inside the card.
+  const reachOf = (t: Thread, level: number, k: number): number =>
+    9 + (level === 1 ? k * 7 : 0) + Math.max(0, ...(props.nested?.get(t.id) ?? []).map((c, j) => reachOf(c, level + 1, j)));
+  const reach = Math.max(0, ...props.items.flatMap((it) => it.branches.map((b, k) => reachOf(b, 1, k))));
+  // A short chat stays short: at most MAX_GAP between dots, from the left.
+  const room = W - PAD * 2 - reach - 6;
+  const gap = n > 1 ? Math.min(MAX_GAP, room / (n - 1)) : 0;
+  const xOf = (i: number) => PAD + i * gap;
 
   // Twigs first, to know how tall the drawing must be.
   const twigs: Twig[] = [];
@@ -54,6 +62,12 @@ export function MiniTree(props: {
   const dy = -top;
 
   const here = props.openBranchId;
+  // With nothing pointed at, the label says where you are.
+  const hereTwig = here ? twigs.find((t) => t.thread.id === here) : undefined;
+  const hereItem = props.items.find((it) => it.question.id === props.readingId);
+  const hereText = hereTwig
+    ? `You are in: ${branchName(hereTwig.thread)}`
+    : hereItem ? `You are at question ${hereItem.number}` : "\u00a0";
   const key = (e: KeyboardEvent, go: () => void) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -92,6 +106,8 @@ export function MiniTree(props: {
               onKeyDown={(e) => key(e, () => props.onJump(it.question.id))}
               onMouseEnter={() => setLabel(name)}
               onFocus={() => setLabel(name)}
+              onMouseLeave={clear}
+              onBlur={clear}
             >
               {on && <circle cx={xOf(i)} cy={dy} r={8} className="mt-ring" />}
               <circle cx={xOf(i)} cy={dy} r={n > 30 ? 3 : 4.5} className={on ? "mt-q here" : "mt-q"} />
@@ -114,6 +130,8 @@ export function MiniTree(props: {
               onKeyDown={(e) => key(e, () => props.onOpenBranch(t.thread))}
               onMouseEnter={() => setLabel(name)}
               onFocus={() => setLabel(name)}
+              onMouseLeave={clear}
+              onBlur={clear}
             >
               {on && <circle cx={t.x} cy={t.y + dy} r={7} className="mt-ring" />}
               <circle cx={t.x} cy={t.y + dy} r={3.6} fill={TWIG[(t.level - 1) % TWIG.length]} />
@@ -123,7 +141,7 @@ export function MiniTree(props: {
         })}
       </svg>
       <p className="mt-label">
-        {label ?? (twigs.length >= MAX_TWIGS ? "Open map to see all" : " ")}
+        {label ?? (twigs.length >= MAX_TWIGS ? "Open map to see all" : hereText)}
       </p>
     </div>
   );
