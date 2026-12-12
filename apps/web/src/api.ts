@@ -8,6 +8,7 @@ import {
   CreatedConversation,
   HealthResponse,
   KeyPointsResponse,
+  NoteResponse,
   RevisionResponse,
   SearchResponse,
   StreamEvent,
@@ -68,6 +69,14 @@ export const api = {
     getJson(`/api/threads/${id}/quiz/check`, CheckQuizResponse, jsonBody("POST", { items })),
   markRevised: (id: string) => getJson(`/api/threads/${id}/revised`, ThreadResponse, { method: "POST" }),
   revision: () => getJson("/api/revision", RevisionResponse),
+  /** Main page E: your notes (no Claude calls). */
+  addNote: (messageId: string, note: { start: number; end: number; quote: string; body: string }) =>
+    getJson(`/api/messages/${messageId}/notes`, NoteResponse, jsonBody("POST", note)),
+  editNote: (id: string, body: string) => getJson(`/api/notes/${id}`, NoteResponse, jsonBody("PATCH", { body })),
+  deleteNote: async (id: string) => {
+    const res = await fetch(`/api/notes/${id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+  },
 };
 
 /**

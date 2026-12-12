@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { branchName, DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type RevisionItem, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, DRAW_IT_QUESTION, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -46,6 +46,14 @@ const toThread = (r: ThreadRow): Thread => ({
 });
 const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
   threadId: r.thread_id, points: r.points, fromMessageId: r.from_message_id, createdAt: r.created_at.toISOString(),
+});
+interface NoteRow {
+  id: string; conversation_id: string; message_id: string; start_at: number; end_at: number;
+  quote: string; body: string; created_at: Date; updated_at: Date;
+}
+const toNote = (r: NoteRow): Note => ({
+  id: r.id, conversationId: r.conversation_id, messageId: r.message_id, start: r.start_at, end: r.end_at,
+  quote: r.quote, body: r.body, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
 });
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
@@ -222,6 +230,100 @@ export class Store {
         ? { threadId: r.id, points: r.k_points, fromMessageId: r.k_from, createdAt: r.k_created.toISOString() }
         : null,
     }));
+  }
+
+  /** Main page B: tokens saved for one chat (answers in every thread, plus key points), per model. */
+  async usage(conversationId: string): Promise<Usage[]> {
+    const res = await this.db.query<{ model: string | null; input_tokens: number; output_tokens: number }>(
+      `SELECT model, sum(i)::int AS input_tokens, sum(o)::int AS output_tokens FROM (
+         SELECT m.model, coalesce(m.input_tokens, 0) AS i, coalesce(m.output_tokens, 0) AS o
+           FROM messages m JOIN threads t ON t.id = m.thread_id
+          WHERE t.conversation_id = $1 AND (m.input_tokens IS NOT NULL OR m.output_tokens IS NOT NULL)
+         UNION ALL
+         SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0)
+           FROM key_points k JOIN threads t ON t.id = k.thread_id
+          WHERE t.conversation_id = $1 AND (k.input_tokens IS NOT NULL OR k.output_tokens IS NOT NULL)
+       ) u GROUP BY model ORDER BY model`,
+      [conversationId],
+    );
+    return res.rows.map((r) => ({ model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens }));
+  }
+
+  /** Main page E: notes. */
+  async listNotes(conversationId: string): Promise<Note[]> {
+    const res = await this.db.query<NoteRow>(
+      "SELECT * FROM notes WHERE conversation_id = $1 ORDER BY created_at, id",
+      [conversationId],
+    );
+    return res.rows.map(toNote);
+  }
+
+  async addNote(input: { conversationId: string; messageId: string; start: number; end: number; quote: string; body: string }): Promise<Note> {
+    const res = await this.db.query<NoteRow>(
+      `INSERT INTO notes (id, conversation_id, message_id, start_at, end_at, quote, body)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [randomUUID(), input.conversationId, input.messageId, input.start, input.end, input.quote, input.body],
+    );
+    return toNote(res.rows[0]!);
+  }
+
+  async editNote(id: string, body: string): Promise<Note | null> {
+    const res = await this.db.query<NoteRow>(
+      "UPDATE notes SET body = $2, updated_at = now() WHERE id = $1 RETURNING *",
+      [id, body],
+    );
+    return res.rows[0] ? toNote(res.rows[0]) : null;
+  }
+
+  async deleteNote(id: string): Promise<boolean> {
+    const res = await this.db.query("DELETE FROM notes WHERE id = $1", [id]);
+    return (res.affectedRows ?? 0) > 0;
+  }
+
+  /** Every note, newest first, with its chat and the question it was written under (Revision page). */
+  async noteItems(): Promise<NoteItem[]> {
+    const res = await this.db.query<NoteRow & { c_title: string; c_emoji: string | null; question: string | null }>(
+      `SELECT n.*, c.title AS c_title, c.emoji AS c_emoji,
+         (SELECT q.content FROM messages q WHERE q.thread_id = a.thread_id AND q.role = 'user' AND q.created_at <= a.created_at
+           ORDER BY q.created_at DESC, q.id DESC LIMIT 1) AS question
+       FROM notes n JOIN conversations c ON c.id = n.conversation_id JOIN messages a ON a.id = n.message_id
+       ORDER BY n.created_at DESC`,
+    );
+    return res.rows.map((r) => ({ ...toNote(r), conversationTitle: r.c_title, emoji: r.c_emoji, question: r.question }));
+  }
+
+  /** Main page A/D: an answer with a branch (that has messages) or a note on it is kept: redo would lose them. */
+  async hasBranchesOrNotes(messageId: string): Promise<boolean> {
+    const res = await this.db.query<{ yes: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM threads t WHERE t.anchor->>'messageId' = $1
+                        AND EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id))
+            OR EXISTS (SELECT 1 FROM notes WHERE message_id = $1) AS yes`,
+      [messageId],
+    );
+    return res.rows[0]!.yes;
+  }
+
+  /** Main page A/D: removes an answer (and any empty branch opened on it) before it is asked again. */
+  async deleteAnswer(messageId: string): Promise<void> {
+    await this.db.query("DELETE FROM threads WHERE anchor->>'messageId' = $1", [messageId]);
+    await this.db.query("DELETE FROM messages WHERE id = $1 AND role = 'assistant'", [messageId]);
+  }
+
+  /** Main page D: a chat still named after the words you changed takes the new words. */
+  async retitleAfterEdit(conversationId: string, before: string, after: string): Promise<void> {
+    await this.db.query(
+      "UPDATE conversations SET title = $3 WHERE id = $1 AND title_source = 'auto' AND title = $2",
+      [conversationId, titleFrom(before), titleFrom(after)],
+    );
+  }
+
+  /** Main page D: your question, changed. */
+  async editQuestion(messageId: string, content: string): Promise<Message> {
+    const res = await this.db.query<MessageRow>(
+      "UPDATE messages SET content = $2 WHERE id = $1 AND role = 'user' RETURNING *",
+      [messageId, content],
+    );
+    return toMessage(res.rows[0]!);
   }
 
   /** A branch is named after the learner's first question in it (F3), unless they renamed it already. */

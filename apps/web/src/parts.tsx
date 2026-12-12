@@ -1,11 +1,105 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type Thread } from "@study-tree/contracts";
 import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
-import type { Message, Thread } from "@study-tree/contracts";
 import { AnswerText } from "./AnswerText.tsx";
+import { dollarsOf, dollarsText, tokensText } from "./cost.ts";
+import { AnswerNotes } from "./notes.tsx";
 
 const hasDiagram = (text: string) => /```mermaid\b/.test(text);
+
+/** Side-space 3: words put into a one-click question, cut to about 60 characters at a space. */
+export function shortQuote(q: string): string {
+  const s = q.replace(/\s+/g, " ").trim();
+  if (s.length <= 60) return s;
+  const cut = s.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${space > 30 ? cut.slice(0, space) : cut}…`;
+}
+
+/**
+ * Main page A (11 Dec): one-click questions under an answer. The latest answer is "your last answer";
+ * an older one is named by its question (or, for a "yes", by how the answer starts).
+ */
+export function answerTools(latest: boolean, question: string | undefined, answer: string) {
+  const which = latest
+    ? "your last answer"
+    : question && !isSmallTalk(question)
+      ? `your answer to “${shortQuote(question)}”`
+      : `your answer that starts “${shortQuote(gistOf(answer))}”`;
+  return {
+    simpler: `Explain ${which} more simply.`,
+    example: `Give me a simple example for ${which}.`,
+    draw: latest ? DRAW_IT_QUESTION : `Draw a small diagram of ${which}.`,
+  };
+}
+
+/** One answer's tokens, and its rough cost when the price is known. */
+function answerCost(m: Message): { text: string; title: string } | null {
+  if (m.inputTokens === null && m.outputTokens === null) return null;
+  const usage = [{ model: m.model, inputTokens: m.inputTokens ?? 0, outputTokens: m.outputTokens ?? 0 }];
+  const d = dollarsOf(usage);
+  const tokens = tokensText(usage[0]!.inputTokens + usage[0]!.outputTokens);
+  return {
+    text: d === null ? `${tokens} tokens` : `${tokens} tokens · ${dollarsText(d)}`,
+    title: `This answer: sent ${usage[0]!.inputTokens.toLocaleString()} tokens (your question and the chat so far), got ${usage[0]!.outputTokens.toLocaleString()} back.`,
+  };
+}
+
+function FoldIcon() {
+  return (
+    <svg className="fold-ic" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Main page D: change your last question and ask it again. */
+function EditQuestion(props: { initial: string; onAsk: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(props.initial);
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text]);
+  useLayoutEffect(() => {
+    ref.current?.focus();
+    ref.current?.setSelectionRange(props.initial.length, props.initial.length);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const ask = () => {
+    if (text.trim()) props.onAsk(text.trim());
+  };
+  return (
+    <form className="q-edit" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+      <textarea
+        ref={ref}
+        aria-label="Edit your question"
+        value={text}
+        rows={1}
+        maxLength={20000}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            ask();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            props.onCancel();
+          }
+        }}
+      />
+      <div className="q-edit-actions">
+        <span className="q-edit-hint">The answer below is replaced.</span>
+        <button type="button" className="q-edit-cancel" onClick={props.onCancel}>Cancel</button>
+        <button type="submit" className="q-edit-ask" disabled={!text.trim()}>Ask again</button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * The messages of one thread, plus the answer still streaming in.
@@ -22,16 +116,31 @@ export function MessageList(props: {
   highlightable?: boolean;
   /** Fix 5: "Try again" for the last question when it got no answer. */
   onRetry?: (message: Message) => void;
-  /** Item 13: "Draw it" under the latest answer when it has no diagram. */
+  /** Item 13: "Draw it" under the latest answer when it has no diagram (a branch; the main chat has the answer tools). */
   onDrawIt?: () => void;
-  /** A (11 Dec): the latest answer ends with an offer; one click asks for it. */
+  /** A (11 Dec): the latest answer ends with an offer; one click asks for it. Main page A: the answer tools ask too. */
   onReply?: (request: string) => void;
   /** Long chats 1a: questions folded to one line (their answers are not shown). */
   folded?: Set<string>;
   onUnfold?: (questionId: string) => void;
   /** Part 1 (11 Dec, evening): fold any question by hand. */
   onFold?: (questionId: string) => void;
+  /** Main page A and D: ask the last question again (changed first, for an edit); its answer is replaced. */
+  onRedo?: (question: Message, content?: string) => void;
+  /** Answers that keep their place because a branch or a note hangs on them: no "Answer again" or Edit. */
+  kept?: Set<string>;
+  /** Main page C: the one-time tip on branching, under the latest answer. */
+  tip?: boolean;
+  onCloseTip?: () => void;
+  /** Main page E: your notes, per answer. */
+  notesByMessage?: Map<string, Note[]>;
+  onEditNote?: (note: Note, body: string) => Promise<void>;
+  onDeleteNote?: (note: Note) => Promise<void>;
+  onShowNote?: (note: Note) => void;
 }) {
+  const [showGreetings, setShowGreetings] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const ctxOf = (m: Message) => {
     const ctx = props.highlightable === true ? replyContext(props.messages, m.id) : null;
     return ctx ? <span className="q-ctx"> → {ctx}</span> : null;
@@ -40,6 +149,26 @@ export function MessageList(props: {
   const main = props.highlightable === true;
   const lastAnswer = [...props.messages].reverse().find((m) => m.role === "assistant");
   const lastIsAnswer = props.messages.at(-1)?.role === "assistant";
+  const lastQuestion = [...props.messages].reverse().find((m) => m.role === "user");
+  // Main page fix 2: greetings before the first real question fold into one faint line (numbers stay the same).
+  // Not when a branch or a note hangs on one of their answers, and not when there is no real question yet.
+  const firstReal = main ? props.messages.findIndex((m) => m.role === "user" && !isSmallTalk(m.content)) : -1;
+  const before = firstReal > 0 ? props.messages.slice(0, firstReal) : [];
+  const greetCount = before.filter((m) => m.role === "user").length;
+  const greetable = greetCount > 0 && before.every((m) => m.role === "user" ||
+    ((props.branchesByMessage?.get(m.id)?.length ?? 0) === 0 && (props.notesByMessage?.get(m.id)?.length ?? 0) === 0));
+  const greetHidden = greetable && !showGreetings;
+  const greetLine = greetable ? (
+    <button
+      type="button"
+      className="greet-line"
+      aria-expanded={showGreetings}
+      title={showGreetings ? "Fold the greetings back to one line" : "Show the greetings"}
+      onClick={() => setShowGreetings((s) => !s)}
+    >
+      {greetCount} {greetCount === 1 ? "greeting" : "greetings"} · {showGreetings ? "hide" : "show"}
+    </button>
+  ) : null;
   let number = 0;
   return (
     <>
@@ -47,6 +176,10 @@ export function MessageList(props: {
         const next = props.messages[i + 1];
         const unanswered = m.role === "user" && (next === undefined ? !busy : next.role === "user");
         if (m.role === "user") number += 1;
+        if (greetable && i < firstReal) {
+          if (greetHidden) return i === 0 ? <div key="greet" className="greet">{greetLine}</div> : null;
+        }
+        const lead = greetable && i === 0 ? <div key="greet" className="greet">{greetLine}</div> : null;
         const branches = props.branchesByMessage?.get(m.id) ?? [];
         const prev = props.messages[i - 1];
         if (m.role === "assistant" && prev?.role === "user" && props.folded?.has(prev.id)) return null;
@@ -54,119 +187,208 @@ export function MessageList(props: {
           const answer = next?.role === "assistant" ? next : undefined;
           const sideChats = answer ? (props.branchesByMessage?.get(answer.id) ?? []) : [];
           return (
-            <article key={m.id} id={`msg-${m.id}`} className="msg user folded" aria-label="Your message">
-              <h2 className="q">
-                <button
-                  type="button"
-                  className="unfold"
-                  aria-expanded="false"
-                  title="Show this question and its answer"
-                  onClick={() => props.onUnfold?.(m.id)}
-                >
-                  <span className="q-num"><span className="sr-only">Question </span>{number}</span>
-                  <span className="q-text">{m.content}{ctxOf(m)}</span>
-                  {answer && <span className="gist">{gistOf(answer.content)}</span>}
-                  <span className="chev" aria-hidden="true">▸</span>
-                </button>
-              </h2>
-              {sideChats.length > 0 && (
-                <div className="fold-branches">
-                  {sideChats.slice(0, 2).map((b) => (
-                    <button key={b.id} type="button" className="fold-chip" onClick={() => props.onOpenBranch?.(b)}>
-                      <span className="leaf-ic" aria-hidden="true" />
-                      Branch: {branchName(b)}
-                    </button>
-                  ))}
-                  {sideChats.length > 2 && (
-                    <button type="button" className="fold-chip more" onClick={() => props.onUnfold?.(m.id)}>
-                      +{sideChats.length - 2} more
-                    </button>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        }
-        return (
-          <article
-            key={m.id}
-            id={`msg-${m.id}`}
-            className={`msg ${m.role}${main && m.role === "user" && number === 1 ? " first" : ""}${main && m.role === "user" && props.onFold ? " can-fold" : ""}`}
-            aria-label={m.role === "user" ? "Your message" : "Answer"}
-          >
-            {main && m.role === "user" && props.onFold && !(busy && next === undefined) && (
-              <button
-                type="button"
-                className="fold-q"
-                aria-label={`Fold question ${number}`}
-                title="Fold this question and its answer to one line"
-                onClick={() => props.onFold?.(m.id)}
-              >
-                <span aria-hidden="true">˅</span> Fold
-              </button>
-            )}
-            <div className="who">{m.role === "user" ? "You" : "AI"}</div>
-            {m.role === "user" ? (
-              <>
-                {main ? (
-                  <h2 className="q">
+            <Fragment key={m.id}>
+              {lead}
+              <article id={`msg-${m.id}`} className="msg user folded" aria-label="Your message">
+                <h2 className="q">
+                  <button
+                    type="button"
+                    className="unfold"
+                    aria-expanded="false"
+                    title="Show this question and its answer"
+                    onClick={() => props.onUnfold?.(m.id)}
+                  >
                     <span className="q-num"><span className="sr-only">Question </span>{number}</span>
                     <span className="q-text">{m.content}{ctxOf(m)}</span>
-                  </h2>
-                ) : (
-                  <p className="bq">{m.content}</p>
-                )}
-                {unanswered && (
-                  <p className="no-answer">
-                    No answer.
-                    {next === undefined && props.onRetry && (
-                      <button type="button" onClick={() => props.onRetry?.(m)}>Try again</button>
-                    )}
-                  </p>
-                )}
-              </>
-            ) : (
-              <div className="answer">
-                <div
-                  data-highlightable={main && !m.id.startsWith("local-") ? "" : undefined}
-                  data-message-id={m.id}
-                >
-                  <AnswerText text={m.content} drawDiagrams />
-                </div>
-                {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
-                {(() => {
-                  const latest = !busy && lastIsAnswer && m === lastAnswer && m.status === "complete";
-                  const offer = latest && props.onReply ? offerOf(m.content) : null;
-                  return offer ? (
-                    <button
-                      type="button"
-                      className="reply-offer"
-                      title={`Ask: ${offerAsRequest(offer)}`}
-                      onClick={() => props.onReply?.(offerAsRequest(offer))}
-                    >
-                      <span className="ro-yes">Yes</span>
-                      <span className="ro-text">{offerAsRequest(offer).replace(/\.$/, "")}</span>
-                    </button>
-                  ) : null;
-                })()}
-                {(branches.length > 0 ||
-                  (props.onDrawIt && !busy && lastIsAnswer && m === lastAnswer && m.status === "complete" && !hasDiagram(m.content))) && (
-                  <div className="after">
-                    {branches.map((b) => (
-                      <button key={b.id} type="button" className="branch-note" onClick={() => props.onOpenBranch?.(b)}>
+                    {answer && <span className="gist">{gistOf(answer.content)}</span>}
+                    <span className="chev" aria-hidden="true">▸</span>
+                  </button>
+                </h2>
+                {sideChats.length > 0 && (
+                  <div className="fold-branches">
+                    {sideChats.slice(0, 2).map((b) => (
+                      <button key={b.id} type="button" className="fold-chip" onClick={() => props.onOpenBranch?.(b)}>
+                        <span className="leaf-ic" aria-hidden="true" />
                         Branch: {branchName(b)}
                       </button>
                     ))}
-                    {props.onDrawIt && !busy && lastIsAnswer && m === lastAnswer && m.status === "complete" && !hasDiagram(m.content) && (
-                      <button type="button" className="draw-it" title="Ask for a diagram of this answer" onClick={props.onDrawIt}>
-                        Draw it
+                    {sideChats.length > 2 && (
+                      <button type="button" className="fold-chip more" onClick={() => props.onUnfold?.(m.id)}>
+                        +{sideChats.length - 2} more
                       </button>
                     )}
                   </div>
                 )}
-              </div>
-            )}
-          </article>
+              </article>
+            </Fragment>
+          );
+        }
+        const answerAfter = m.role === "user" && next?.role === "assistant" ? next : undefined;
+        const canEdit = main && m.role === "user" && props.onRedo !== undefined && !busy && m === lastQuestion &&
+          !m.id.startsWith("local-") && !(answerAfter && props.kept?.has(answerAfter.id));
+        const canFold = main && m.role === "user" && props.onFold !== undefined && !(busy && next === undefined);
+        const latest = m.role === "assistant" && !busy && lastIsAnswer && m === lastAnswer;
+        const notes = props.notesByMessage?.get(m.id) ?? [];
+        const cost = m.role === "assistant" ? answerCost(m) : null;
+        const tools = main && m.role === "assistant" && !busy && !m.id.startsWith("local-") &&
+          (m.status === "complete" || (latest && m.status === "interrupted"))
+          ? answerTools(latest, prev?.role === "user" ? prev.content : undefined, m.content)
+          : null;
+        const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !props.kept?.has(m.id);
+        return (
+          <Fragment key={m.id}>
+            {lead}
+            <article
+              id={`msg-${m.id}`}
+              className={`msg ${m.role}${main && m.role === "user" && number === 1 ? " first" : ""}${canFold ? " can-fold" : ""}${canEdit ? " can-edit" : ""}${latest ? " latest" : ""}`}
+              aria-label={m.role === "user" ? "Your message" : "Answer"}
+            >
+              {(canFold || canEdit) && editing !== m.id && (
+                <div className="q-tools">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="edit-q"
+                      aria-label="Edit your last question"
+                      title="Change your question and ask it again"
+                      onClick={() => setEditing(m.id)}
+                    >
+                      <span aria-hidden="true">✎</span> Edit
+                    </button>
+                  )}
+                  {canFold && (
+                    <button
+                      type="button"
+                      className="fold-q"
+                      aria-label={`Fold question ${number}`}
+                      title="Fold this question and its answer to one line"
+                      onClick={() => props.onFold?.(m.id)}
+                    >
+                      <FoldIcon /> Fold
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="who">{m.role === "user" ? "You" : "AI"}</div>
+              {m.role === "user" ? (
+                <>
+                  {main && editing === m.id && canEdit ? (
+                    <div className="q editing">
+                      <span className="q-num"><span className="sr-only">Question </span>{number}</span>
+                      <EditQuestion
+                        initial={m.content}
+                        onCancel={() => setEditing(null)}
+                        onAsk={(text) => {
+                          setEditing(null);
+                          props.onRedo?.(m, text);
+                        }}
+                      />
+                    </div>
+                  ) : main ? (
+                    <h2 className="q">
+                      <span className="q-num"><span className="sr-only">Question </span>{number}</span>
+                      <span className="q-text">{m.content}{ctxOf(m)}</span>
+                    </h2>
+                  ) : (
+                    <p className="bq">{m.content}</p>
+                  )}
+                  {unanswered && (
+                    <p className="no-answer">
+                      No answer.
+                      {next === undefined && props.onRetry && (
+                        <button type="button" onClick={() => props.onRetry?.(m)}>Try again</button>
+                      )}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="answer">
+                  <div
+                    data-highlightable={main && !m.id.startsWith("local-") ? "" : undefined}
+                    data-message-id={m.id}
+                  >
+                    <AnswerText text={m.content} drawDiagrams />
+                  </div>
+                  {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
+                  {(() => {
+                    const offer = latest && m.status === "complete" && props.onReply ? offerOf(m.content) : null;
+                    return offer ? (
+                      <button
+                        type="button"
+                        className="reply-offer"
+                        title={`Ask: ${offerAsRequest(offer)}`}
+                        onClick={() => props.onReply?.(offerAsRequest(offer))}
+                      >
+                        <span className="ro-yes">Yes</span>
+                        <span className="ro-text">{offerAsRequest(offer).replace(/\.$/, "")}</span>
+                      </button>
+                    ) : null;
+                  })()}
+                  {notes.length > 0 && props.onEditNote && props.onDeleteNote && (
+                    <AnswerNotes notes={notes} onEdit={props.onEditNote} onDelete={props.onDeleteNote} onShow={props.onShowNote} />
+                  )}
+                  {(branches.length > 0 || (!main && props.onDrawIt && latest && m.status === "complete" && !hasDiagram(m.content))) && (
+                    <div className="after">
+                      {branches.map((b) => (
+                        <button key={b.id} type="button" className="branch-note" onClick={() => props.onOpenBranch?.(b)}>
+                          Branch: {branchName(b)}
+                        </button>
+                      ))}
+                      {!main && props.onDrawIt && latest && m.status === "complete" && !hasDiagram(m.content) && (
+                        <button type="button" className="draw-it" title="Ask for a diagram of this answer" onClick={props.onDrawIt}>
+                          Draw it
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {tools && (
+                    <div className={latest ? "a-tools" : "a-tools older"} role="group" aria-label="Answer tools">
+                      <button
+                        type="button"
+                        title="Copy this answer as Markdown"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(m.content).then(() => {
+                            setCopied(m.id);
+                            window.setTimeout(() => setCopied((c) => (c === m.id ? null : c)), 1500);
+                          }).catch(() => undefined);
+                        }}
+                      >
+                        {copied === m.id ? "Copied" : "Copy answer"}
+                      </button>
+                      {m.status === "complete" && props.onReply && (
+                        <>
+                          <button type="button" className="ask" title={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
+                            Simpler
+                          </button>
+                          <button type="button" className="ask" title={`Ask: ${tools.example}`} onClick={() => props.onReply?.(tools.example)}>
+                            Example
+                          </button>
+                          {!hasDiagram(m.content) && (
+                            <button type="button" className="ask draw-it" title={`Ask: ${tools.draw}`} onClick={() => props.onReply?.(tools.draw)}>
+                              Draw it
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {canRedo && prev?.role === "user" && (
+                        <button type="button" title="Ask the same question again; this answer is replaced" onClick={() => props.onRedo?.(prev)}>
+                          Answer again
+                        </button>
+                      )}
+                      {cost && <span className="a-cost" title={cost.title}>{cost.text}</span>}
+                    </div>
+                  )}
+                  {latest && props.tip && (
+                    <div className="tip" role="note">
+                      <span className="tip-ic" aria-hidden="true">💡</span>
+                      <span><b>Tip:</b> select any words in an answer to ask about just that part. It opens a branch beside the chat.</span>
+                      <button type="button" className="tip-x" aria-label="Close tip" title="Don't show this again" onClick={props.onCloseTip}>✕</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          </Fragment>
         );
       })}
       {props.streaming !== null && (

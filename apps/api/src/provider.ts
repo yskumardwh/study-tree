@@ -106,7 +106,9 @@ export class FakeProvider implements ChatProvider {
       if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
       yield i === 0 ? word : ` ${word}`;
     }
-    return { model: null, inputTokens: null, outputTokens: null };
+    // Made-up counts (model "fake", no price), so the cost meter has something to show in tests.
+    const input = 50 + Math.ceil(context.turns.reduce((n, t) => n + t.content.length, 0) / 4);
+    return { model: "fake", inputTokens: input, outputTokens: words.length * 2 };
   }
 
   async nameChat(question: string): Promise<ChatName> {

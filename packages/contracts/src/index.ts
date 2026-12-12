@@ -73,16 +73,56 @@ export type ConversationList = z.infer<typeof ConversationList>;
 export const CreatedConversation = z.object({ conversation: Conversation, mainThread: Thread });
 export type CreatedConversation = z.infer<typeof CreatedConversation>;
 
+/** Main page E (11 Dec): your own note on words in a main-chat answer. */
+export const Note = z.object({
+  id: z.string(),
+  conversationId: z.string(),
+  messageId: z.string(),
+  start: z.number().int().min(0),
+  end: z.number().int().min(1),
+  quote: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Note = z.infer<typeof Note>;
+export const CreateNoteBody = z.object({
+  start: z.number().int().min(0),
+  end: z.number().int().min(1),
+  quote: z.string().min(1).max(2000),
+  body: z.string().trim().min(1).max(2000),
+});
+export type CreateNoteBody = z.infer<typeof CreateNoteBody>;
+export const EditNoteBody = z.object({ body: z.string().trim().min(1).max(2000) });
+export type EditNoteBody = z.infer<typeof EditNoteBody>;
+export const NoteResponse = z.object({ note: Note });
+export type NoteResponse = z.infer<typeof NoteResponse>;
+
+/** Main page B (11 Dec): tokens saved for this chat (answers in every thread, and key points), per model. */
+export const Usage = z.object({
+  model: z.string().nullable(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+});
+export type Usage = z.infer<typeof Usage>;
+
 export const ConversationDetail = z.object({
   conversation: Conversation,
   mainThread: Thread,
   messages: z.array(Message),
   branches: z.array(Thread),
+  usage: z.array(Usage),
+  notes: z.array(Note),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
-/** Either a new question, or "try again" for the last question that got no answer. */
+/**
+ * A new question; "try again" for the last question that got no answer; or (main page A and D, 11 Dec) "redo":
+ * the last question asked again, its answer replaced. With content, the question is changed first (edit).
+ * Redo comes first: a plain object would match the others and drop redoMessageId.
+ */
 export const SendMessageBody = z.union([
+  z.object({ redoMessageId: z.string().min(1), content: z.string().trim().min(1).max(20_000).optional() }),
   z.object({ content: z.string().trim().min(1).max(20_000) }),
   z.object({ retryMessageId: z.string().min(1) }),
 ]);
@@ -189,7 +229,14 @@ export const RevisionItem = z.object({
   firstAnswer: z.string().nullable(),
 });
 export type RevisionItem = z.infer<typeof RevisionItem>;
-export const RevisionResponse = z.object({ items: z.array(RevisionItem) });
+/** Main page E: a note on the Revision page, with the chat and the question it belongs to. */
+export const NoteItem = Note.extend({
+  conversationTitle: z.string(),
+  emoji: z.string().nullable(),
+  question: z.string().nullable(),
+});
+export type NoteItem = z.infer<typeof NoteItem>;
+export const RevisionResponse = z.object({ items: z.array(RevisionItem), notes: z.array(NoteItem) });
 export type RevisionResponse = z.infer<typeof RevisionResponse>;
 
 /** B, Test me (11 Dec): three short questions from a branch's key points; your replies checked in one call. */

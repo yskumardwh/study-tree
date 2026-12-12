@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DRAW_IT_QUESTION, type Anchor, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { type Anchor, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -14,7 +14,10 @@ import { SearchPalette } from "./SearchPalette.tsx";
 import { StudyCards, type CardsSource } from "./StudyCards.tsx";
 import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
 import { buildOutline, visibleOutline } from "./outline.ts";
-import { Composer, MessageList } from "./parts.tsx";
+import { Composer, MessageList, shortQuote } from "./parts.tsx";
+import { usageDetail, usageText, addUsage } from "./cost.ts";
+import { NoteBox } from "./notes.tsx";
+import { locate } from "./marks.ts";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
 
@@ -25,6 +28,10 @@ interface Open {
   mainThread: Thread;
   messages: Message[];
   branches: Thread[];
+  /** Main page B: tokens so far, per model. */
+  usage: Usage[];
+  /** Main page E: your notes in this chat. */
+  notes: Note[];
 }
 
 interface OpenBranch {
@@ -43,13 +50,6 @@ function savedSideWidth(): number {
 /** Item 10: below this width a branch hides the sidebar while it is open, to give the chat room. */
 const ROOMY = 1360;
 /** Side-space 3: one-click questions on a highlight. The words go into the question, so the branch's name says what it is about. */
-function shortQuote(q: string): string {
-  const s = q.replace(/\s+/g, " ").trim();
-  if (s.length <= 60) return s;
-  const cut = s.slice(0, 60);
-  const space = cut.lastIndexOf(" ");
-  return `${space > 30 ? cut.slice(0, space) : cut}…`;
-}
 export const QUICK_QUESTIONS = [
   { label: "Explain simply", ask: (q: string) => `Explain “${shortQuote(q)}” in simple words.` },
   { label: "Give an example", ask: (q: string) => `Give me a simple example of “${shortQuote(q)}”.` },
@@ -57,6 +57,10 @@ export const QUICK_QUESTIONS = [
 ];
 
 const TEXT_SIZE = "study-tree:text-size";
+/** Main page C: the branching tip was closed (or you made a branch), so it is not shown again. */
+const TIP_DONE = "study-tree:tip-branch";
+/** Main page E: notes sit beside the answer when the space left of the column is at least this wide. */
+const NOTE_ROOM = 270;
 
 /** Item 6 (UI pass 2): below this width the layout is the phone one. */
 const PHONE = "(max-width: 699px)";
@@ -139,6 +143,12 @@ export function App() {
   // A: the peek beside a highlight's leaves.
   const [peek, setPeek] = useState<Peek | null>(null);
   const [revision, setRevision] = useState<RevisionItem[] | null>(null);
+  const [revNotes, setRevNotes] = useState<NoteItem[]>([]);
+  // Main page C, E, fix 1.
+  const [tipDone, setTipDone] = useState(() => localStorage.getItem(TIP_DONE) === "1");
+  const [noteDraft, setNoteDraft] = useState<PendingHighlight | null>(null);
+  const [notesSide, setNotesSide] = useState(false);
+  const [menu, setMenu] = useState(false);
   const phone = usePhone();
   const [winW, setWinW] = useState(() => window.innerWidth);
   useEffect(() => {
@@ -205,6 +215,8 @@ export function App() {
     setActionError(null);
     closeBranch();
     setPending(null);
+    setNoteDraft(null);
+    setMenu(false);
     setRenaming(null);
     const detail = await api.getConversation(id);
     if (seq !== navSeq.current) return;
@@ -233,7 +245,10 @@ export function App() {
   }, []);
 
   const refreshRevision = useCallback(() => {
-    api.revision().then((r) => setRevision(r.items)).catch(() => undefined);
+    api.revision().then((r) => {
+      setRevision(r.items);
+      setRevNotes(r.notes);
+    }).catch(() => undefined);
   }, []);
 
   const refreshActivity = useCallback(() => {
@@ -420,6 +435,60 @@ export function App() {
   }, [open, view, mainStreaming, sideHidden, branch === null, phone, folded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => clearMarks, []);
 
+  // Main page E: the words each note is on get a dotted underline.
+  useEffect(() => {
+    if (!("highlights" in CSS)) return;
+    const box = msgsRef.current;
+    if (view !== "chat" || !box || !open || open.notes.length === 0) {
+      CSS.highlights.delete("note-marks");
+      return;
+    }
+    const ranges: Range[] = [];
+    for (const n of open.notes) {
+      const answer = box.querySelector<HTMLElement>(`[data-highlightable][data-message-id="${CSS.escape(n.messageId)}"]`);
+      const range = answer && locate(answer, n.start, n.end, n.quote);
+      if (range) ranges.push(range);
+    }
+    CSS.highlights.set("note-marks", new Highlight(...ranges));
+  }, [open, view, mainStreaming, folded, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if ("highlights" in CSS) CSS.highlights.delete("note-marks");
+  }, []);
+
+  // Main page E: is there room for notes on the left of the column?
+  useEffect(() => {
+    const box = msgsRef.current;
+    const col = colRef.current;
+    if (!box || !col) return;
+    const measure = () => setNotesSide(col.getBoundingClientRect().left - box.getBoundingClientRect().left >= NOTE_ROOM);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [margin?.colX, view, page, largeText, open?.conversation.id, phone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fix 1: the "⋯" menu closes on a click outside it, or Esc.
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenu(false);
+        menuRef.current?.querySelector<HTMLButtonElement>(".more-btn")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [menu]);
+
   // 8a: remember where you are in this chat (and which branch is open).
   useEffect(() => {
     if (!open || open.messages.length === 0) return;
@@ -478,6 +547,14 @@ export function App() {
     const id = branch?.thread.anchor?.messageId;
     return fullOutline.find((it) => it.answer?.id === id)?.number ?? null;
   }, [fullOutline, branch?.thread.anchor?.messageId]);
+
+  /** Main page E: notes per answer; answers with a branch or a note keep their place (no "Answer again", no Edit). */
+  const notesByMessage = useMemo(() => {
+    const map = new Map<string, Note[]>();
+    for (const n of open?.notes ?? []) map.set(n.messageId, [...(map.get(n.messageId) ?? []), n]);
+    return map;
+  }, [open?.notes]);
+  const kept = useMemo(() => new Set([...branchesByMessage.keys(), ...notesByMessage.keys()]), [branchesByMessage, notesByMessage]);
 
   /** Fix 3: a new selection that overlaps a branch's highlight offers that branch. */
   const existingForPending = useMemo(() => {
@@ -593,7 +670,7 @@ export function App() {
     setRenaming(null);
     setView("chat");
     const p = api.createConversation().then((created) => {
-      const fresh: Open = { ...created, messages: [], branches: [] };
+      const fresh: Open = { ...created, messages: [], branches: [], usage: [], notes: [] };
       if (seq === navSeq.current) {
         setOpen(fresh);
         localStorage.setItem(LAST_CHAT, created.conversation.id);
@@ -621,13 +698,30 @@ export function App() {
       onUser: (m) => setOpen((o) => (o && mine(o) ? { ...o, messages: withMessage(o.messages, m) } : o)),
       onAnswer: (m, conversation) => {
         setOpen((o) =>
-          o && mine(o) ? { ...o, conversation: conversation ?? o.conversation, messages: withMessage(o.messages, m) } : o,
+          o && mine(o)
+            ? { ...o, conversation: conversation ?? o.conversation, messages: withMessage(o.messages, m), usage: addUsage(o.usage, m) }
+            : o,
         );
         if (conversation && m.status === "complete") void nameIfNeeded(conversation).then(() => refreshList());
       },
     });
     await refreshList();
     refreshActivity();
+  }
+
+  /** Main page A and D: ask the last question again (changed first, for an edit). Its answer is replaced. */
+  async function redoMain(question: Message, content?: string) {
+    if (!open) return;
+    const chatId = open.conversation.id;
+    const at = open.messages.findIndex((m) => m.id === question.id);
+    if (at < 0) return;
+    setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: o.messages.slice(0, at + 1) } : o));
+    await sendMain(content !== undefined && content !== question.content
+      ? { redoMessageId: question.id, content }
+      : { redoMessageId: question.id });
+    // If the server said no (say a branch was just made on it), the old answer comes back from here.
+    const detail = await api.getConversation(chatId).catch(() => null);
+    if (detail) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: detail.messages, usage: detail.usage, notes: detail.notes } : o));
   }
 
   function replaceBranchThread(t: Thread) {
@@ -645,8 +739,10 @@ export function App() {
         setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: t, messages: withMessage(b.messages, m) } : b));
         replaceBranchThread(t);
       },
-      onAnswer: (m) =>
-        setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b)),
+      onAnswer: (m) => {
+        setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b));
+        setOpen((o) => (o && o.branches.some((t) => t.id === tid) ? { ...o, usage: addUsage(o.usage, m) } : o));
+      },
     });
     await refreshList();
     refreshActivity();
@@ -668,7 +764,67 @@ export function App() {
     const { messageId, start, end, quote } = pending;
     setPending(null);
     window.getSelection()?.removeAllRanges();
+    closeTip();
     await startBranch({ messageId, start, end, quote }, quick);
+  }
+
+  /** Main page C: the tip is shown until you close it or make your first branch. */
+  function closeTip() {
+    localStorage.setItem(TIP_DONE, "1");
+    setTipDone(true);
+  }
+
+  /** Main page E: start a note on the selected words. */
+  function startNote() {
+    if (!pending) return;
+    setNoteDraft(pending);
+    setPending(null);
+  }
+
+  async function saveNote(body: string) {
+    if (!noteDraft || !open) return;
+    const chatId = open.conversation.id;
+    const { note } = await api.addNote(noteDraft.messageId, { start: noteDraft.start, end: noteDraft.end, quote: noteDraft.quote, body });
+    setOpen((o) => (o && o.conversation.id === chatId ? { ...o, notes: [...o.notes, note] } : o));
+    setNoteDraft(null);
+    window.getSelection()?.removeAllRanges();
+    refreshRevision();
+  }
+
+  async function editNote(n: Note, body: string) {
+    const { note } = await api.editNote(n.id, body);
+    setOpen((o) => (o ? { ...o, notes: o.notes.map((x) => (x.id === note.id ? note : x)) } : o));
+    refreshRevision();
+  }
+
+  async function deleteNote(n: Note) {
+    await api.deleteNote(n.id);
+    setOpen((o) => (o ? { ...o, notes: o.notes.filter((x) => x.id !== n.id) } : o));
+    refreshRevision();
+  }
+
+  /** Main page E: the words a note is on light up for a moment. */
+  function showNote(n: Note) {
+    const answer = msgsRef.current?.querySelector<HTMLElement>(`[data-highlightable][data-message-id="${CSS.escape(n.messageId)}"]`);
+    const range = answer && locate(answer, n.start, n.end, n.quote);
+    if (range) flashRange(range);
+  }
+
+  /** Main page E: from the Revision page to the note's answer. */
+  async function openNote(n: NoteItem) {
+    setPage("chat");
+    setView("chat");
+    if (n.conversationId !== open?.conversation.id) {
+      await openConversation(n.conversationId);
+      reveal(n.conversationId, n.messageId);
+    } else revealIfFolded(n.conversationId, n.messageId);
+    // Two frames: the chat (and an answer that was folded) is drawn first.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = document.getElementById(`msg-${n.messageId}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      flashElement(el);
+    }));
   }
 
   /** 2a/2b: a new branch on the same words as another. */
@@ -783,6 +939,8 @@ export function App() {
   // Fix 3 (11 Dec): the same count as the numbers and the side list.
   const questions = questionIds.length;
   const branchCount = open?.branches.length ?? 0;
+  /** Main page B: this chat's tokens and rough cost. */
+  const chatCost = open ? usageText(open.usage) : null;
   const empty = !open || open.messages.length === 0;
   const shellClass = [
     "shell", sideHidden && !phone && "no-side", branch && (marginOn ? "margin-branch" : "with-branch"), drawer && "drawer-open",
@@ -893,7 +1051,8 @@ export function App() {
                 </button>
               </header>
             )}
-            <RevisionPage items={revision} onOpen={(i, quiz) => void openFromRevision(i, quiz)} onChanged={changedOnRevision}
+            <RevisionPage items={revision} notes={revNotes} onOpenNote={(n) => void openNote(n)}
+              onOpen={(i, quiz) => void openFromRevision(i, quiz)} onChanged={changedOnRevision}
               onCards={(name, items) => setCards({ kind: "topic", name, items })} />
           </>
         ) : (
@@ -925,7 +1084,7 @@ export function App() {
             ) : (
               <>
                 {open?.conversation.emoji && <span className="h-emo" aria-hidden="true">{open.conversation.emoji}</span>}
-                <h1>{open?.conversation.title ?? "Study tree"}</h1>
+                <h1 title={open?.conversation.title}>{open?.conversation.title ?? "Study tree"}</h1>
                 {open && (
                   <button type="button" className="icon" aria-label="Rename chat" title="Rename chat" onClick={() => setRenaming(open.conversation.title)}>
                     ✎
@@ -937,41 +1096,119 @@ export function App() {
                     {branchCount === 1 ? "branch" : "branches"}
                   </span>
                 )}
-                <span className="head-break" aria-hidden="true" />
-                {phone && cardsButton}
-                {open && folded.size > 0 && (
-                  <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
-                    {folded.size} folded · Unfold all
-                  </button>
-                )}
-                {open && olderOpen && (
-                  <button type="button" className="fold-all" onClick={foldOlder} title="Fold all but the last two questions">
-                    Fold older
-                  </button>
+                {open && chatCost && (
+                  <span className="head-cost" title={usageDetail(open.usage)}>{chatCost}</span>
                 )}
               </>
             )}
           </div>
-          {!phone && (
-            <button
-              type="button"
-              className="text-size"
-              aria-pressed={largeText}
-              title={largeText ? "Normal text size" : "Larger text"}
-              onClick={() => setLargeText((l) => !l)}
-            >
-              <span aria-hidden="true">A<span>A</span></span>
-              <span className="sr-only">Large text</span>
-            </button>
-          )}
-          {!phone && cardsButton}
-          {open && (
-            <div className="view-toggle" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>Chat</button>
-              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
-            </div>
-          )}
+          <div className="head-tools">
+            {!phone && (
+              <button
+                type="button"
+                className="text-size wide-only"
+                aria-pressed={largeText}
+                title={largeText ? "Normal text size" : "Larger text"}
+                onClick={() => setLargeText((l) => !l)}
+              >
+                <span aria-hidden="true">A<span>A</span></span>
+                <span className="sr-only">Large text</span>
+              </button>
+            )}
+            {cardsButton && <span className="wide-only">{cardsButton}</span>}
+            {open && !phone && (
+              <div className="view-toggle" role="group" aria-label="View">
+                <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>Chat</button>
+                <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
+              </div>
+            )}
+            {open && (
+              <div className="more" ref={menuRef}>
+                <button
+                  type="button"
+                  className="more-btn"
+                  aria-label="Chat options"
+                  aria-haspopup="menu"
+                  aria-expanded={menu}
+                  title="Text size, study cards, rename, what this chat used"
+                  onClick={() => setMenu((m) => !m)}
+                >
+                  <span aria-hidden="true">⋯</span>
+                </button>
+                {menu && (
+                  <div className="more-menu" role="menu" aria-label="Chat options">
+                    {phone && (
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={view === "map"}
+                        onClick={() => {
+                          setView((v) => (v === "map" ? "chat" : "map"));
+                          setMenu(false);
+                        }}
+                      >
+                        Map view
+                      </button>
+                    )}
+                    {!phone && (
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={largeText}
+                        onClick={() => {
+                          setLargeText((l) => !l);
+                          setMenu(false);
+                        }}
+                      >
+                        Larger text
+                      </button>
+                    )}
+                    {questions > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenu(false);
+                          setCards({ kind: "chat", conversation: open.conversation, messages: open.messages, branches: open.branches });
+                        }}
+                      >
+                        Study cards
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        setRenaming(open.conversation.title);
+                      }}
+                    >
+                      Rename chat
+                    </button>
+                    <p className="more-cost">
+                      This chat: {chatCost ?? "nothing used yet"}
+                      <small>{usageDetail(open.usage)}</small>
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </header>
+        {open && view === "chat" && (folded.size > 0 || olderOpen) && (
+          <div className="fold-bar">
+            {folded.size > 0 && (
+              <button type="button" className="fold-all" onClick={unfoldAll} title="Show every question and answer">
+                {folded.size} folded · Unfold all
+              </button>
+            )}
+            {olderOpen && (
+              <button type="button" className="fold-all" onClick={foldOlder} title="Fold all but the last two questions">
+                Fold older
+              </button>
+            )}
+          </div>
+        )}
 
         {view === "map" && open ? (
           <ChatMap
@@ -984,7 +1221,7 @@ export function App() {
         ) : (
           <>
             <div
-              className={markHover ? "msgs on-mark" : "msgs"}
+              className={`msgs${markHover ? " on-mark" : ""}${notesSide ? " notes-side" : ""}`}
               aria-live="polite"
               ref={msgsRef}
               title={markHover ? `Open branch: ${markHover}` : undefined}
@@ -1022,8 +1259,15 @@ export function App() {
                   branchesByMessage={branchesByMessage}
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
-                  onDrawIt={() => void sendMain({ content: DRAW_IT_QUESTION })}
                   onReply={(request) => void sendMain({ content: request })}
+                  onRedo={(q, content) => void redoMain(q, content)}
+                  kept={kept}
+                  tip={!tipDone && (open?.branches.length ?? 0) === 0}
+                  onCloseTip={closeTip}
+                  notesByMessage={notesByMessage}
+                  onEditNote={editNote}
+                  onDeleteNote={deleteNote}
+                  onShowNote={showNote}
                   highlightable
                   folded={folded}
                   onUnfold={(id) => open && reveal(open.conversation.id, id)}
@@ -1051,7 +1295,9 @@ export function App() {
 
             <Composer
               label="Your message"
-              placeholder="Ask a question"
+              placeholder={!phone && open?.messages.some((m) => m.role === "assistant")
+                ? "Ask a question, or select words above to branch"
+                : "Ask a question"}
               hint
               busy={mainStreaming !== null}
               onSend={(text) => void sendMain({ content: text })}
@@ -1114,6 +1360,21 @@ export function App() {
 
       <SearchPalette open={searching} recent={conversations} onClose={() => setSearching(false)} onPick={(h) => void pickHit(h)} />
 
+      {noteDraft && (
+        <div
+          className="note-float"
+          role="dialog"
+          aria-label="New note"
+          style={{
+            top: Math.max(8, Math.min(noteDraft.top + 70, window.innerHeight - 230)),
+            left: winW < 760 ? 12 : Math.min(Math.max(noteDraft.left - 160, 12), winW - 340),
+          }}
+        >
+          <p className="note-float-quote">Your note on “{shortQuote(noteDraft.quote)}”</p>
+          <NoteBox initial="" saveLabel="Save note" onSave={saveNote} onCancel={() => setNoteDraft(null)} />
+        </div>
+      )}
+
       {pending && (
         <div className="ask-float" style={{ top: pending.top, left: winW < 760 ? winW / 2 : Math.min(Math.max(pending.left, 290), winW - 290) }}>
           {existingForPending && (
@@ -1133,6 +1394,15 @@ export function App() {
             onClick={() => void askAboutHighlight()}
           >
             Ask about this
+          </button>
+          <button
+            type="button"
+            className="ghost note-add"
+            title="Write your own note on these words"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={startNote}
+          >
+            Add a note
           </button>
           {!existingForPending &&
             QUICK_QUESTIONS.map((q) => (

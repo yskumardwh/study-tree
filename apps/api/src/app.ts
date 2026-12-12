@@ -10,6 +10,9 @@ import {
   RenameConversationBody,
   SearchResponse,
   CreateBranchBody,
+  CreateNoteBody,
+  EditNoteBody,
+  NoteResponse,
   CreatedConversation,
   HealthResponse,
   KeyPointsResponse,
@@ -50,7 +53,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     if (!found) return reply.code(404).send({ error: "Conversation not found" });
     const messages = await store.listMessages(found.mainThread.id);
     const branches = await store.listBranches(found.conversation.id);
-    return ConversationDetail.parse({ ...found, messages, branches });
+    const [usage, notes] = await Promise.all([store.usage(found.conversation.id), store.listNotes(found.conversation.id)]);
+    return ConversationDetail.parse({ ...found, messages, branches, usage, notes });
   });
 
   /** Rename (kept for good), pick an emoji, pin (UX review item 2, UI pass 2 item 8c). */
@@ -212,7 +216,34 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   });
 
   /** Step 5 (F6): the revision page. */
-  app.get("/api/revision", async () => RevisionResponse.parse({ items: await store.revisionItems() }));
+  app.get("/api/revision", async () =>
+    RevisionResponse.parse({ items: await store.revisionItems(), notes: await store.noteItems() }));
+
+  /** Main page E: your note on words in a main-chat answer. */
+  app.post<{ Params: { messageId: string } }>("/api/messages/:messageId/notes", async (req, reply) => {
+    const parsed = CreateNoteBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A note must be 1 to 2,000 characters." });
+    const message = await store.getMessage(req.params.messageId);
+    const thread = message && await store.getThread(message.threadId);
+    if (!message || !thread || message.role !== "assistant" || thread.kind !== "main") {
+      return reply.code(404).send({ error: "Answer not found" });
+    }
+    const note = await store.addNote({ conversationId: thread.conversationId, messageId: message.id, ...parsed.data });
+    return reply.code(201).send(NoteResponse.parse({ note }));
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/notes/:id", async (req, reply) => {
+    const parsed = EditNoteBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A note must be 1 to 2,000 characters." });
+    const note = await store.editNote(req.params.id, parsed.data.body);
+    if (!note) return reply.code(404).send({ error: "Note not found" });
+    return NoteResponse.parse({ note });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/notes/:id", async (req, reply) => {
+    if (!(await store.deleteNote(req.params.id))) return reply.code(404).send({ error: "Note not found" });
+    return reply.code(204).send();
+  });
 
   /**
    * Send a question and stream the answer as server-sent events.
@@ -228,7 +259,25 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     let history = await store.listMessages(thread.id);
     let question: string;
     let retried: Message | null = null;
-    if ("retryMessageId" in parsed.data) {
+    if ("redoMessageId" in parsed.data) {
+      // Main page A and D: the last question asked again (changed first, for an edit); its answer is replaced.
+      const redoId = parsed.data.redoMessageId;
+      const at = history.findIndex((m) => m.id === redoId);
+      const asked = history[at];
+      const after = history.slice(at + 1);
+      if (at < 0 || !asked || asked.role !== "user" || after.length > 1 || (after[0] && after[0].role !== "assistant")) {
+        return reply.code(400).send({ error: "Only the last question can be asked again." });
+      }
+      if (after[0] && (await store.hasBranchesOrNotes(after[0].id))) {
+        return reply.code(409).send({ error: "This answer has branches or notes, so it is kept. Ask a new question instead." });
+      }
+      if (after[0]) await store.deleteAnswer(after[0].id);
+      const content = parsed.data.content;
+      retried = content !== undefined && content !== asked.content ? await store.editQuestion(asked.id, content) : asked;
+      if (retried !== asked && thread.kind === "main") await store.retitleAfterEdit(thread.conversationId, asked.content, retried.content);
+      question = retried.content;
+      history = history.slice(0, at);
+    } else if ("retryMessageId" in parsed.data) {
       // Try again (fix 5): only the thread's last message, and only a question with no answer after it.
       const last = history.at(-1);
       if (!last || last.id !== parsed.data.retryMessageId || last.role !== "user") {

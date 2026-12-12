@@ -11,7 +11,8 @@ test("ask a question, see the streamed answer, and find it again after reload", 
   await page.getByRole("textbox", { name: "Your message" }).fill(question);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
-  await expect(page.getByRole("article", { name: "Your message" }).last()).toHaveText(`YouQuestion 1${question}`);
+  await expect(page.getByRole("article", { name: "Your message" }).last().getByRole("heading", { level: 2 }))
+    .toHaveText(`Question 1${question}`);
   await expect(page.getByRole("article", { name: "Answer" }).last()).toContainText(`Fake answer to: ${question}`);
 
   // The chat is named after the first question (F3), in the header and the sidebar.

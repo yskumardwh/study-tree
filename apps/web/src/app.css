@@ -3973,3 +3973,530 @@ nav {
   border-radius: 2px 2px 0 0;
 }
 .rev-cards-btn { margin-left: auto; font-size: 12.5px; }
+
+/* ================= Main page (11 Dec, night): fixes 1-3, A answer tools, B cost, C tip, D edit, E notes ================= */
+
+/* Fix 1: the header measures itself. When it is narrow, Text size and Study cards move into "⋯"; the name keeps its room. */
+.head {
+  container-type: inline-size;
+}
+
+.head-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wide-only {
+  display: inline-flex;
+}
+
+@container (max-width: 860px) {
+  .wide-only { display: none; }
+}
+
+@container (max-width: 700px) {
+  .head-meta { display: none; }
+}
+
+@container (max-width: 560px) {
+  .head-cost { display: none; }
+}
+
+/* B: what this chat used. */
+.head-cost {
+  flex: none;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  padding: 2px 9px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.more {
+  position: relative;
+}
+
+.more-btn {
+  width: 32px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.more-btn:hover,
+.more-btn[aria-expanded="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 6px;
+  box-shadow: 0 12px 30px rgb(34 39 46 / 16%);
+}
+
+.more-menu button {
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 7px 10px;
+  text-align: left;
+  font: 14px var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.more-menu button:hover,
+.more-menu button:focus-visible {
+  background: var(--teal-soft);
+}
+
+.more-menu button[aria-checked="true"]::after {
+  content: " ✓";
+  color: var(--teal);
+}
+
+.more-cost {
+  margin: 4px 0 0;
+  border-top: 1px solid var(--line);
+  padding: 8px 10px 4px;
+  font: 600 13px var(--font-ui);
+  color: var(--teal-ink);
+}
+
+.more-cost small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Fix 1: the fold buttons get their own slim line under the header. */
+.fold-bar {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 24px;
+}
+
+.fold-bar .fold-all {
+  margin-left: 0;
+}
+
+/* Fix 3: a drawn arrow, not the letter v. */
+.fold-ic {
+  width: 10px;
+  height: 10px;
+  vertical-align: -1px;
+}
+
+/* D: Edit sits with Fold at the top right of your last question. */
+.q-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+}
+
+.q-tools .fold-q {
+  position: static;
+}
+
+.msg.user.can-edit .q {
+  padding-right: 150px;
+}
+
+.edit-q {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  padding: 3px 8px;
+  font: 600 12px var(--font-ui);
+  color: var(--teal);
+  cursor: pointer;
+}
+
+.edit-q:hover,
+.edit-q:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+
+.q.editing {
+  padding: 10px 12px;
+}
+
+.q-edit textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 1px solid var(--teal);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--teal-soft);
+}
+
+.q-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font: 400 var(--size-s) var(--font-ui);
+}
+
+.q-edit-hint {
+  flex: 1;
+  color: var(--muted);
+}
+
+.q-edit-actions button {
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--card);
+  padding: 5px 12px;
+  font: 600 13px var(--font-ui);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.q-edit-actions .q-edit-ask {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+
+.q-edit-actions .q-edit-ask:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Fix 2: greetings before the first real question, as one faint line. */
+.greet {
+  margin: 0 0 12px;
+}
+
+.greet-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: var(--size-s) var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.greet-line::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.greet-line:hover {
+  color: var(--ink);
+}
+
+/* A: tools under an answer. Always on the latest; on older answers when you point at them. */
+.a-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  font-family: var(--font-ui);
+}
+
+.a-tools button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 3px 11px;
+  font: 600 12.5px var(--font-ui);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.a-tools button.ask {
+  color: var(--teal-ink);
+}
+
+.a-tools button:hover {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.a-tools.older {
+  visibility: hidden;
+}
+
+.msg.assistant:hover .a-tools.older {
+  visibility: visible;
+}
+
+.a-cost {
+  margin-left: auto;
+  font-size: var(--size-s);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: default;
+}
+
+@media (hover: none) {
+  .a-tools.older { display: none; }
+}
+
+/* C: how to branch, once. */
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0 4px;
+  border: 1px solid var(--hl-edge);
+  border-radius: 8px;
+  background: var(--hl-soft);
+  padding: 9px 12px;
+  font: var(--size-m)/1.45 var(--font-ui);
+  color: #4a3d00;
+}
+
+.tip-ic {
+  flex: none;
+}
+
+.tip-x {
+  flex: none;
+  margin-left: auto;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #7a6400;
+  cursor: pointer;
+}
+
+.tip-x:hover {
+  background: #ffe9a0;
+}
+
+/* E: your notes. Under the answer, or beside it on the left when there is room. */
+::highlight(note-marks) {
+  text-decoration: underline dotted #c9a21a 2px;
+  text-underline-offset: 3px;
+}
+
+.a-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0 6px;
+}
+
+.msgs.notes-side .msg.assistant {
+  position: relative;
+}
+
+.msgs.notes-side .a-notes {
+  position: absolute;
+  top: 4px;
+  right: calc(100% + var(--gutter) + 18px);
+  width: 210px;
+  flex-direction: column;
+  margin: 0;
+}
+
+.note-card {
+  width: 230px;
+  border: 1px solid #ecd77a;
+  border-radius: 3px 3px 3px 12px;
+  background: #fff7c2;
+  padding: 8px 11px 7px;
+  font: 13.5px/1.45 var(--font-ui);
+  color: #3f3400;
+  box-shadow: 2px 3px 0 #efe2a2;
+}
+
+.msgs.notes-side .note-card {
+  width: auto;
+}
+
+.note-quote {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font: 11.5px var(--font-ui);
+  color: #8a7520;
+  cursor: pointer;
+}
+
+.note-body {
+  margin: 3px 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b5a10;
+}
+
+.note-actions button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 12px var(--font-ui);
+  color: #7a6400;
+  cursor: pointer;
+}
+
+.note-actions button:hover {
+  text-decoration: underline;
+}
+
+.note-actions .note-del {
+  color: var(--error);
+}
+
+.note-card:not(:hover):not(:focus-within) .note-actions {
+  opacity: 0.55;
+}
+
+.note-box textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #d9c26a;
+  border-radius: 6px;
+  background: #fffdf0;
+  padding: 7px 9px;
+  font: 13.5px/1.45 var(--font-ui);
+  color: var(--ink);
+  outline: none;
+}
+
+.note-box textarea:focus {
+  border-color: #c9a21a;
+  box-shadow: 0 0 0 3px #fff0b3;
+}
+
+.note-box-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.note-box-actions button {
+  border: 1px solid #d9c26a;
+  border-radius: 6px;
+  background: #fffdf0;
+  padding: 4px 11px;
+  font: 600 12.5px var(--font-ui);
+  color: #5c4d00;
+  cursor: pointer;
+}
+
+.note-box-actions .note-save {
+  border-color: #b8901a;
+  background: #e8c03a;
+  color: #2b2300;
+}
+
+.note-box-actions .note-save:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.note-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--error);
+}
+
+/* The box for a new note, under the words you selected. */
+.note-float {
+  position: fixed;
+  z-index: 45;
+  width: 320px;
+  border: 1px solid #ecd77a;
+  border-radius: 10px;
+  background: #fff7c2;
+  padding: 10px 12px 12px;
+  box-shadow: 0 12px 30px rgb(34 39 46 / 18%);
+}
+
+.note-float-quote {
+  margin: 0 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12.5px var(--font-ui);
+  color: #6b5a10;
+}
+
+/* E on the Revision page. */
+.rev-note {
+  background: #fffbe0;
+  border-color: #ecd77a;
+}
+
+.rev-note-quote {
+  margin: 0;
+  font: 12.5px var(--font-ui);
+  color: #8a7520;
+}
+
+.rev-note-body {
+  margin: 6px 0 8px;
+  font: 15px/1.5 var(--font-read);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 699px) {
+  .fold-bar { padding: 5px 16px; }
+  .msg.user.can-edit .q { padding-right: 16px; padding-top: 40px; }
+  .note-float { width: calc(100vw - 24px); }
+}
+
+/* D: while you edit, the box takes the whole strip (Edit and Fold are hidden). */
+.msg.user.can-edit .q.editing {
+  padding-right: 12px;
+}

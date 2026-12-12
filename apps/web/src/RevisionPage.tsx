@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { branchName } from "./names.ts";
-import type { KeyPoints, RevisionItem, Thread } from "@study-tree/contracts";
+import type { KeyPoints, NoteItem, RevisionItem, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { ago } from "./places.ts";
 
@@ -20,6 +20,9 @@ const NO_TOPIC = "No topic yet";
 
 export function RevisionPage(props: {
   items: RevisionItem[] | null;
+  /** Main page E: your notes, newest first. */
+  notes: NoteItem[];
+  onOpenNote: (note: NoteItem) => void;
   onOpen: (item: RevisionItem, quiz?: boolean) => void;
   /** E: a topic as study cards. */
   onCards: (topic: string, items: RevisionItem[]) => void;
@@ -169,6 +172,28 @@ export function RevisionPage(props: {
           </div>
         </section>
       ))}
+
+      {!dueOnly && props.notes.length > 0 && (
+        <section className="rev-group rev-notes" aria-label="Your notes">
+          <h2>Your notes <small>{props.notes.length}</small></h2>
+          <div className="rev-cards">
+            {props.notes.map((n) => (
+              <article key={n.id} className="rev-card rev-note" aria-label={`Note: ${n.body.slice(0, 40)}`}>
+                <p className="rev-note-quote">on “{n.quote.length > 90 ? `${n.quote.slice(0, 88).trimEnd()}…` : n.quote}”</p>
+                <p className="rev-note-body">{n.body}</p>
+                <p className="rev-from">
+                  <span aria-hidden="true">{n.emoji ?? "📄"}</span> {n.conversationTitle}
+                  {n.question ? <> · {n.question.length > 60 ? `${n.question.slice(0, 58).trimEnd()}…` : n.question}</> : null}
+                </p>
+                <footer>
+                  <span className="rev-when">Written {ago(Date.parse(n.createdAt))}</span>
+                  <button type="button" className="open-btn" onClick={() => props.onOpenNote(n)}>Open in chat</button>
+                </footer>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

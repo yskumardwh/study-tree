@@ -77,6 +77,24 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE threads ADD COLUMN title_source TEXT NOT NULL DEFAULT 'auto' CHECK (title_source IN ('auto','user'));
     `,
   },
+  {
+    // Main page E (11 Dec): your own notes on words in a main-chat answer. They go when the answer goes.
+    id: 5,
+    sql: `
+      CREATE TABLE notes (
+        id               TEXT PRIMARY KEY,
+        conversation_id  TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        message_id       TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        start_at         INTEGER NOT NULL,
+        end_at           INTEGER NOT NULL,
+        quote            TEXT NOT NULL,
+        body             TEXT NOT NULL,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX notes_conversation_idx ON notes (conversation_id);
+    `,
+  },
 ];
 
 export type Db = PGlite;

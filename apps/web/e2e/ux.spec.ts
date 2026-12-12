@@ -92,8 +92,8 @@ test("6: code blocks show their language and copy the code; highlight positions 
   await ask(page, `code please [code] ${Date.now()}`);
   const main = page.getByRole("main");
   await expect(main.locator(".code-bar")).toContainText("python");
-  await main.getByRole("button", { name: "Copy" }).click();
-  await expect(main.getByRole("button", { name: "Copied" })).toBeVisible();
+  await main.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(main.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('print("hello")');
 
   // A branch from the words after the code block is found again after a reload.
@@ -139,7 +139,8 @@ test("13: Draw it asks for a diagram of the latest answer", async ({ page }) => 
   await main.getByRole("button", { name: "Draw it" }).click();
   await expect(main.getByRole("heading", { level: 2, name: /Draw a small diagram of your last answer/ })).toBeVisible();
   await expect(main.getByRole("img", { name: "Diagram" }).locator("svg")).toBeVisible({ timeout: 15_000 });
-  await expect(main.getByRole("button", { name: "Draw it" })).toHaveCount(0); // that answer has a diagram
+  // That answer has a diagram. (Main page A: older answers have their own tools when you point at them.)
+  await expect(main.locator(".msg.assistant.latest").getByRole("button", { name: "Draw it" })).toHaveCount(0);
 });
 
 test("9: the message box starts one line high, grows, and Send is grey when empty", async ({ page }) => {

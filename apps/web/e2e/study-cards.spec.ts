@@ -239,7 +239,9 @@ test("v2: on a phone, tappable dots in place of the tree, and swipe moves", asyn
   const stamp = Date.now();
   await ask(page, `phone cards ${stamp}`);
   await ask(page, `phone again ${stamp}`);
-  await page.getByRole("button", { name: "Study cards" }).click();
+  // Main page fix 1: on a phone, Study cards is in the "⋯" menu.
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Study cards" }).click();
   await expect(count(page)).toHaveText("3 cards");
   await expect(cards(page).locator(".sc-tree")).toBeHidden();
   const dots = cards(page).getByRole("group", { name: "Cards" }).getByRole("button");

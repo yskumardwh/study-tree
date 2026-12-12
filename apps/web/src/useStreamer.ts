@@ -10,8 +10,9 @@ export interface StreamHandlers {
 }
 
 /** Adds a message to a list unless it is already there ("try again" sends back the same question). */
+/** Adds a message, or puts the newer copy in its place (an edited question comes back with the same id). */
 export function withMessage(list: Message[], m: Message): Message[] {
-  return list.some((x) => x.id === m.id) ? list : [...list, m];
+  return list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? m : x)) : [...list, m];
 }
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {

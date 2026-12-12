@@ -188,7 +188,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(4); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source
+    expect(res.rows[0]?.n).toBe(5); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes
   });
 
   it("titles long questions to 60 characters", () => {
@@ -624,5 +624,92 @@ describe("Test me (11 Dec, idea B)", () => {
       payload: { items: [{ question: questions[0], reply: "I highlighted fake" }, { question: questions[1], reply: "" }] } });
     expect(res.json().results.map((r: { verdict: string }) => r.verdict)).toEqual(["right", "wrong"]);
     expect((await app.inject({ method: "POST", url: `/api/threads/${thread.id}/quiz/check`, payload: { items: [] } })).statusCode).toBe(400);
+  });
+});
+
+describe("main page (11 Dec): redo, edit, notes, usage", () => {
+  async function chatWithAnswer(app: ReturnType<typeof buildApp>, question = "what is RAG") {
+    const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: question } });
+    const [q, a] = await store.listMessages(mainThread.id);
+    return { mainThread, conversation, q: q!, a: a! };
+  }
+
+  it("asks the last question again and replaces its answer", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, q, a } = await chatWithAnswer(app);
+    const res = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
+    const events = parseEvents(res.payload);
+    expect(events[0]).toMatchObject({ type: "user", message: { id: q.id, content: "what is RAG" } });
+    const saved = await store.listMessages(mainThread.id);
+    expect(saved.map((m) => `${m.role}:${m.content}`)).toEqual(["user:what is RAG", "assistant:Fake answer to: what is RAG"]);
+    expect(saved[1]!.id).not.toBe(a.id);
+  });
+
+  it("edits the last question, then answers the new words", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, q } = await chatWithAnswer(app, "what is RGA");
+    const res = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`,
+      payload: { redoMessageId: q.id, content: "what is RAG" } });
+    const events = parseEvents(res.payload);
+    expect(events[0]).toMatchObject({ type: "user", message: { id: q.id, content: "what is RAG" } });
+    // The chat was named after the typo; it takes the new words.
+    expect(events.at(-1)).toMatchObject({ type: "done", conversation: { title: "what is RAG" } });
+    const saved = await store.listMessages(mainThread.id);
+    expect(saved.map((m) => `${m.role}:${m.content}`)).toEqual(["user:what is RAG", "assistant:Fake answer to: what is RAG"]);
+  });
+
+  it("only redoes the last question, and keeps an answer with a branch or a note", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, q, a } = await chatWithAnswer(app);
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "second" } });
+    const second = (await store.listMessages(mainThread.id))[2]!;
+    const older = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
+    expect(older.statusCode).toBe(400);
+
+    const last = (await store.listMessages(mainThread.id))[3]!;
+    const note = await app.inject({ method: "POST", url: `/api/messages/${last.id}/notes`,
+      payload: { start: 0, end: 4, quote: "Fake", body: "my words" } });
+    expect(note.statusCode).toBe(201);
+    const kept = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: second.id } });
+    expect(kept.statusCode).toBe(409);
+    expect(a.id).toBeTruthy();
+  });
+
+  it("adds, edits, lists and deletes notes; Revision shows them with their question", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { conversation, q, a } = await chatWithAnswer(app);
+    expect((await app.inject({ method: "POST", url: `/api/messages/${q.id}/notes`,
+      payload: { start: 0, end: 4, quote: "what", body: "x" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/messages/${a.id}/notes`,
+      payload: { start: 0, end: 4, quote: "Fake", body: "   " } })).statusCode).toBe(400);
+    const { note } = (await app.inject({ method: "POST", url: `/api/messages/${a.id}/notes`,
+      payload: { start: 0, end: 4, quote: "Fake", body: "Fake means made up" } })).json();
+    const edited = (await app.inject({ method: "PATCH", url: `/api/notes/${note.id}`, payload: { body: "Fake = made up" } })).json();
+    expect(edited.note.body).toBe("Fake = made up");
+
+    const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    expect(detail.notes.map((n: { body: string }) => n.body)).toEqual(["Fake = made up"]);
+    const revision = (await app.inject({ method: "GET", url: "/api/revision" })).json();
+    expect(revision.notes[0]).toMatchObject({ body: "Fake = made up", question: "what is RAG", conversationId: conversation.id });
+
+    expect((await app.inject({ method: "DELETE", url: `/api/notes/${note.id}` })).statusCode).toBe(204);
+    expect((await app.inject({ method: "DELETE", url: `/api/notes/${note.id}` })).statusCode).toBe(404);
+  });
+
+  it("adds up the tokens of every answer in the chat, branches included", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { conversation, mainThread, a } = await chatWithAnswer(app);
+    const { thread } = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`,
+      payload: { messageId: a.id, start: 0, end: 4, quote: "Fake" } })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${thread.id}/messages`, payload: { content: "more" } });
+    const answers = [a, (await store.listMessages(thread.id))[1]!];
+    const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    expect(detail.usage).toEqual([{
+      model: "fake",
+      inputTokens: answers.reduce((n, m) => n + (m.inputTokens ?? 0), 0),
+      outputTokens: answers.reduce((n, m) => n + (m.outputTokens ?? 0), 0),
+    }]);
+    expect(detail.usage[0].inputTokens).toBeGreaterThan(0);
   });
 });
