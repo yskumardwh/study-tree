@@ -5558,3 +5558,19 @@ nav {
   font-weight: 600;
   color: var(--ink-soft);
 }
+
+/* Diagram retry (12 Dec): Try again when the diagram tool didn't load. */
+.diagram-retry {
+  margin-left: 6px;
+  border: 1px solid var(--teal);
+  border-radius: var(--r-s);
+  background: var(--card);
+  padding: 2px 10px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+
+.diagram-retry:hover {
+  background: var(--teal-soft);
+}

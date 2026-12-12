@@ -31,8 +31,21 @@ function loadMermaid(): Promise<MermaidApi> {
     });
     return mermaid;
   });
+  // A failed load is forgotten, so the next try loads Mermaid afresh (12 Dec: the dev server can miss a file when busy).
+  loader.catch(() => {
+    loader = null;
+  });
   return loader;
 }
+
+/** The diagram tool (or one of its parts) didn't load, as opposed to a mistake in the diagram. */
+export class LoadFailed extends Error {}
+
+const LOAD_ERROR = /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch|ChunkLoadError|NetworkError/i;
+const isLoadError = (e: unknown) => LOAD_ERROR.test(e instanceof Error ? e.message : String(e));
+/** Waits before each new try when loading fails. */
+const RETRY_MS = [800, 2000];
+const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
 // Mermaid draws one diagram at a time.
 let queue: Promise<unknown> = Promise.resolve();
@@ -43,6 +56,8 @@ function draw(id: string, code: string): Promise<string> {
       await mermaid.parse(code); // throws on a mistake, before anything is drawn
       const { svg } = await mermaid.render(id, code);
       return svg;
+    } catch (err) {
+      throw isLoadError(err) ? new LoadFailed(String(err)) : err;
     } finally {
       // Mermaid draws in a hidden helper box at the end of the page; one left behind stretched the page.
       document.getElementById(`d${id}`)?.remove();
@@ -53,35 +68,56 @@ function draw(id: string, code: string): Promise<string> {
   return job;
 }
 
-type State = { kind: "drawing" } | { kind: "drawn"; svg: string } | { kind: "failed" };
+/** Draws; when the tool didn't load, tries again after a pause (twice), then gives up with LoadFailed. */
+async function drawWithRetry(id: string, code: string, live: () => boolean): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await draw(id, code);
+    } catch (err) {
+      const wait = RETRY_MS[attempt];
+      if (!(err instanceof LoadFailed) || wait === undefined || !live()) throw err;
+      await pause(wait);
+    }
+  }
+}
+
+type State = { kind: "drawing" } | { kind: "drawn"; svg: string } | { kind: "failed"; load: boolean };
 
 export function Diagram({ code }: { code: string }) {
   const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [showText, setShowText] = useState(false);
+  const [tries, setTries] = useState(0);
   const bigRef = useRef<HTMLDialogElement | null>(null);
   const [bleedRef, wide] = useBleed<HTMLElement>(diagramNeedsRoom);
 
   useEffect(() => {
     let live = true;
     setState({ kind: "drawing" });
-    draw(id, code)
+    drawWithRetry(id, code, () => live)
       .then((svg) => live && setState({ kind: "drawn", svg }))
-      .catch(() => {
+      .catch((err: unknown) => {
         document.getElementById(id)?.remove(); // Mermaid can leave a half-drawn element behind
-        if (live) setState({ kind: "failed" });
+        if (live) setState({ kind: "failed", load: err instanceof LoadFailed });
       });
     return () => {
       live = false;
     };
-  }, [id, code]);
+  }, [id, code, tries]);
 
   return (
     <figure className={wide ? "diagram bleed" : "diagram"} data-no-anchor="" ref={bleedRef}>
       {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
       {state.kind === "failed" && (
         <>
-          <p className="diagram-error">Couldn't draw this diagram. Here is its text.</p>
+          {state.load ? (
+            <p className="diagram-error">
+              Couldn't load the diagram tool.{" "}
+              <button type="button" className="diagram-retry" onClick={() => setTries((n) => n + 1)}>Try again</button>
+            </p>
+          ) : (
+            <p className="diagram-error">Couldn't draw this diagram. Here is its text.</p>
+          )}
           <pre className="diagram-text">{code}</pre>
         </>
       )}
