@@ -10,6 +10,7 @@ import {
   RenameConversationBody,
   SearchResponse,
   CreateBranchBody,
+  MAX_BRANCH_DEPTH,
   CreateNoteBody,
   EditNoteBody,
   NoteResponse,
@@ -32,7 +33,7 @@ import {
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
-import { buildBranchContext, buildMainContext, buildSystemPrompt } from "./context.ts";
+import { buildMainContext, buildNestedBranchContext, buildSystemPrompt } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
 
@@ -142,20 +143,24 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
   /** 8e: study week. */
   app.get("/api/activity", async () => ActivityResponse.parse({ askedAt: await store.askedSince(8) }));
 
-  /** Highlight to ask (F2): a branch anchored to text in one main-chat message. */
+  /** Highlight to ask (F2): a branch anchored to text in one message of the main chat or of a side chat (12 Dec). */
   app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/branches", async (req, reply) => {
     const parsed = CreateBranchBody.safeParse(req.body);
     if (!parsed.success || parsed.data.end <= parsed.data.start) {
       return reply.code(400).send({ error: "A branch needs the highlighted text and its position." });
     }
-    const main = await store.getThread(req.params.threadId);
-    if (!main) return reply.code(404).send({ error: "Thread not found" });
-    if (main.kind !== "main") return reply.code(400).send({ error: "Branches start from the main chat only (v0)." });
+    const parent = await store.getThread(req.params.threadId);
+    if (!parent) return reply.code(404).send({ error: "Thread not found" });
+    // The trail below the main chat: a side chat at depth MAX_BRANCH_DEPTH can't have side chats of its own.
+    const depth = (await store.trail(parent.id)).length - 1;
+    if (depth >= MAX_BRANCH_DEPTH) {
+      return reply.code(400).send({ error: `Side chats go ${MAX_BRANCH_DEPTH} levels deep at most.` });
+    }
     const message = await store.getMessage(parsed.data.messageId);
-    if (!message || message.threadId !== main.id) {
+    if (!message || message.threadId !== parent.id) {
       return reply.code(400).send({ error: "That message is not in this chat." });
     }
-    const thread = await store.createBranch(main, parsed.data);
+    const thread = await store.createBranch(parent, parsed.data);
     return reply.code(201).send(ThreadResponse.parse({ thread }));
   });
 
@@ -350,14 +355,15 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     });
     let context;
     if (isBranch && thread.anchor && thread.parentThreadId) {
-      context = buildBranchContext({
-        mainMessages: await store.listMessages(thread.parentThreadId),
-        anchorMessageId: thread.anchor.messageId,
-        quote: thread.anchor.quote,
-        branchMessages: history,
-        newQuestion: question,
-        system,
-      });
+      // Nested side chats (12 Dec): every level up the trail, each with the words highlighted in it.
+      const trail = await store.trail(thread.id);
+      const levels = [];
+      for (let i = 1; i < trail.length; i++) {
+        const child = trail[i]!;
+        if (!child.anchor) continue;
+        levels.push({ messages: await store.listMessages(trail[i - 1]!.id), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
+      }
+      context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: question, system });
     } else {
       context = buildMainContext(history, question, system);
     }

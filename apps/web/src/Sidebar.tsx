@@ -14,6 +14,8 @@ export interface SidebarProps {
   conversations: Conversation[];
   openId: string | null;
   outline: OutlineItem[];
+  /** Nested side chats (12 Dec): side chats inside each side chat, by the parent's id. */
+  nested?: Map<string, Thread[]> | undefined;
   openBranchId: string | null;
   readingId: string | null;
   resume: { place: Place; conversation: Conversation } | null;
@@ -261,6 +263,7 @@ export function Sidebar(p: SidebarProps) {
                     {on && (
                       <ChatTree
                         items={p.outline}
+                        nested={p.nested}
                         openBranchId={p.openBranchId}
                         readingId={p.readingId}
                         onJump={p.onJump}

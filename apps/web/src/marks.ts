@@ -27,8 +27,11 @@ export function locate(answer: HTMLElement, start: number, end: number, quote: s
   return rangeAt(answer, from, to);
 }
 
-/** Marks every branch's highlighted text inside `container`; returns the marks for click matching. */
-export function applyMarks(container: HTMLElement, branches: Thread[]): Mark[] {
+/**
+ * Marks every branch's highlighted text inside `container`; returns the marks for click matching.
+ * Nested side chats (12 Dec): marks inside a side chat are painted under their own name ("branch-marks-l2"…), in that level's colour.
+ */
+export function applyMarks(container: HTMLElement, branches: Thread[], name = HIGHLIGHT_NAME): Mark[] {
   const marks: Mark[] = [];
   for (const branch of branches) {
     const a = branch.anchor;
@@ -38,7 +41,7 @@ export function applyMarks(container: HTMLElement, branches: Thread[]): Mark[] {
     if (range) marks.push({ branch, range });
   }
   if ("highlights" in CSS) {
-    CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...marks.map((m) => m.range)));
+    CSS.highlights.set(name, new Highlight(...marks.map((m) => m.range)));
   }
   return marks;
 }
@@ -53,8 +56,8 @@ export function flashRange(range: Range) {
   flashTimer = window.setTimeout(() => CSS.highlights.delete("branch-flash"), 1600);
 }
 
-export function clearMarks() {
-  if ("highlights" in CSS) CSS.highlights.delete(HIGHLIGHT_NAME);
+export function clearMarks(name = HIGHLIGHT_NAME) {
+  if ("highlights" in CSS) CSS.highlights.delete(name);
 }
 
 /** The mark under a screen point, if any. */

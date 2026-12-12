@@ -1,4 +1,6 @@
+import type { CSSProperties, ReactElement } from "react";
 import type { Thread } from "@study-tree/contracts";
+import { levelColour } from "./nesting.ts";
 import { branchName } from "./names.ts";
 import { shorten, type OutlineItem } from "./outline.ts";
 
@@ -14,10 +16,12 @@ export function ChatTree(props: {
   onJump: (messageId: string) => void;
   onSection: (answerId: string, index: number) => void;
   onOpenBranch: (thread: Thread) => void;
+  /** Nested side chats (12 Dec): side chats inside each side chat; they sit indented under their parent. */
+  nested?: Map<string, Thread[]> | undefined;
 }) {
   if (props.items.length === 0) return null;
-  const branchRow = (b: Thread) => (
-    <li key={b.id} className="t-leaf">
+  const branchRow = (b: Thread, level = 1): ReactElement => (
+    <li key={b.id} className={level > 1 ? "t-leaf nested" : "t-leaf"} data-level={level} style={{ "--lc": levelColour(level) } as CSSProperties}>
       <button
         type="button"
         className={b.id === props.openBranchId ? "row br here" : "row br"}
@@ -29,6 +33,9 @@ export function ChatTree(props: {
         <span className="leaf" aria-hidden="true" />
         <span className="txt">{branchName(b)}</span>
       </button>
+      {(props.nested?.get(b.id)?.length ?? 0) > 0 && (
+        <ul aria-label={`Side chats inside ${branchName(b)}`}>{props.nested!.get(b.id)!.map((k) => branchRow(k, level + 1))}</ul>
+      )}
     </li>
   );
   return (

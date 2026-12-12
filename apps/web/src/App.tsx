@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DEFAULT_PERSONA_ID, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -21,6 +21,8 @@ import { AboutCard, AboutYou, allPersonas, AnswerAs, ChatSetup, personaOf, Perso
 import { locate } from "./marks.ts";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
+import { childMap, descendantIds, levelColour, trailOf } from "./nesting.ts";
+import { flashQuote, growStem } from "./stem.ts";
 import { Icon } from "./Icon.tsx";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
@@ -183,6 +185,11 @@ export function App() {
   const msgsRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const marksRef = useRef<Mark[]>([]);
+  // Nested side chats (12 Dec): the open side chat's answers, and the marks on them.
+  const sideBoxRef = useRef<HTMLDivElement | null>(null);
+  const sideMarksRef = useRef<Mark[]>([]);
+  /** After going back up the trail: the side chat you came from, whose words light up in its parent. */
+  const cameFrom = useRef<string | null>(null);
   // The sidebar was hidden by a branch opening (not by the learner): it comes back when the branch closes.
   const autoHidden = useRef(false);
   // Every switch of chat (or branch) gets a number; a slow load that finishes after a newer switch is ignored.
@@ -345,8 +352,13 @@ export function App() {
     setFoldVer((v) => v + 1);
   }
   // Side-space A: a branch opens in the margin when the chat area has room for it beside the column.
+  // Nested side chats: the trail from level 1 down to the open side chat; the card sits by the level-1 words.
+  const branchTrail = useMemo(() => (branch ? trailOf(branch.thread, open?.branches ?? []) : []), [branch?.thread, open?.branches]); // eslint-disable-line react-hooks/exhaustive-deps
+  const branchTrailRef = useRef<Thread[]>([]);
+  branchTrailRef.current = branchTrail;
+  const rootId = branchTrail[0]?.id ?? null;
   const marginOn = branch !== null && !phone && page === "chat" && view === "chat" && marginFits(winW - (sideHidden ? 64 : sideW), largeText);
-  const margin = useMarginBranch(marginOn, msgsRef, marks, branch?.thread.id ?? null);
+  const margin = useMarginBranch(marginOn, msgsRef, marks, rootId);
   // 2a: answers and key points per branch, for the margin notes.
   const branchInfo = useMemo(
     () => new Map<string, BranchInfo>((revision ?? []).map((i) => [
@@ -359,11 +371,11 @@ export function App() {
   useEffect(() => {
     if (!marginOn || !branch) return;
     const box = msgsRef.current;
-    const y = lineYOf(marksRef.current, branch.thread.id);
+    const y = rootId ? lineYOf(marksRef.current, rootId) : null;
     if (!box || y === null) return;
     const b = box.getBoundingClientRect();
     if (y < b.top + 40 || y > b.bottom - 40) box.scrollBy({ top: y - (b.top + b.height / 3) });
-  }, [branch?.thread.id, marginOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rootId, marginOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideStreaming = streams.streamingOf(branch?.thread.id);
   // Fix 2 (11 Dec): leaving a branch you never asked in removes it (the server keeps any branch with messages).
   const leaving = useRef<{ id: string; empty: boolean } | null>(null);
@@ -373,10 +385,61 @@ export function App() {
     if (!prev?.empty || prev.id === branch?.thread.id) return;
     void api.dropEmptyBranch(prev.id).then((gone) => {
       if (!gone) return;
-      setOpen((o) => (o ? { ...o, branches: o.branches.filter((b) => b.id !== prev.id) } : o));
+      setOpen((o) => {
+        if (!o) return o;
+        const gone = descendantIds(prev.id, o.branches).add(prev.id);
+        return { ...o, branches: o.branches.filter((b) => !gone.has(b.id)) };
+      });
       refreshRevision();
     });
   });
+
+  // Nested side chats (12 Dec): marks on the open side chat's answers, in the colour of the level they open.
+  useEffect(() => {
+    for (let l = 2; l <= MAX_BRANCH_DEPTH; l++) clearMarks(`branch-marks-l${l}`);
+    const box = sideBoxRef.current;
+    if (!branch || !box || !open) {
+      sideMarksRef.current = [];
+      return;
+    }
+    const kids = open.branches.filter((b) => b.parentThreadId === branch.thread.id);
+    const level = Math.min(branchTrail.length + 1, MAX_BRANCH_DEPTH);
+    sideMarksRef.current = applyMarks(box, kids, `branch-marks-l${level}`);
+    // Back up the trail: the words you went deeper from light up, where you left them.
+    const from = cameFrom.current;
+    if (from) {
+      cameFrom.current = null;
+      const mark = sideMarksRef.current.find((m) => m.branch.id === from);
+      if (mark) {
+        mark.range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+        flashRange(mark.range);
+      }
+    }
+  }, [branch?.thread.id, branch?.messages, open?.branches, sideStreaming]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    for (let l = 2; l <= MAX_BRANCH_DEPTH; l++) clearMarks(`branch-marks-l${l}`);
+  }, []);
+
+  // The growing stem: a side chat opened from the main chat on a laptop grows a line from its words to its quote.
+  // Deeper down (or on a phone), its quote lights up instead.
+  const stemFor = useRef<string | null>(null);
+  useEffect(() => {
+    const id = branch?.thread.id ?? null;
+    if (!id || stemFor.current === id) {
+      stemFor.current = id;
+      return;
+    }
+    stemFor.current = id;
+    if (cameFrom.current) return; // going back up: the words light up instead
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const quote = document.querySelector("aside.branch .quote");
+      if (!quote) return;
+      const mark = branchTrailRef.current.length === 1 && !phone ? marksRef.current.find((m) => m.branch.id === id) : undefined;
+      const rect = mark?.range.getBoundingClientRect();
+      if (rect && rect.bottom > 0 && rect.top < window.innerHeight) growStem(rect, quote, levelColour(1));
+      else flashQuote(quote);
+    }));
+  }, [branch?.thread.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const placeId = restoreTo.current;
@@ -428,7 +491,15 @@ export function App() {
 
   // Highlight to ask (F2): watch the selection inside the main chat's answers.
   useEffect(() => {
-    const onChange = () => setPending(msgsRef.current ? readHighlight(msgsRef.current) : null);
+    const onChange = () => {
+      const inMain = msgsRef.current ? readHighlight(msgsRef.current) : null;
+      if (inMain) return setPending(inMain);
+      // Nested side chats (12 Dec): words in a side chat's answer (not offered at the deepest level: its answers are not highlightable).
+      const box = sideBoxRef.current;
+      const inSide = box ? readHighlight(box) : null;
+      const sideId = box?.closest<HTMLElement>("aside.branch")?.dataset.threadId;
+      setPending(inSide && sideId ? { ...inSide, threadId: sideId } : null);
+    };
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
   }, []);
@@ -442,11 +513,14 @@ export function App() {
         setPeek(null); // Esc closes the peek first
         return;
       }
-      closeBranch();
+      // Nested side chats: Esc goes back up one level; from level 1, to the main chat.
+      const up = branchTrailRef.current.at(-2);
+      if (up) void goToLevel(up);
+      else closeBranch();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [branch, closeBranch, drawer]);
+  }, [branch, closeBranch, drawer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fix 3: mark the text every branch came from.
   useEffect(() => {
@@ -559,6 +633,9 @@ export function App() {
   const fullOutline = useMemo(() => buildOutline(open?.messages ?? [], open?.branches ?? []), [open?.messages, open?.branches]);
   const outline = useMemo(() => visibleOutline(fullOutline), [fullOutline]);
 
+  // Nested side chats (12 Dec): side chats inside each side chat, for the tree and the map.
+  const nested = useMemo(() => childMap(open?.branches ?? []), [open?.branches]);
+
   const branchesByMessage = useMemo(() => {
     const map = new Map<string, Thread[]>();
     for (const b of open?.branches ?? []) {
@@ -570,9 +647,9 @@ export function App() {
 
   /** Item 11: the question number a branch came from. */
   const branchFrom = useMemo(() => {
-    const id = branch?.thread.anchor?.messageId;
+    const id = branchTrail[0]?.anchor?.messageId;
     return fullOutline.find((it) => it.answer?.id === id)?.number ?? null;
-  }, [fullOutline, branch?.thread.anchor?.messageId]);
+  }, [fullOutline, branchTrail]);
 
   /** Main page E: notes per answer; answers with a branch or a note keep their place (no "Answer again", no Edit). */
   const notesByMessage = useMemo(() => {
@@ -876,11 +953,11 @@ export function App() {
 
   async function askAboutHighlight(quick?: (quote: string) => string) {
     if (!pending) return;
-    const { messageId, start, end, quote } = pending;
+    const { messageId, start, end, quote, threadId } = pending;
     setPending(null);
     window.getSelection()?.removeAllRanges();
     closeTip();
-    await startBranch({ messageId, start, end, quote }, quick);
+    await startBranch({ messageId, start, end, quote }, quick, threadId);
   }
 
   /** Main page C: the tip is shown until you close it or make your first branch. */
@@ -944,17 +1021,18 @@ export function App() {
 
   /** 2a/2b: a new branch on the same words as another. */
   function askAnother(t: Thread) {
-    if (t.anchor) void startBranch(t.anchor);
+    if (t.anchor) void startBranch(t.anchor, undefined, t.parentThreadId ?? undefined);
   }
 
-  async function startBranch(anchor: Anchor, quick?: (quote: string) => string) {
+  /** `parentId`: the side chat the words are in (nested side chats, 12 Dec); absent: the main chat. */
+  async function startBranch(anchor: Anchor, quick?: (quote: string) => string, parentId?: string) {
     if (!open) return;
     const { quote } = anchor;
     const seq = ++branchSeq.current;
     setActionError(null);
     try {
-      const { thread } = await api.createBranch(open.mainThread.id, anchor);
-      setOpen((o) => (o && o.mainThread.id === thread.parentThreadId ? { ...o, branches: [...o.branches, thread] } : o));
+      const { thread } = await api.createBranch(parentId ?? open.mainThread.id, anchor);
+      setOpen((o) => (o && o.conversation.id === thread.conversationId ? { ...o, branches: [...o.branches, thread] } : o));
       if (seq === branchSeq.current) {
         showBranch({ thread, messages: [], keyPoints: null });
         if (quick) void sendBranchTo(thread.id, { content: quick(quote) });
@@ -971,6 +1049,21 @@ export function App() {
     window.getSelection()?.removeAllRanges();
     const detail = await api.getThread(t.id);
     if (seq === branchSeq.current) showBranch(detail);
+  }
+
+  /** Nested side chats: go to a side chat up the trail (its words you went deeper from light up), or (null) to the main chat. */
+  async function goToLevel(t: Thread | null) {
+    if (!t) return closeBranch();
+    const child = branchTrailRef.current.find((x) => x.parentThreadId === t.id);
+    cameFrom.current = child?.id ?? null;
+    await openBranch(t);
+  }
+
+  /** Nested side chats: a click on a mark in a side chat opens the side chat made from those words. */
+  function onSideClick(e: MouseEvent<HTMLDivElement>) {
+    if (!window.getSelection()?.isCollapsed) return;
+    const hit = markAt(sideMarksRef.current, e.clientX, e.clientY);
+    if (hit) void openBranch(hit.branch);
   }
 
   async function renameBranch(title: string) {
@@ -1016,16 +1109,17 @@ export function App() {
 
   /** Item 11: from a branch back to the words it came from; they light up for a moment. */
   function showBranchSource() {
-    if (!branch) return;
-    const id = branch.thread.id;
+    const root = branchTrail[0];
+    if (!branch || !root) return;
+    const id = root.id;
     setView("chat");
     window.setTimeout(() => {
       const mark = marksRef.current.find((m) => m.branch.id === id);
       if (mark) {
         mark.range.startContainer.parentElement?.scrollIntoView({ block: "center" });
         flashRange(mark.range);
-      } else if (branch.thread.anchor) {
-        jumpTo(branch.thread.anchor.messageId);
+      } else if (root.anchor) {
+        jumpTo(root.anchor.messageId);
       }
     }, 60);
   }
@@ -1097,6 +1191,7 @@ export function App() {
           conversations={conversations}
           openId={open?.conversation.id ?? null}
           outline={outline}
+          nested={nested}
           openBranchId={branch?.thread.id ?? null}
           readingId={readingId}
           resume={resume}
@@ -1356,6 +1451,7 @@ export function App() {
           <ChatMap
             chatId={open.conversation.id}
             items={outline}
+            nested={nested}
             openBranchId={branch?.thread.id ?? null}
             onJump={jumpTo}
             onOpenBranch={(t) => void openBranch(t)}
@@ -1539,6 +1635,10 @@ export function App() {
           siblings={open?.branches.filter((t) => groupKey(t) === groupKey(branch.thread)) ?? [branch.thread]}
           onPickSibling={(t) => void openBranch(t)}
           onAskAnother={() => askAnother(branch.thread)}
+          trail={branchTrail}
+          onGoTo={(t) => void goToLevel(t)}
+          onBox={(el) => (sideBoxRef.current = el)}
+          onMsgsClick={onSideClick}
         />
       )}
 
@@ -1579,6 +1679,7 @@ export function App() {
           >
             Ask about this
           </button>
+          {!pending.threadId && (
           <button
             type="button"
             className="ghost note-add"
@@ -1588,6 +1689,7 @@ export function App() {
           >
             Add a note
           </button>
+          )}
           {!existingForPending &&
             QUICK_QUESTIONS.map((q) => (
               <button

@@ -5929,3 +5929,279 @@ nav {
     justify-self: center;
   }
 }
+
+/* ---------- Nested side chats (12 Dec): side chats inside side chats, 5 levels ---------- */
+/* Level colours. Level 1 keeps the app's highlighter yellow; 2 teal, 3 blue, 4 plum, 5 amber (soft wash, strong edge). */
+:root {
+  --l1: var(--hl-edge); --l1s: var(--hl);
+  --l2: #0f766e; --l2s: #d5ede9;
+  --l3: #4058a0; --l3s: #dfe6f6;
+  --l4: #8c4479; --l4s: #f1e0ed;
+  --l5: #a65a06; --l5s: #f9e7cf;
+}
+
+::highlight(branch-marks-l2) { background-color: var(--l2s); text-decoration: underline; text-decoration-color: var(--l2); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(branch-marks-l3) { background-color: var(--l3s); text-decoration: underline; text-decoration-color: var(--l3); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(branch-marks-l4) { background-color: var(--l4s); text-decoration: underline; text-decoration-color: var(--l4); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(branch-marks-l5) { background-color: var(--l5s); text-decoration: underline; text-decoration-color: var(--l5); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* Stacked pages: the side chats above are coloured page edges on the left. */
+.branch.nested {
+  box-sizing: border-box;
+  padding-left: calc(var(--edges, 0) * 14px);
+}
+
+.branch.nested.as-card {
+  border-left-color: var(--lc);
+}
+
+.branch.nested .branch-head {
+  box-shadow: inset 3px 0 0 var(--lc);
+}
+
+.b-stack {
+  flex: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  z-index: 3;
+}
+
+.b-edge {
+  position: relative;
+  width: 14px;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: var(--lc);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 40%);
+  cursor: pointer;
+}
+
+.b-edge span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: 60vh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.b-edge:hover,
+.b-edge:focus-visible {
+  filter: brightness(1.1);
+}
+
+.b-edge:hover span,
+.b-edge:focus-visible span {
+  opacity: 1;
+}
+
+/* Path, Back and the level badge. */
+.b-path-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--size-s);
+}
+
+.b-path-row .up {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--teal);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.b-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.b-level {
+  flex: none;
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: var(--lc);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Quote trail: the words highlighted at each level above. */
+.b-trail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.b-trail .tq {
+  border: 0;
+  border-left: 3px solid var(--lc);
+  border-radius: 0 var(--r-s) var(--r-s) 0;
+  background: var(--side);
+  padding: 3px 8px;
+  text-align: left;
+  font-family: var(--font-read);
+  font-size: var(--size-s);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b-trail .tq:hover {
+  color: var(--ink);
+}
+
+.b-trail .trail-fold {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--teal);
+  font-size: var(--size-s);
+  cursor: pointer;
+}
+
+.branch.nested .quote {
+  border-left: 3px solid var(--lc);
+  padding-left: 9px;
+}
+
+.branch.nested .quote blockquote {
+  background: none;
+}
+
+.deepest {
+  margin: 10px 0 0;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+/* The new side chat's quote lights up; the growing stem. */
+.quote-flash {
+  animation: quote-flash 1.2s ease-out;
+}
+
+@keyframes quote-flash {
+  0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lc, var(--hl-edge)) 45%, transparent); }
+  100% { box-shadow: 0 0 0 4px transparent; }
+}
+
+svg.stem {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 20;
+  overflow: visible;
+  transition: opacity 0.5s;
+}
+
+svg.stem path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+svg.stem path.grow {
+  stroke-dashoffset: 0 !important;
+  transition: stroke-dashoffset 0.7s ease-out;
+}
+
+svg.stem.fade {
+  opacity: 0;
+}
+
+/* Lists: nested side chats in the tree and on the map. */
+.trunk .t-leaf.nested > .row .leaf,
+.side .trunk .t-leaf.nested > .row .leaf {
+  background: var(--lc);
+  border-color: var(--lc);
+}
+
+.node.br.nested {
+  border-left-color: var(--lc);
+}
+
+.map-line.branch[data-level="2"] { stroke: var(--l2); }
+.map-line.branch[data-level="3"] { stroke: var(--l3); }
+.map-line.branch[data-level="4"] { stroke: var(--l4); }
+.map-line.branch[data-level="5"] { stroke: var(--l5); }
+
+.rev-path {
+  margin: -6px 0 10px;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+/* Phone: the side chats above peek over the sheet as coloured bars; tap one to go back to it. */
+@media (max-width: 699px) {
+  .branch.nested {
+    padding-left: 0;
+  }
+
+  .b-stack {
+    position: static;
+    flex-direction: column;
+    background: var(--side);
+  }
+
+  .b-edge {
+    width: 100%;
+    height: 30px;
+    margin-top: -4px;
+    padding: 0 14px;
+    border-radius: 12px 12px 0 0;
+    text-align: left;
+    box-shadow: 0 -2px 6px rgb(34 39 46 / 12%);
+  }
+
+  .b-edge:first-child {
+    margin-top: 0;
+  }
+
+  .b-edge span {
+    position: static;
+    display: block;
+    max-width: none;
+    transform: none;
+    opacity: 1;
+    font-size: var(--size-s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quote-flash,
+  svg.stem path.grow {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Level 1's yellow needs dark words. */
+.b-edge:first-child span {
+  color: var(--ink);
+}

@@ -139,6 +139,39 @@ export function highlightNote(quote: string): string {
   return `I highlighted this part of your answer:\n\n${quoted}\n\nMy question is about it.`;
 }
 
+/** Nested side chats (12 Dec): from a side chat inside a side chat, the last few messages of each level up the trail. */
+export const NESTED_LEVEL_MESSAGES = 4;
+
+/** One step up the trail: the thread a side chat came from, the answer in it, and the words highlighted there. */
+export interface TrailLevel {
+  messages: Message[];
+  anchorMessageId: string;
+  quote: string;
+}
+
+/**
+ * Claude sees the whole trail: the main chat up to the first highlight, then each side chat up to the next
+ * highlight (a few messages each), each highlight note, then this side chat's own messages and the new question.
+ */
+export function buildNestedBranchContext(input: {
+  levels: TrailLevel[];
+  branchMessages: Message[];
+  newQuestion: string;
+  system?: string;
+}): ChatContext {
+  const turns: ChatTurn[] = [];
+  input.levels.forEach((level, i) => {
+    const at = level.messages.findIndex((m) => m.id === level.anchorMessageId);
+    const upToAnchor = at === -1 ? [] : level.messages.slice(0, at + 1);
+    const keep = i === 0 ? BRANCH_MAIN_MESSAGES : NESTED_LEVEL_MESSAGES;
+    for (const m of lastN(usable(upToAnchor), keep)) push(turns, m.role, m.content);
+    push(turns, "user", highlightNote(level.quote));
+  });
+  for (const m of usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
+  push(turns, "user", input.newQuestion);
+  return { system: input.system ?? BRANCH_SYSTEM_PROMPT, turns };
+}
+
 export function buildBranchContext(input: {
   mainMessages: Message[];
   anchorMessageId: string;

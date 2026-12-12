@@ -155,6 +155,8 @@ export function RevisionPage(props: {
                 <p className="rev-from">
                   <span aria-hidden="true">{i.emoji ?? "📄"}</span> {i.conversationTitle}
                 </p>
+                {/* Nested side chats (12 Dec): where this side chat sits. */}
+                {(i.path?.length ?? 0) > 0 && <p className="rev-path">Inside {i.path!.join(" › ")}</p>}
                 {i.keyPoints ? (
                   <ul>{i.keyPoints.points.map((p, n) => <li key={n}>{p}</li>)}</ul>
                 ) : i.answers > 0 ? (

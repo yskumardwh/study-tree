@@ -218,6 +218,8 @@ export const SendMessageBody = z.union([
 export type SendMessageBody = z.infer<typeof SendMessageBody>;
 
 export const CreateBranchBody = Anchor;
+/** Nested side chats (12 Dec): side chats inside side chats, up to this many levels below the main chat. */
+export const MAX_BRANCH_DEPTH = 5;
 export type CreateBranchBody = z.infer<typeof CreateBranchBody>;
 
 export const ThreadResponse = z.object({ thread: Thread });
@@ -295,6 +297,8 @@ export const SearchHit = z.object({
   /** question: the main-chat message; branch: the branch thread; answer: the message (main chat) or its branch. */
   messageId: z.string().nullable(),
   threadId: z.string().nullable(),
+  /** Nested side chats (12 Dec): the names of the side chats above this one, outermost first. */
+  path: z.array(z.string()).optional(),
 });
 export type SearchHit = z.infer<typeof SearchHit>;
 export const SearchResponse = z.object({ hits: z.array(SearchHit) });
@@ -319,6 +323,8 @@ export const RevisionItem = z.object({
   answers: z.number().int(),
   /** The start of the branch's first answer (for the peek in the margin). */
   firstAnswer: z.string().nullable(),
+  /** Nested side chats (12 Dec): the names of the side chats above this one, outermost first. */
+  path: z.array(z.string()).optional(),
 });
 export type RevisionItem = z.infer<typeof RevisionItem>;
 /** Main page E: a note on the Revision page, with the chat and the question it belongs to. */

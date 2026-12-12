@@ -278,7 +278,7 @@ why fake?`);
     expect(main.statusCode).toBe(400);
   });
 
-  it("refuses a branch on a message from another chat, or a branch of a branch", async () => {
+  it("refuses a branch on a message from another chat, or on a message that is not in its parent", async () => {
     const app = buildApp({ provider: new FakeProvider(), store });
     const a = await chatWithTwoAnswers(app);
     const b = await chatWithTwoAnswers(app);
@@ -296,6 +296,63 @@ why fake?`);
       payload: { messageId: a.messages[1]!.id, start: 0, end: 4, quote: "Fake" },
     });
     expect(nested.statusCode).toBe(400);
+  });
+
+  it("nested side chats (12 Dec): a side chat inside a side chat, 5 levels at most; Claude sees the whole trail", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, conversation, messages } = await chatWithTwoAnswers(app);
+    let parent = mainThread.id;
+    let answerId = messages[1]!.id;
+    const made: string[] = [];
+    for (let level = 1; level <= 5; level++) {
+      const res = await app.inject({
+        method: "POST", url: `/api/threads/${parent}/branches`,
+        payload: { messageId: answerId, start: 0, end: 4, quote: `Fake ${level}` },
+      });
+      expect(res.statusCode).toBe(201);
+      const t = res.json().thread;
+      expect(t.parentThreadId).toBe(parent);
+      made.push(t.id);
+      await app.inject({ method: "POST", url: `/api/threads/${t.id}/messages`, payload: { content: `question at level ${level}` } });
+      const msgs = await store.listMessages(t.id);
+      answerId = msgs.at(-1)!.id;
+      parent = t.id;
+    }
+    // Level 5 is the deepest: no side chat inside it.
+    const sixth = await app.inject({
+      method: "POST", url: `/api/threads/${parent}/branches`,
+      payload: { messageId: answerId, start: 0, end: 4, quote: "Fake" },
+    });
+    expect(sixth.statusCode).toBe(400);
+    expect(sixth.json().error).toContain("5 levels");
+
+    // At level 5, Claude saw the main chat up to the first highlight, every level's question and highlight, in order.
+    const text = provider.seen.at(-1)!.turns.map((t) => t.content).join(" | ");
+    expect(text).toContain("what is RAG?");
+    expect(text).not.toContain("what is chunking?");
+    let at = -1;
+    for (let level = 1; level <= 5; level++) {
+      const q = text.indexOf(highlightNote(`Fake ${level}`));
+      expect(q).toBeGreaterThan(at);
+      at = q;
+      if (level < 5) expect(text).toContain(`question at level ${level}`);
+    }
+    expect(text.endsWith("question at level 5")).toBe(true);
+
+    // Every level is listed with its chat.
+    const detail = (await app.inject({ method: "GET", url: `/api/conversations/${conversation.id}` })).json();
+    expect(detail.branches.map((b: { id: string }) => b.id).sort()).toEqual([...made].sort());
+  });
+
+  it("nested side chats: removing a side chat removes the side chats inside it", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, messages } = await chatWithTwoAnswers(app);
+    const outer = (await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/branches`, payload: { messageId: messages[1]!.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    await app.inject({ method: "POST", url: `/api/threads/${outer.id}/messages`, payload: { content: "why?" } });
+    const inner = (await app.inject({ method: "POST", url: `/api/threads/${outer.id}/branches`, payload: { messageId: (await store.listMessages(outer.id)).at(-1)!.id, start: 0, end: 4, quote: "Fake" } })).json().thread;
+    await db.query("DELETE FROM threads WHERE id = $1", [outer.id]);
+    expect(await store.getThread(inner.id)).toBeNull();
   });
 });
 

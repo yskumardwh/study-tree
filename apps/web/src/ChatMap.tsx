@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { branchName } from "./names.ts";
 import type { Thread } from "@study-tree/contracts";
 import { shorten, type OutlineItem } from "./outline.ts";
 import { Icon } from "./Icon.tsx";
+import { levelColour } from "./nesting.ts";
 
 /**
  * Map view (proposal 10 Dec, 2b): the main chat runs down the left, branches hang off to the right
@@ -69,13 +70,27 @@ export function ChatMap(props: {
   openBranchId: string | null;
   onJump: (messageId: string) => void;
   onOpenBranch: (thread: Thread) => void;
+  /** Nested side chats (12 Dec): side chats inside each side chat; their cards hang off their parent's card. */
+  nested?: Map<string, Thread[]> | undefined;
 }) {
-  const rows: { item: OutlineItem; y: number; branchYs: number[] }[] = [];
+  // Each question's side chats, with the ones inside them right after their parent (one card per row).
+  type Leaf = { b: Thread; level: number; parent: string };
+  const leavesOf = (item: OutlineItem): Leaf[] => {
+    const out: Leaf[] = [];
+    const walk = (b: Thread, level: number, parent: string) => {
+      out.push({ b, level, parent });
+      if (level < 5) for (const k of props.nested?.get(b.id) ?? []) walk(k, level + 1, b.id);
+    };
+    for (const b of item.branches) walk(b, 1, item.question.id);
+    return out;
+  };
+  const rows: { item: OutlineItem; y: number; branchYs: number[]; leaves: Leaf[] }[] = [];
   let y = TOP;
   for (const item of props.items) {
-    const branchYs = item.branches.map((_, i) => y + i * (H + GAP));
-    rows.push({ item, y, branchYs });
-    y += Math.max(1, item.branches.length) * (H + GAP);
+    const leaves = leavesOf(item);
+    const branchYs = leaves.map((_, i) => y + i * (H + GAP));
+    rows.push({ item, y, branchYs, leaves });
+    y += Math.max(1, leaves.length) * (H + GAP);
   }
   const [layout, setLayout] = useState<Layout>(() => readLayout(props.chatId));
   useEffect(() => setLayout(readLayout(props.chatId)), [props.chatId]);
@@ -87,7 +102,7 @@ export function ChatMap(props: {
   const auto: Layout = {};
   for (const r of rows) {
     auto[r.item.question.id] = { x: QX, y: r.y };
-    r.item.branches.forEach((b, i) => (auto[b.id] = { x: BX, y: r.branchYs[i]! }));
+    r.leaves.forEach((l, i) => (auto[l.b.id] = { x: BX + (l.level - 1) * (W + 60), y: r.branchYs[i]! }));
   }
   const posOf = (id: string): Pos => layout[id] ?? auto[id]!;
   const ids = Object.keys(auto);
@@ -282,8 +297,8 @@ export function ChatMap(props: {
               <path key={`q${i}`} className="map-line" markerEnd="url(#map-arrow)" d={link(posOf(rows[i]!.item.question.id), posOf(r.item.question.id))} />
             ))}
             {rows.flatMap((r) =>
-              r.item.branches.map((b) => (
-                <path key={b.id} className="map-line branch" markerEnd="url(#map-arrow-branch)" d={link(posOf(r.item.question.id), posOf(b.id))} />
+              r.leaves.map(({ b, parent, level }) => (
+                <path key={b.id} className="map-line branch" data-level={level} markerEnd="url(#map-arrow-branch)" d={link(posOf(parent), posOf(b.id))} />
               )),
             )}
           </svg>
@@ -309,12 +324,13 @@ export function ChatMap(props: {
             </button>
           ))}
           {rows.flatMap((r) =>
-            r.item.branches.map((b) => (
+            r.leaves.map(({ b, level }) => (
               <button
                 key={b.id}
                 type="button"
-                className={["node br", b.id === props.openBranchId && "here", movingId === b.id && "moving"].filter(Boolean).join(" ")}
-                style={{ left: posOf(b.id).x, top: posOf(b.id).y, width: W, height: H }}
+                data-level={level}
+                className={["node br", level > 1 && "nested", b.id === props.openBranchId && "here", movingId === b.id && "moving"].filter(Boolean).join(" ")}
+                style={{ left: posOf(b.id).x, top: posOf(b.id).y, width: W, height: H, "--lc": levelColour(level) } as CSSProperties}
                 onPointerDown={(e) => cardDown(e, b.id)}
                 onPointerMove={cardMove}
                 onPointerUp={cardUp}
@@ -324,7 +340,7 @@ export function ChatMap(props: {
                 aria-label={`Branch: ${branchName(b)}`}
                 aria-current={b.id === props.openBranchId ? "true" : undefined}
               >
-                <small>Branch from “{shorten(b.anchor?.quote ?? "", 26)}”</small>
+                <small>{level > 1 ? `Level ${level}, from` : "Branch from"} “{shorten(b.anchor?.quote ?? "", 26)}”</small>
                 <span>{shorten(branchName(b), 70)}</span>
               </button>
             )),

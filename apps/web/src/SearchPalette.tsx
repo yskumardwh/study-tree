@@ -98,7 +98,7 @@ export function SearchPalette(props: {
             <span className="p-emo" aria-hidden="true">{h.emoji ?? "·"}</span>
             <span className="p-text">
               {shorten(h.text, 80)}
-              {h.kind !== "chat" && <small>{h.conversationTitle}</small>}
+              {h.kind !== "chat" && <small>{[h.conversationTitle, ...(h.path ?? [])].join(" › ")}</small>}
             </span>
             <span className="p-kind">{label[h.kind]}</span>
           </li>

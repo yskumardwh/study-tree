@@ -4,6 +4,8 @@ export interface PendingHighlight {
   start: number;
   end: number;
   quote: string;
+  /** Nested side chats (12 Dec): the side chat the words are in (absent: the main chat). */
+  threadId?: string;
   /** Where to show the "Ask about this" button (viewport pixels). */
   top: number;
   left: number;

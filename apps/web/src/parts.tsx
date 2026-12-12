@@ -117,6 +117,8 @@ export function MessageList(props: {
   onOpenBranch?: (thread: Thread) => void;
   /** Main chat: answers can be highlighted, questions are numbered headings. */
   highlightable?: boolean;
+  /** Nested side chats (12 Dec): a side chat's answers can be highlighted too (nothing else of the main chat's look). */
+  highlightAnswers?: boolean;
   /** Fix 5: "Try again" for the last question when it got no answer. */
   onRetry?: (message: Message) => void;
   /** Item 13: "Draw it" under the latest answer when it has no diagram (a branch; the main chat has the answer tools). */
@@ -327,7 +329,7 @@ export function MessageList(props: {
               ) : (
                 <div className="answer">
                   <div
-                    data-highlightable={main && !m.id.startsWith("local-") ? "" : undefined}
+                    data-highlightable={(main || props.highlightAnswers === true) && !m.id.startsWith("local-") ? "" : undefined}
                     data-message-id={m.id}
                   >
                     <AnswerText text={m.content} drawDiagrams />

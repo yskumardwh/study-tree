@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { branchName, BUILT_IN_PERSONAS, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -128,17 +128,30 @@ export class Store {
     return t.rows[0] ? toThread(t.rows[0]) : null;
   }
 
+  /** Nested side chats (12 Dec): the trail from the main chat down to this thread (main first, this thread last). */
+  async trail(threadId: string): Promise<Thread[]> {
+    const out: Thread[] = [];
+    let id: string | null = threadId;
+    while (id && out.length <= MAX_BRANCH_DEPTH + 1) {
+      const t = await this.getThread(id);
+      if (!t) break;
+      out.unshift(t);
+      id = t.parentThreadId;
+    }
+    return out;
+  }
+
   async getMessage(id: string): Promise<Message | null> {
     const res = await this.db.query<MessageRow>("SELECT * FROM messages WHERE id = $1", [id]);
     return res.rows[0] ? toMessage(res.rows[0]) : null;
   }
 
-  /** A branch hangs off one message of the main thread (one level only in v0). */
-  async createBranch(mainThread: Thread, anchor: Anchor): Promise<Thread> {
+  /** A branch hangs off one message of its parent: the main chat or another branch (nested side chats, 12 Dec). */
+  async createBranch(parent: Thread, anchor: Anchor): Promise<Thread> {
     const res = await this.db.query<ThreadRow>(
       `INSERT INTO threads (id, conversation_id, kind, parent_thread_id, anchor, title)
        VALUES ($1, $2, 'branch', $3, $4, $5) RETURNING *`,
-      [randomUUID(), mainThread.conversationId, mainThread.id, JSON.stringify(anchor), NEW_BRANCH_TITLE],
+      [randomUUID(), parent.conversationId, parent.id, JSON.stringify(anchor), NEW_BRANCH_TITLE],
     );
     return toThread(res.rows[0]!);
   }
@@ -224,8 +237,26 @@ export class Store {
     return toKeyPoints(res.rows[0]!);
   }
 
+  /** Nested side chats (12 Dec): for every side chat, the names of the side chats above it (outermost first). */
+  async branchPaths(): Promise<Map<string, string[]>> {
+    const res = await this.db.query<ThreadRow>("SELECT * FROM threads WHERE kind = 'branch'");
+    const byId = new Map(res.rows.map((r) => [r.id, toThread(r)]));
+    const out = new Map<string, string[]>();
+    for (const t of byId.values()) {
+      const names: string[] = [];
+      let up = t.parentThreadId ? byId.get(t.parentThreadId) : undefined;
+      while (up && names.length < MAX_BRANCH_DEPTH) {
+        names.unshift(branchName(up));
+        up = up.parentThreadId ? byId.get(up.parentThreadId) : undefined;
+      }
+      out.set(t.id, names);
+    }
+    return out;
+  }
+
   /** Step 5 (F6): every branch, with its chat and key points. */
   async revisionItems(): Promise<RevisionItem[]> {
+    const paths = await this.branchPaths();
     const res = await this.db.query<ThreadRow & {
       c_title: string; c_emoji: string | null; answers: number; first_answer: string | null;
       k_points: string[] | null; k_from: string | null; k_created: Date | null;
@@ -247,6 +278,7 @@ export class Store {
       emoji: r.c_emoji,
       answers: r.answers,
       firstAnswer: r.first_answer,
+      path: paths.get(r.id) ?? [],
       keyPoints: r.k_points && r.k_from && r.k_created
         ? { threadId: r.id, points: r.k_points, fromMessageId: r.k_from, createdAt: r.k_created.toISOString() }
         : null,
@@ -554,13 +586,15 @@ export class Store {
         WHERE m.role = 'assistant' AND m.status = 'complete' AND m.content ILIKE $1
         ORDER BY m.created_at DESC LIMIT 10`, [like],
     );
+    const paths = await this.branchPaths();
     return [
       ...chats.rows.map((r) => ({ kind: "chat" as const, conversationId: r.id, conversationTitle: r.title, emoji: r.emoji, text: r.title, messageId: null, threadId: null })),
       ...questions.rows.map((r) => ({ kind: "question" as const, conversationId: r.cid, conversationTitle: r.title, emoji: r.emoji, text: r.content, messageId: r.id, threadId: null })),
-      ...branches.rows.map((r) => ({ kind: "branch" as const, conversationId: r.cid, conversationTitle: r.ctitle, emoji: r.emoji, text: branchName({ title: r.title, titleSource: r.title_source, anchor: r.anchor }), messageId: null, threadId: r.id })),
+      ...branches.rows.map((r) => ({ kind: "branch" as const, conversationId: r.cid, conversationTitle: r.ctitle, emoji: r.emoji, text: branchName({ title: r.title, titleSource: r.title_source, anchor: r.anchor }), messageId: null, threadId: r.id, path: paths.get(r.id) ?? [] })),
       ...answers.rows.map((r) => ({
         kind: "answer" as const, conversationId: r.cid, conversationTitle: r.title, emoji: r.emoji, text: snippet(r.content, q),
         messageId: r.kind === "main" ? r.id : null, threadId: r.kind === "main" ? null : r.tid,
+        ...(r.kind === "main" ? {} : { path: [...(paths.get(r.tid) ?? [])] }),
       })),
     ];
   }
