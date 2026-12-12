@@ -186,3 +186,16 @@ test("a highlight across a formula keeps the maths in its quote, and its mark is
   await page.reload();
   await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("branch-marks") ?? [])].map((r) => (r as Range).toString()).join("|"))).toContain("chance of a six");
 });
+
+test("selected words show a highlight colour (the colour name must not point at itself)", async ({ page }) => {
+  await chatWithOneAnswer(page, `select colour ${Date.now()}`);
+  const answer = page.getByRole("main").getByRole("article", { name: "Answer" }).last().locator("[data-highlightable]");
+  const bg = await answer.evaluate((el) => getComputedStyle(el.querySelector("p") ?? el, "::selection").backgroundColor);
+  expect(bg).toBe("rgb(255, 243, 191)");
+  // Every colour name in the stylesheet resolves to something.
+  const broken = await page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement);
+    return ["--hl-soft", "--hl", "--hl-edge", "--l2", "--l2s", "--teal"].filter((n) => css.getPropertyValue(n).trim() === "");
+  });
+  expect(broken).toEqual([]);
+});
