@@ -10,8 +10,8 @@
   --sc-muted: #6f695f;
   --sc-teal: #0f6e62;
   --sc-hl: #ffd54a;
-  --sc-leaf: #8cc070;
-  --sc-leaf-dark: #4f7f3f;
+  --sc-leaf: var(--hl);
+  --sc-leaf-dark: var(--hl-edge);
   --sc-rule: #e7e1d4;
   --sc-light: #e8efe9;
   --sc-dim: #a9c0b6;
@@ -63,7 +63,7 @@ body.sc-open { overflow: hidden; }
   color: var(--sc-light);
 }
 .sc-btn:hover:not(:disabled) { background: #274a40; }
-.sc-btn.main { background: var(--sc-hl); border-color: var(--sc-hl); color: #2b2510; }
+.sc-btn.main { background: var(--teal); border-color: var(--teal); color: #fff; }
 .sc-btn.main:hover:not(:disabled) { background: #ffe07a; }
 .sc-btn:disabled { opacity: 0.5; cursor: default; }
 .sc-note {
@@ -146,7 +146,7 @@ body.sc-open { overflow: hidden; }
 
 .sc-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 26px auto 0; padding: 0 14px; }
 .sc-big { min-width: 150px; padding: 11px 20px; border-radius: 10px; border: 2px solid transparent; font: 700 15px var(--sc-ui); cursor: pointer; }
-.sc-big.go { min-width: 220px; background: var(--sc-hl); color: #2b2510; }
+.sc-big.go { min-width: 220px; background: var(--teal); color: #fff; }
 .sc-big.go:hover { background: #ffe07a; }
 .sc-big.notyet { background: #fff1e0; border-color: var(--sc-notyet); color: #7a3e00; }
 .sc-big.knew { background: #e5f6ea; border-color: var(--sc-knew); color: #1c5a32; }

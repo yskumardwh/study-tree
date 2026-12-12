@@ -21,6 +21,7 @@ import { AboutCard, AboutYou, allPersonas, AnswerAs, ChatSetup, personaOf, Perso
 import { locate } from "./marks.ts";
 import { readHighlight, type PendingHighlight } from "./selection.ts";
 import { useStreams, withMessage } from "./useStreamer.ts";
+import { Icon } from "./Icon.tsx";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
 
@@ -1152,7 +1153,7 @@ export function App() {
             {phone && (
               <header className="head">
                 <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
-                  ☰
+                  <Icon name="menu" />
                 </button>
               </header>
             )}
@@ -1165,7 +1166,7 @@ export function App() {
         <header className="head">
           {phone && (
             <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
-              ☰
+              <Icon name="menu" />
             </button>
           )}
           <div className="head-title">
@@ -1192,7 +1193,7 @@ export function App() {
                 <h1 title={open?.conversation.title}>{open?.conversation.title ?? "Study tree"}</h1>
                 {open && (
                   <button type="button" className="icon" aria-label="Rename chat" title="Rename chat" onClick={() => setRenaming(open.conversation.title)}>
-                    ✎
+                    <Icon name="pencil" />
                   </button>
                 )}
                 {open && questions > 0 && (
@@ -1252,7 +1253,7 @@ export function App() {
                   title="Text size, study cards, rename, what this chat used"
                   onClick={() => setMenu((m) => !m)}
                 >
-                  <span aria-hidden="true">⋯</span>
+                  <Icon name="more" />
                 </button>
                 {menu && (
                   <div className="more-menu" role="menu" aria-label="Chat options">

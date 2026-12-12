@@ -6,6 +6,7 @@ import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { dollarsOf, dollarsText, tokensText } from "./cost.ts";
 import { AnswerNotes } from "./notes.tsx";
+import { Icon } from "./Icon.tsx";
 
 const hasDiagram = (text: string) => /```mermaid\b/.test(text);
 
@@ -215,7 +216,7 @@ export function MessageList(props: {
                     <span className="q-num"><span className="sr-only">Question </span>{number}</span>
                     <span className="q-text">{m.content}{ctxOf(m)}</span>
                     {answer && <span className="gist">{gistOf(answer.content)}</span>}
-                    <span className="chev" aria-hidden="true">▸</span>
+                    <Icon name="chevron" className="chev" />
                   </button>
                 </h2>
                 {sideChats.length > 0 && (
@@ -273,7 +274,7 @@ export function MessageList(props: {
                       title="Change your question and ask it again"
                       onClick={() => setEditing(m.id)}
                     >
-                      <span aria-hidden="true">✎</span> Edit
+                      <Icon name="pencil" /> Edit
                     </button>
                   )}
                   {canFold && (
@@ -400,9 +401,9 @@ export function MessageList(props: {
                   )}
                   {latest && props.tip && (
                     <div className="tip" role="note">
-                      <span className="tip-ic" aria-hidden="true">💡</span>
+                      <Icon name="bulb" className="tip-ic" />
                       <span><b>Tip:</b> select any words in an answer to ask about just that part. It opens a branch beside the chat.</span>
-                      <button type="button" className="tip-x" aria-label="Close tip" title="Don't show this again" onClick={props.onCloseTip}>✕</button>
+                      <button type="button" className="tip-x" aria-label="Close tip" title="Don't show this again" onClick={props.onCloseTip}><Icon name="close" /></button>
                     </div>
                   )}
                 </div>

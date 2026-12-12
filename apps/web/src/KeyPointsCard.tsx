@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { KeyPoints, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { Quiz } from "./Quiz.tsx";
+import { Icon } from "./Icon.tsx";
 
 /**
  * Step 5 (F5): "What I learned". One click makes 3–5 key points and a topic tag from this branch,
@@ -94,7 +95,7 @@ export function KeyPointsCard(props: {
           </form>
         ) : (
           <button type="button" className="topic-chip" title="Change the topic" onClick={() => setTopic(props.thread.topic ?? "")}>
-            {props.thread.topic ? <>Topic: <b>{props.thread.topic}</b></> : "Add a topic"} <span aria-hidden="true">✎</span>
+            {props.thread.topic ? <>Topic: <b>{props.thread.topic}</b></> : "Add a topic"} <Icon name="pencil" />
           </button>
         )}
         {stale && (

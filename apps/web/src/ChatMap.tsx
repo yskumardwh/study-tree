@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { branchName } from "./names.ts";
 import type { Thread } from "@study-tree/contracts";
 import { shorten, type OutlineItem } from "./outline.ts";
+import { Icon } from "./Icon.tsx";
 
 /**
  * Map view (proposal 10 Dec, 2b): the main chat runs down the left, branches hang off to the right
@@ -326,11 +327,11 @@ export function ChatMap(props: {
       </p>
       <div className="map-tools" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" onClick={() => zoomCentre(1 / 1.2)} disabled={view.z <= MIN_ZOOM}>
-          −
+          <Icon name="minus" />
         </button>
         <output aria-label="Zoom level">{Math.round(view.z * 100)}%</output>
         <button type="button" aria-label="Zoom in" onClick={() => zoomCentre(1.2)} disabled={view.z >= MAX_ZOOM}>
-          +
+          <Icon name="plus" />
         </button>
         <button type="button" onClick={fit}>
           Fit

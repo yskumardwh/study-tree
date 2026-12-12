@@ -3,6 +3,7 @@ import { branchName } from "./names.ts";
 import { DRAW_IT_QUESTION, type KeyPoints, type Message, type Thread } from "@study-tree/contracts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
 import { Composer, MessageList } from "./parts.tsx";
+import { Icon } from "./Icon.tsx";
 
 /**
  * F2: a branch opens beside the main chat, which stays visible.
@@ -139,7 +140,7 @@ export function BranchPanel(props: {
         onPointerCancel={endDrag}
         onKeyDown={keyResize}
       />
-      <button type="button" className="back" onClick={props.onClose}>‹ Back to the chat</button>
+      <button type="button" className="back" onClick={props.onClose}><Icon name="back" /> Back to the chat</button>
       <nav className={props.siblings.length > 1 ? "b-tabs" : "b-tabs single"} aria-label="Branches from these words">
         {props.siblings.length > 1 &&
           props.siblings.map((s) => (
@@ -180,12 +181,12 @@ export function BranchPanel(props: {
             <>
               <h2>{branchName(thread)}</h2>
               <button type="button" className="icon" aria-label="Rename branch" title="Rename branch" onClick={() => setEditing(true)}>
-                ✎
+                <Icon name="pencil" />
               </button>
             </>
           )}
           <button type="button" className="icon" aria-label="Close branch" title="Close branch (Esc)" onClick={props.onClose}>
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         {props.fromNumber !== null && (

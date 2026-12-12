@@ -122,7 +122,7 @@ test("6: on a phone the sidebar opens over the chat and a branch fills the scree
   const panel = await branchOn(page, 0, "Fake", "on a phone?");
   const box = await panel.boundingBox();
   expect(box!.width).toBe(390);
-  await panel.getByRole("button", { name: "‹ Back to the chat" }).click();
+  await panel.getByRole("button", { name: "Back to the chat" }).click();
   await expect(panel).toBeHidden();
 });
 
@@ -170,12 +170,12 @@ test("8b: Ctrl+K finds a question and opens its chat", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`what about ${word}`);
 });
 
-test("8c: chats can be pinned and get an emoji you pick; each has a sprig", async ({ page }) => {
+test("8c: chats can be pinned and get an emoji you pick", async ({ page }) => {
   await newChat(page);
   const name = `pin me ${Date.now()}`;
   await ask(page, name);
   const row = chats(page).locator("li").filter({ has: page.locator(".chat-link", { hasText: name }) });
-  await expect(row.locator("svg.sprig circle")).toHaveCount(1);
+  await expect(row.locator(".c-meta")).toHaveText("1 question, 0 branches"); // design review 3.4: no sprig drawing
   await row.getByRole("button", { name: `Pin ${name}` }).click();
   const pinned = chats(page).locator("section").filter({ has: page.getByRole("heading", { name: "Pinned" }) });
   await expect(pinned.locator(".chat-link", { hasText: name })).toBeVisible();

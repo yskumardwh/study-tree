@@ -3,11 +3,11 @@ import type { Conversation, Thread } from "@study-tree/contracts";
 import { ChatTree } from "./ChatTree.tsx";
 import type { OutlineItem } from "./outline.ts";
 import { ago, type Place } from "./places.ts";
-import { Sprig } from "./Sprig.tsx";
+import { Icon } from "./Icon.tsx";
 
 /**
  * The sidebar as "your study tree" (UI pass 2, item 8): pick up where you left off (8a), search (8b),
- * chats with an emoji and a sprig of their shape, grouped and pinnable (8c), the open chat as a trunk (8d),
+ * chats with an emoji, grouped and pinnable (8c), the open chat as a trunk (8d),
  * and your study week (8e). Folded, it is a rail of emojis (8f).
  */
 export interface SidebarProps {
@@ -155,7 +155,7 @@ export function Sidebar(p: SidebarProps) {
             <span aria-hidden="true">{p.resume.conversation.emoji ?? NO_EMOJI}</span> {p.resume.conversation.title}
           </span>
           {p.resume.place.branchTitle && <span className="r-branch">in branch: {p.resume.place.branchTitle}</span>}
-          <span className="r-go" aria-hidden="true">Continue ›</span>
+          <span className="r-go" aria-hidden="true">Continue <Icon name="chevron" /></span>
         </button>
       )}
 
@@ -215,7 +215,6 @@ export function Sidebar(p: SidebarProps) {
                         {c.title}
                       </button>
                       <span className="c-meta" aria-hidden="true">
-                        <Sprig questions={c.questionCount} branchAt={c.branchAt} />
                         {c.questionCount} {c.questionCount === 1 ? "question" : "questions"}, {c.branchAt.length}{" "}
                         {c.branchAt.length === 1 ? "branch" : "branches"}
                       </span>
@@ -284,7 +283,7 @@ export function Sidebar(p: SidebarProps) {
         </div>
       </div>
       <button type="button" className="about-btn" onClick={p.onAbout} title="Your background and your own personas">
-        <span aria-hidden="true">👤</span> About you
+        <Icon name="person" /> About you
       </button>
     </aside>
   );

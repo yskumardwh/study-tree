@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BACKGROUND_MAX, BUILT_IN_PERSONAS, DEFAULT_PERSONA_ID, GOAL_MAX, type Persona, type PersonaBody } from "@study-tree/contracts";
+import { Icon } from "./Icon.tsx";
 
 /**
  * Personas (11 Dec): who answers in a chat, your goal for it, and whether your background is sent.
@@ -271,7 +272,7 @@ export function AboutYou(p: {
           ))}
         </ul>
         <div className="p-actions">
-          <button type="button" onClick={p.onNewPersona}>＋ New persona</button>
+          <button type="button" onClick={p.onNewPersona}><Icon name="plus" /> New persona</button>
           <button type="button" onClick={p.onClose}>Close</button>
         </div>
       </section>
