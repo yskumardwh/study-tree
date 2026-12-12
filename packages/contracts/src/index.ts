@@ -60,9 +60,9 @@ export const BUILT_IN_PERSONAS: Persona[] = [
   },
   {
     id: "exam-coach", name: "Exam coach", emoji: "🎯", builtIn: true,
-    blurb: "What gets asked, common traps, one practice question.",
+    blurb: "What gets asked, common traps, a practice question after it teaches.",
     role: "an exam coach",
-    how: "Focus on what exams ask about this topic and the common traps. Keep it short. End with one practice question, and give its answer only after the learner replies.",
+    how: "Focus on what exams ask about this topic and the common traps. Keep it short. Put a trap in one line where it fits, not under a separate Tips heading. When the answer taught a topic, end with one practice question; not after a plan, a list of topics, setup help or small talk.",
   },
   {
     id: "interviewer", name: "Interviewer", emoji: "🎤", builtIn: true,

@@ -24,9 +24,13 @@
   --hl-flash: #ffd23f;
   --code-bg: #f1efe8;
   --warn: #9a4a07;
+  /* Teaching blocks: the Watch out edge and its background. */
+  --warn-edge: #d97706;
+  --warn-soft: #fdf6ec;
   --error: #b42318;
   --error-soft: #fef3f2;
   --ok: #2f8f5b;
+  --ok-soft: #eaf6ef;
 
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-read: "Sitka Text", Charter, "Bitstream Charter", Georgia, serif;
@@ -5313,5 +5317,244 @@ nav {
   margin-top: 0;
   margin-bottom: 12px;
   font: var(--size-read) / 1.55 var(--font-read);
+  color: var(--ink-soft);
+}
+
+/* ---------- Teaching blocks (12 Dec): key idea, steps, example, watch out, check yourself ---------- */
+.tb {
+  margin: 6px 0 16px;
+}
+
+.tb > :last-child,
+.tb p:last-child {
+  margin-bottom: 0;
+}
+
+.tb-tag {
+  margin: 0 0 4px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+}
+
+.tb-keyidea {
+  border-radius: var(--r-m);
+  background: var(--help);
+  padding: 12px 16px;
+}
+
+.tb-keyidea .tb-tag {
+  color: var(--teal-ink);
+}
+
+.tb-keyidea p:not(.tb-tag) {
+  font-size: calc(var(--size-read) + 1px);
+  line-height: 1.5;
+}
+
+.tb-example {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  padding: 12px 16px;
+}
+
+.tb-watchout {
+  border-left: 3px solid var(--warn-edge);
+  border-radius: 0 var(--r-s) var(--r-s) 0;
+  background: var(--warn-soft);
+  padding: 8px 14px;
+}
+
+.tb-watchout .tb-tag {
+  color: var(--warn);
+}
+
+/* Steps: numbers in circles joined by a thin line. The numbers come from CSS, so they never count in highlights. */
+.tb-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: tb-step;
+}
+
+.tb-steps li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 14px 40px;
+  counter-increment: tb-step;
+}
+
+.tb-steps li::before {
+  content: counter(tb-step);
+  position: absolute;
+  left: 0;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--teal);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--teal-ink);
+  font: 700 var(--size-m) var(--font-ui);
+}
+
+.tb-steps li::after {
+  content: "";
+  position: absolute;
+  left: 12.5px;
+  top: 30px;
+  bottom: 2px;
+  width: 1.5px;
+  background: var(--teal-line);
+}
+
+.tb-steps li:last-child {
+  padding-bottom: 0;
+}
+
+.tb-steps li:last-child::after {
+  display: none;
+}
+
+.tb-steps li p {
+  margin: 0;
+}
+
+/* Check yourself */
+.tb-check {
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  padding: 14px 16px 12px;
+}
+
+.tb-check .tb-tag {
+  color: var(--teal-ink);
+}
+
+.tb-q {
+  margin: 0 0 10px;
+}
+
+.tb-opts {
+  display: grid;
+  gap: 7px;
+}
+
+.tb-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-s);
+  background: var(--card);
+  padding: 8px 12px;
+  font: var(--size-body) / 1.4 var(--font-ui);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tb-opt:hover:not(:disabled) {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.tb-opt:disabled {
+  cursor: default;
+  color: var(--ink);
+}
+
+.tb-opt > b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: var(--size-s);
+}
+
+.tb-opt.right {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.tb-opt.right > b {
+  background: var(--ok);
+  color: #fff;
+}
+
+.tb-opt.wrong {
+  border-color: var(--error);
+  background: var(--error-soft);
+}
+
+.tb-opt.wrong > b {
+  background: var(--error);
+  color: #fff;
+}
+
+.tb-why {
+  display: none;
+  margin: 10px 0 0;
+  font: var(--size-body) / 1.5 var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.tb-check.done .tb-why {
+  display: block;
+}
+
+.tb-check-foot {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.tb-check-foot button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+
+.tb-check-foot button:hover {
+  text-decoration: underline;
+}
+
+/* B1: calmer tables, for "X vs Y". */
+.answer .table-wrap table {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.answer .table-wrap th {
+  background: var(--code-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.answer .table-wrap th,
+.answer .table-wrap td {
+  padding: 8px 12px;
+}
+
+.answer .table-wrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.answer .table-wrap td:first-child {
+  font-weight: 600;
   color: var(--ink-soft);
 }

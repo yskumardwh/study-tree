@@ -10,9 +10,22 @@ import type { ChatContext, ChatTurn } from "./provider.ts";
 /** Item 13 (UX review 10 Dec): the app draws ```mermaid blocks as diagrams. */
 export const DIAGRAM_RULES = [
   "When the idea is a flow, steps in order, parts that talk to each other, or states, add one small diagram",
-  "as a ```mermaid code block (flowchart, sequenceDiagram, stateDiagram-v2 or mindmap).",
+  "as a ```mermaid code block (flowchart, sequenceDiagram, stateDiagram-v2, mindmap, timeline or quadrantChart).",
   "At most one diagram per answer and at most 12 boxes. Short labels in plain words, each label in double quotes.",
   "Put one sentence before the diagram that says what it shows. No diagram for a plain definition.",
+].join(" ");
+
+/**
+ * Teaching blocks (12 Dec, B2): the AI may mark parts of a longer answer; the app draws them as designed pieces.
+ * A practice question is a check block, so the app can show it as a card you tap.
+ */
+export const BLOCK_RULES = [
+  "You may mark parts of a longer answer as blocks, using fenced code blocks named keyidea, steps, example, watchout or check.",
+  "Use at most three blocks in one answer, and none in a short answer.",
+  "Use a block only when it makes the idea easier to follow; otherwise write normal text.",
+  "A steps block is a numbered list, one step per line. A keyidea block is one or two sentences.",
+  "A check block has a question, options A) to D) each on its own line, then 'Answer: <letter>' and 'Why: <one sentence>'.",
+  "Write any practice question as a check block.",
 ].join(" ");
 
 export const SYSTEM_PROMPT = [
@@ -20,11 +33,14 @@ export const SYSTEM_PROMPT = [
   "Explain in plain words and short sentences. Use a small example when it helps.",
   "Keep answers short unless the learner asks for more. Use markdown for lists, tables and code.",
   DIAGRAM_RULES,
+  BLOCK_RULES,
 ].join(" ");
 
 const BRANCH_RULES = [
   "This is a side question: the learner highlighted part of an earlier answer and asks about it.",
   "Answer about that part only. Do not move the main lesson forward.",
+  // Teaching blocks, A2 (12 Dec): every persona, every branch.
+  "Do not add practice questions, quizzes or study tips here unless the learner asks for them.",
 ].join(" ");
 
 export const BRANCH_SYSTEM_PROMPT = `${SYSTEM_PROMPT} ${BRANCH_RULES}`;
@@ -33,6 +49,7 @@ export const BRANCH_SYSTEM_PROMPT = `${SYSTEM_PROMPT} ${BRANCH_RULES}`;
 export const APP_RULES = [
   "Use plain words. Keep answers short unless the learner asks for more. Use markdown for lists, tables and code.",
   DIAGRAM_RULES,
+  BLOCK_RULES,
   "Be honest: say when you are not sure, and do not make up facts, names or numbers.",
 ].join(" ");
 

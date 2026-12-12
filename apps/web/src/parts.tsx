@@ -33,6 +33,8 @@ export function answerTools(latest: boolean, question: string | undefined, answe
     simpler: `Explain ${which} more simply.`,
     example: `Give me a simple example for ${which}.`,
     draw: latest ? DRAW_IT_QUESTION : `Draw a small diagram of ${which}.`,
+    // Teaching blocks, B3 (12 Dec): a quick check when you want one.
+    check: `Give me one check question on ${which}.`,
   };
 }
 
@@ -390,6 +392,9 @@ export function MessageList(props: {
                               Draw it
                             </button>
                           )}
+                          <button type="button" className="ask" title={`Ask: ${tools.check}`} onClick={() => props.onReply?.(tools.check)}>
+                            Check me
+                          </button>
                         </>
                       )}
                       {canRedo && prev?.role === "user" && (

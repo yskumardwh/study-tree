@@ -180,6 +180,22 @@ function fakeExtras(question: string): string {
   if (question.includes("[bad-diagram]")) {
     parts.push([`${FENCE}mermaid`, "flowchart LR", "  A[[[ -->", FENCE].join("\n"));
   }
+  if (question.includes("[blocks]")) {
+    // Teaching blocks (12 Dec): one of each kind the app draws.
+    parts.push(
+      [`${FENCE}keyidea`, "Retrieval picks the right text first.", FENCE].join("\n"),
+      [`${FENCE}steps`, "1. **Split** the documents into chunks.", "2. **Compare** each chunk with the question.", "3. **Answer** from the best chunks.", FENCE].join("\n"),
+      [`${FENCE}example`, "A refund question finds the refund policy chunk.", FENCE].join("\n"),
+      [`${FENCE}watchout`, "Chunks that are too big hide the answer.", FENCE].join("\n"),
+      "After the blocks.",
+    );
+  }
+  if (question.includes("[check]") || question.includes("Give me one check question")) {
+    parts.push([`${FENCE}check`, "Which step finds the best chunks?", "A) Split", "B) Compare", "C) Answer", "Answer: B", "Why: Comparing scores each chunk against the question.", FENCE].join("\n"));
+  }
+  if (question.includes("[bad-check]")) {
+    parts.push([`${FENCE}check`, "Which step finds the best chunks?", "A) Split", "B) Compare", FENCE].join("\n"));
+  }
   if (question.includes("[offer]")) {
     // 11 Dec, idea A: an answer that ends with an offer.
     parts.push("Want me to show how embeddings replace the word-counting trick?");

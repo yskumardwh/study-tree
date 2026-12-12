@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useMemo, useState, type ReactNode } from "react";
 import { codeNeedsRoom, tableNeedsRoom, useBleed } from "./bleed.ts";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { isBlockKind, TeachingBlock } from "./TeachingBlocks.tsx";
 
 /**
  * How an answer's markdown is shown (UX review 10 Dec):
@@ -71,6 +72,8 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
         ? (classes.map(String).find((c) => c.startsWith("language-"))?.slice("language-".length) ?? null)
         : null;
       const source = textOf(code).replace(/\n$/, "");
+      // Teaching blocks (12 Dec): the AI marked this part as a key idea, steps, example, watch out or check.
+      if (isBlockKind(lang)) return <TeachingBlock kind={lang} source={source} />;
       if (lang === "mermaid") {
         if (!drawDiagrams) {
           return (
