@@ -150,6 +150,14 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Topics dashboard (13 Dec): a chat's topic, from Claude's naming call or from you.
+    id: 9,
+    sql: `
+      ALTER TABLE conversations ADD COLUMN topic TEXT;
+      ALTER TABLE conversations ADD COLUMN topic_source TEXT CHECK (topic_source IN ('ai', 'user'));
+    `,
+  },
 ];
 
 export type Db = PGlite;

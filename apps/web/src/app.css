@@ -2828,7 +2828,8 @@ nav {
 }
 
 /* Sidebar entry for the revision page. */
-.rev-btn {
+.rev-btn,
+.topics-btn {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -2842,11 +2843,13 @@ nav {
   cursor: pointer;
 }
 
-.rev-btn:hover {
+.rev-btn:hover,
+.topics-btn:hover {
   background: var(--s-hover);
 }
 
-.rev-btn.on {
+.rev-btn.on,
+.topics-btn.on {
   background: var(--s-on);
   border-color: var(--s-mint);
 }
@@ -7404,5 +7407,433 @@ nav {
 
 .side .tree.graph .g-count {
   font: var(--size-xs, 12px)/1.4 var(--font-ui-side, var(--font-ui));
+  color: var(--s-muted);
+}
+
+/* ---------- Topics dashboard (13 Dec) ---------- */
+.topics-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 32px 60px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.t-head h1,
+.t-title h1 {
+  margin: 0;
+  font: 700 var(--size-page) var(--font-read);
+}
+
+.t-head p,
+.t-sub {
+  margin: 4px 0 16px;
+  color: var(--muted);
+}
+
+.t-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.t-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--card);
+}
+
+.t-seg button,
+.t-chip,
+.t-suggest,
+.t-ask button,
+.t-acts button {
+  border: 0;
+  background: none;
+  padding: 5px 12px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.t-seg button[aria-pressed="true"] {
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+}
+
+.t-chip {
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+}
+
+.t-chip[aria-pressed="true"] {
+  border-color: var(--warn-edge);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.t-suggest {
+  margin-left: auto;
+  border: 1px dashed var(--teal);
+  border-radius: var(--r-pill);
+  color: var(--teal-ink);
+}
+
+.t-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--teal);
+  border-radius: var(--r-m);
+  background: var(--teal-soft);
+}
+
+.t-ask p {
+  flex: 1 1 360px;
+  margin: 0;
+  font-size: var(--size-s);
+  color: var(--ink);
+}
+
+.t-ask button {
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+}
+
+.t-ask .t-go {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+
+.t-said {
+  min-height: 1.2em;
+  margin: 0 0 12px;
+  font-size: var(--size-s);
+  color: var(--teal-ink);
+}
+
+.t-empty {
+  color: var(--muted);
+}
+
+.t-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.t-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 14px 15px 13px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.t-tile:hover {
+  border-color: var(--teal);
+  box-shadow: 0 4px 14px rgb(47 143 127 / 12%);
+}
+
+.t-tile.none {
+  border-style: dashed;
+  background: transparent;
+}
+
+.t-emo {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.t-name {
+  font: 600 18px/1.25 var(--font-read);
+  padding-right: 52px;
+}
+
+.t-counts {
+  font-size: var(--size-s);
+  color: var(--ink-soft);
+}
+
+.t-when {
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.t-depth {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.t-depth i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: #e7e4da;
+}
+
+.t-depth i.on {
+  background: var(--teal);
+}
+
+.t-due {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  padding: 1px 9px;
+  font: 600 var(--size-xs, 12px) var(--font-ui);
+  color: var(--warn);
+}
+
+.t-due-text {
+  color: var(--warn);
+}
+
+.t-back {
+  margin-bottom: 10px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+
+.t-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+}
+
+.t-title input {
+  width: min(100%, 460px);
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 2px 6px;
+  font: 700 var(--size-page) var(--font-read);
+  color: var(--ink);
+}
+
+.t-title input:hover,
+.t-title input:focus {
+  border-color: var(--line);
+  background: var(--card);
+  outline: none;
+}
+
+.t-cols {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .t-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+.t-box {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 14px 16px;
+}
+
+.t-box h2 {
+  margin: 0 0 10px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.t-chat {
+  margin-bottom: 10px;
+  border-radius: var(--r-m);
+  background: var(--s-bg);
+  padding: 10px 10px 8px;
+  color: var(--s-ink);
+}
+
+.t-chat-name {
+  border: 0;
+  background: none;
+  padding: 0 0 4px 4px;
+  font: 700 var(--size-m) var(--font-read);
+  color: var(--s-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.t-chat-name:hover,
+.t-g-row button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.t-graph {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.t-g-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  font-size: var(--size-s);
+}
+
+.t-g-lanes {
+  flex: none;
+  height: 26px;
+  overflow: visible;
+}
+
+.t-g-q {
+  fill: var(--s-bg);
+}
+
+.t-g-row.t-g-first span {
+  color: var(--s-muted);
+}
+
+.t-g-row button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: var(--size-s) var(--font-ui);
+  color: var(--hl-soft);
+  text-align: left;
+  cursor: pointer;
+}
+
+.t-points {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.t-points li {
+  margin: 4px 0;
+}
+
+.t-points small {
+  color: var(--muted);
+}
+
+.t-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.t-acts button {
+  border: 1px solid var(--teal);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--teal-ink);
+}
+
+.t-acts button:hover,
+.t-suggest:hover {
+  background: var(--teal-soft);
+}
+
+/* The chat's topic tag in the sidebar, and its pick list. Rows: name, counts (+ Open map), topic. */
+.side .c-row .chat-link {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.side .c-row .c-meta {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.side .c-row .c-topic {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+  margin-top: 3px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-pill);
+  background: none;
+  padding: 0 8px;
+  font: var(--size-xs, 12px)/1.6 var(--font-ui-side, var(--font-ui));
+  color: var(--s-mint);
+  cursor: pointer;
+}
+
+.side .c-row .c-topic.none {
+  border-style: dashed;
+  color: var(--s-muted);
+}
+
+.topic-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 8px 8px 46px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-m);
+  background: var(--s-deep);
+  padding: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.topic-pick input {
+  width: 100%;
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-s);
+  background: var(--s-bg);
+  padding: 5px 8px;
+  font: var(--size-s) var(--font-ui);
+  color: var(--s-ink);
+}
+
+.topic-pick button {
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 5px 8px;
+  text-align: left;
+  font: var(--size-s) var(--font-ui);
+  color: var(--s-soft);
+  cursor: pointer;
+}
+
+.topic-pick button:hover {
+  background: var(--s-hover);
+}
+
+.topic-pick .tp-clear {
   color: var(--s-muted);
 }

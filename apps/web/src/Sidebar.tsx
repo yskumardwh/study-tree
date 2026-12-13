@@ -6,6 +6,16 @@ import type { OutlineItem } from "./outline.ts";
 import { ago, type Place } from "./places.ts";
 import { Icon } from "./Icon.tsx";
 
+/** Topics dashboard (13 Dec): four tiles. */
+export const TopicsIcon = () => (
+  <svg className="rev-ic" viewBox="0 0 18 18" aria-hidden="true">
+    <rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.4" />
+    <rect x="10" y="2.5" width="5.5" height="5.5" rx="1.4" />
+    <rect x="2.5" y="10" width="5.5" height="5.5" rx="1.4" />
+    <rect className="rev-leaf" x="10" y="10" width="5.5" height="5.5" rx="1.4" />
+  </svg>
+);
+
 /**
  * The sidebar as "your study tree" (UI pass 2, item 8): pick up where you left off (8a), search (8b),
  * chats with an emoji, grouped and pinnable (8c), the open chat as a trunk (8d),
@@ -43,6 +53,10 @@ export interface SidebarProps {
   /** Step 5 (F6): the revision page. */
   revision: { on: boolean; withPoints: number; due: number; branches: number };
   onRevision: () => void;
+  /** Topics dashboard (13 Dec): the Topics page, your topics, and setting a chat's topic ("" clears it). */
+  topics: { on: boolean; names: string[] };
+  onTopics: () => void;
+  onSetTopic: (c: Conversation, topic: string) => void;
   /** Personas (11 Dec): About you and your own personas. */
   onAbout: () => void;
 }
@@ -76,6 +90,13 @@ function groupOf(c: Conversation, now: Date): "Pinned" | "Today" | "This week" |
 
 export function Sidebar(p: SidebarProps) {
   const [picker, setPicker] = useState<string | null>(null);
+  const [tagFor, setTagFor] = useState<string | null>(null);
+  const [newTopic, setNewTopic] = useState("");
+  const pickTopic = (c: Conversation, topic: string) => {
+    setTagFor(null);
+    setNewTopic("");
+    p.onSetTopic(c, topic);
+  };
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -180,6 +201,17 @@ export function Sidebar(p: SidebarProps) {
 
       <button
         type="button"
+        className={p.topics.on ? "topics-btn on" : "topics-btn"}
+        aria-current={p.topics.on ? "page" : undefined}
+        onClick={p.onTopics}
+      >
+        <TopicsIcon />
+        Topics
+        <span className="rev-count">{p.topics.names.length}</span>
+      </button>
+
+      <button
+        type="button"
         className={p.revision.on ? "rev-btn on" : "rev-btn"}
         aria-current={p.revision.on ? "page" : undefined}
         onClick={p.onRevision}
@@ -239,6 +271,18 @@ export function Sidebar(p: SidebarProps) {
                       {on && p.outline.length > 0 && p.onMap && (
                         <button type="button" className="c-map" onClick={p.onMap}>Open map</button>
                       )}
+                      {(c.topic || on) && (
+                        <button
+                          type="button"
+                          className={c.topic ? "c-topic" : "c-topic none"}
+                          aria-label={c.topic ? `Topic: ${c.topic}. Change` : `Add a topic to ${c.title}`}
+                          aria-expanded={tagFor === c.id}
+                          title="This chat's topic"
+                          onClick={() => setTagFor((x) => (x === c.id ? null : c.id))}
+                        >
+                          {c.topic ?? "+ topic"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={c.pinned ? "pin on" : "pin"}
@@ -265,6 +309,19 @@ export function Sidebar(p: SidebarProps) {
                             {e}
                           </button>
                         ))}
+                      </div>
+                    )}
+                    {tagFor === c.id && (
+                      <div className="topic-pick" role="dialog" aria-label={`Topic for ${c.title}`}
+                        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setTagFor(null); } }}>
+                        <form onSubmit={(e) => { e.preventDefault(); if (newTopic.trim()) pickTopic(c, newTopic.trim()); }}>
+                          <input aria-label="New topic" placeholder="New topic…" maxLength={40} autoFocus
+                            value={newTopic} onChange={(e) => setNewTopic(e.target.value)} />
+                        </form>
+                        {p.topics.names.filter((n) => n !== c.topic).map((n) => (
+                          <button key={n} type="button" onClick={() => pickTopic(c, n)}>{n}</button>
+                        ))}
+                        {c.topic && <button type="button" className="tp-clear" onClick={() => pickTopic(c, "")}>No topic</button>}
                       </div>
                     )}
                     {on && (
@@ -332,6 +389,8 @@ export function Rail(p: {
   onOpen: (id: string) => void;
   onRevision: () => void;
   revisionOn: boolean;
+  onTopics: () => void;
+  topicsOn: boolean;
 }) {
   const shown = [...p.conversations.filter((c) => c.pinned), ...p.conversations.filter((c) => !c.pinned)].slice(0, 12);
   return (
@@ -342,6 +401,9 @@ export function Rail(p: {
       <button type="button" className="r-btn plus" aria-label="New chat" title="New chat" onClick={p.onNewChat}>+</button>
       <button type="button" className="r-btn" aria-label="Search" title="Search (Ctrl+K)" onClick={p.onSearch}>
         <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M9.2 9.2 12.5 12.5" /></svg>
+      </button>
+      <button type="button" className={p.topicsOn ? "r-btn on" : "r-btn"} aria-label="Topics" title="Topics" onClick={p.onTopics}>
+        <TopicsIcon />
       </button>
       <button
         type="button"

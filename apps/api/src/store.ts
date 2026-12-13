@@ -8,6 +8,7 @@ interface ConversationRow {
   id: string; title: string; emoji: string | null; title_source: "auto" | "ai" | "user"; pinned: boolean;
   question_count: number; branch_at: number[] | null; persona_id: string; goal: string | null; use_background: boolean;
   created_at: Date; updated_at: Date;
+  topic: string | null; topic_source: "ai" | "user" | null;
 }
 interface PersonaRow { id: string; name: string; emoji: string; role: string; how: string; created_at: Date }
 const toPersona = (r: PersonaRow): Persona => ({
@@ -42,6 +43,7 @@ const toConversation = (r: ConversationRow): Conversation => ({
   questionCount: r.question_count, branchAt: r.branch_at ?? [],
   personaId: r.persona_id, goal: r.goal, useBackground: r.use_background,
   createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
+  topic: r.topic ?? null, topicSource: r.topic_source ?? null,
 });
 
 /** A conversation with the counts the sidebar's sprig drawing needs (8c). */
@@ -543,7 +545,16 @@ export class Store {
   async updateConversation(id: string, change: {
     title?: string | undefined; emoji?: string | undefined; pinned?: boolean | undefined;
     personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined;
+    topic?: string | undefined;
   }): Promise<Conversation | null> {
+    if (change.topic !== undefined) {
+      // Topics dashboard (13 Dec): a topic you set is yours; "" clears it (and lets Claude suggest again).
+      const topic = change.topic.trim();
+      await this.db.query("UPDATE conversations SET topic = NULLIF($2, ''), topic_source = CASE WHEN $2 = '' THEN NULL ELSE 'user' END WHERE id = $1",
+        [id, topic]);
+      const rest = { ...change, topic: undefined };
+      if (Object.values(rest).every((v) => v === undefined)) return this.conversation(id);
+    }
     const res = await this.db.query(
       `UPDATE conversations SET
          title = COALESCE($2, title),
@@ -630,12 +641,47 @@ export class Store {
   }
 
   /** 4a: Claude's short name and emoji. Never replaces a name you gave. */
-  async nameByAi(id: string, title: string, emoji: string): Promise<Conversation | null> {
+  async nameByAi(id: string, title: string, emoji: string, topic?: string | null): Promise<Conversation | null> {
     await this.db.query(
       "UPDATE conversations SET title = $2, emoji = $3, title_source = 'ai' WHERE id = $1 AND title_source = 'auto'",
       [id, title, emoji],
     );
+    if (topic) await this.suggestChatTopic(id, topic);
     return this.conversation(id);
+  }
+
+  // ---- Topics dashboard (13 Dec) ----
+
+  /** Claude's topic fills an empty one; a topic you set is never changed. */
+  async suggestChatTopic(id: string, topic: string): Promise<void> {
+    const t = topic.replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!t) return;
+    await this.db.query("UPDATE conversations SET topic = $2, topic_source = 'ai' WHERE id = $1 AND topic IS NULL", [id, t]);
+  }
+
+  /** Every topic in use (chats and side chats), most used first: what Claude is asked to reuse. */
+  async allTopics(): Promise<string[]> {
+    const res = await this.db.query<{ topic: string }>(
+      `SELECT topic FROM (SELECT topic FROM conversations WHERE topic IS NOT NULL
+                          UNION ALL SELECT topic FROM threads WHERE topic IS NOT NULL) t
+        GROUP BY topic ORDER BY count(*) DESC, topic LIMIT 60`,
+    );
+    return res.rows.map((r) => r.topic);
+  }
+
+  /** Rename a topic on chats and side chats; if the new name is in use, the two merge. Chats renamed this way are yours. */
+  async renameTopic(from: string, to: string): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const a = await tx.query("UPDATE conversations SET topic = $2, topic_source = 'user' WHERE topic = $1", [from, to]);
+      const b = await tx.query("UPDATE threads SET topic = $2 WHERE topic = $1", [from, to]);
+      return (a.affectedRows ?? 0) + (b.affectedRows ?? 0);
+    });
+  }
+
+  /** Chats with no topic, for "Suggest topics". */
+  async chatsWithoutTopic(): Promise<string[]> {
+    const res = await this.db.query<{ id: string }>("SELECT id FROM conversations WHERE topic IS NULL ORDER BY updated_at DESC");
+    return res.rows.map((r) => r.id);
   }
 
   /** The first real question in the main chat and its answer: what Claude names the chat from. */

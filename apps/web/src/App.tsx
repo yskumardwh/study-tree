@@ -10,6 +10,7 @@ import { branchName } from "./names.ts";
 import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
+import { TopicsPage } from "./TopicsPage.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { StudyCards, type CardsSource } from "./StudyCards.tsx";
 import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
@@ -127,7 +128,7 @@ export function App() {
   const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
   const [sideW, setSideW] = useState(() => savedSideWidth());
   // Step 5 (F6): the revision page replaces the chat while it is open.
-  const [page, setPage] = useState<"chat" | "revision">("chat");
+  const [page, setPage] = useState<"chat" | "revision" | "topics">("chat");
   // Long chats 1a: bumped whenever what is unfolded changes (it is kept in localStorage per chat).
   const [foldVer, setFoldVer] = useState(0);
   // Long chats 1b: the question whose answer you are reading, once the question itself has scrolled away.
@@ -915,6 +916,41 @@ export function App() {
     setAboutOpen(true);
   }
 
+  /** Topics dashboard (13 Dec): every topic in use, chats' and side chats', most used first. */
+  const topicNames = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of conversations) if (c.topic) n.set(c.topic, (n.get(c.topic) ?? 0) + 1);
+    for (const i of revision ?? []) if (i.thread.topic) n.set(i.thread.topic, (n.get(i.thread.topic) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
+  }, [conversations, revision]);
+
+  function putConversation(conversation: Conversation) {
+    listSeq.current += 1;
+    setConversations((list) => list.map((x) => (x.id === conversation.id ? conversation : x)));
+    setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
+  }
+
+  async function setChatTopic(c: Conversation, topic: string) {
+    const { conversation } = await api.updateConversation(c.id, { topic });
+    putConversation(conversation);
+  }
+
+  async function renameTopic(from: string, to: string) {
+    const r = await api.renameTopic(from, to);
+    listSeq.current += 1;
+    setConversations(r.conversations);
+    const mine = open ? r.conversations.find((c) => c.id === open.conversation.id) : undefined;
+    if (mine) putConversation(mine);
+    refreshRevision();
+  }
+
+  async function suggestTopics() {
+    const r = await api.suggestTopics();
+    listSeq.current += 1;
+    setConversations(r.conversations);
+    return { named: r.named, failed: r.failed };
+  }
+
   /** "⋯ → Answer as…": for the next answers in this chat. */
   async function saveAnswerAs(next: Setup) {
     if (!open) return;
@@ -1280,6 +1316,13 @@ export function App() {
             setPage("revision");
             refreshRevision();
           }}
+          topics={{ on: page === "topics", names: topicNames }}
+          onTopics={() => {
+            setDrawer(false);
+            setPage("topics");
+            refreshRevision();
+          }}
+          onSetTopic={(c, topic) => void setChatTopic(c, topic)}
           onAbout={() => void openAbout()}
           onResume={() => void resumeReading()}
           onJump={jumpTo}
@@ -1314,11 +1357,44 @@ export function App() {
             setPage("revision");
             refreshRevision();
           }}
+          topicsOn={page === "topics"}
+          onTopics={() => {
+            setPage("topics");
+            refreshRevision();
+          }}
         />
       )}
 
       <main className="main" style={margin ? ({ "--col-x": `${margin.colX}px` } as CSSProperties) : undefined}>
-        {page === "revision" ? (
+        {page === "topics" ? (
+          <>
+            {phone && (
+              <header className="head">
+                <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
+                  <Icon name="menu" />
+                </button>
+              </header>
+            )}
+            <TopicsPage
+              conversations={conversations}
+              items={revision}
+              model={health.kind === "ok" ? health.health.model : null}
+              onOpenChat={(id) => {
+                setPage("chat");
+                void openConversation(id);
+              }}
+              onOpenSide={(i) => void openFromRevision(i)}
+              onRename={renameTopic}
+              onSuggest={suggestTopics}
+              onRevise={(name) => {
+                setPage("revision");
+                refreshRevision();
+                window.setTimeout(() => document.querySelector(`section.rev-group[aria-label="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" }), 150);
+              }}
+              onCards={(name, items) => setCards({ kind: "topic", name, items })}
+            />
+          </>
+        ) : page === "revision" ? (
           <>
             {phone && (
               <header className="head">

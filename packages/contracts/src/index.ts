@@ -29,8 +29,18 @@ export const Conversation = z.object({
   useBackground: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Topics dashboard (13 Dec): the chat's topic, suggested by Claude ("ai") or set by you ("user"; never changed by Claude). */
+  topic: z.string().nullable(),
+  topicSource: z.enum(["ai", "user"]).nullable(),
 });
 export type Conversation = z.infer<typeof Conversation>;
+
+/** Topics dashboard (13 Dec): rename a topic everywhere; a name that already exists merges the two. */
+export const RenameTopicBody = z.object({ from: z.string().trim().min(1).max(40), to: z.string().trim().min(1).max(40) });
+export type RenameTopicBody = z.infer<typeof RenameTopicBody>;
+export const RenameTopicResponse = z.object({ changed: z.number().int(), conversations: z.array(Conversation) });
+export const SuggestTopicsResponse = z.object({ named: z.number().int(), failed: z.number().int(), conversations: z.array(Conversation) });
+export type SuggestTopicsResponse = z.infer<typeof SuggestTopicsResponse>;
 
 /**
  * Personas (11 Dec): who answers. A role plus "how to answer"; the app adds your background, your goal and its own rules.
@@ -310,6 +320,8 @@ export const RenameConversationBody = z.object({
   personaId: z.string().min(1).max(80).optional(),
   goal: z.string().trim().max(GOAL_MAX).optional(),
   useBackground: z.boolean().optional(),
+  /** Topics dashboard (13 Dec): "" clears it. */
+  topic: z.string().trim().max(40).optional(),
 }).refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to change.");
 export type RenameConversationBody = z.infer<typeof RenameConversationBody>;
 

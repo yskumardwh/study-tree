@@ -81,16 +81,18 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   /** 4a: one short call, low effort, plain JSON back. Any problem: the caller keeps the current name. */
-  async nameChat(question: string, answer: string): Promise<ChatName> {
+  async nameChat(question: string, answer: string, topics: string[] = []): Promise<ChatName> {
     const res = await this.client.beta.messages.create({
       model: this.model,
       max_tokens: 200,
       output_config: { effort: "low" },
       system: [
         "You name a learner's study notes.",
-        'Reply with JSON only, like {"title": "AWS GenAI Developer Pro syllabus", "emoji": "🎓"}.',
+        'Reply with JSON only, like {"title": "AWS GenAI Developer Pro syllabus", "emoji": "🎓", "topic": "AWS"}.',
         "title: 3 to 6 words, plain words, no quotes, no full stop. emoji: one emoji that fits the topic.",
-      ].join(" "),
+        "topic: the subject area in 1 to 3 words, broad enough to hold several chats (e.g. RAG, AWS networking, Statistics).",
+        topics.length > 0 ? `The learner's topics so far: ${topics.slice(0, 40).join("; ")}. Reuse one of these exactly when it fits.` : "",
+      ].filter(Boolean).join(" "),
       messages: [{ role: "user", content: `Question: ${question.slice(0, 1000)}\n\nStart of the answer: ${answer.slice(0, 1500)}` }],
     });
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
@@ -220,11 +222,12 @@ export function branchTranscript(input: KeyPointsInput): string {
 export function parseChatName(text: string): ChatName {
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (!json) throw new Error("No JSON in the naming reply.");
-  const parsed = JSON.parse(json) as { title?: unknown; emoji?: unknown };
+  const parsed = JSON.parse(json) as { title?: unknown; emoji?: unknown; topic?: unknown };
   const title = typeof parsed.title === "string" ? parsed.title.replace(/\s+/g, " ").replace(/[."]+$/, "").trim() : "";
   const emoji = typeof parsed.emoji === "string" ? parsed.emoji.trim() : "";
   if (!title || title.length > 80 || !emoji || emoji.length > 16) throw new Error("Unusable naming reply.");
-  return { title, emoji };
+  const topic = typeof parsed.topic === "string" ? parsed.topic.replace(/\s+/g, " ").replace(/[."]+$/, "").trim() : "";
+  return topic && topic.length <= 40 ? { title, emoji, topic } : { title, emoji };
 }
 
 function isAuthProblem(err: unknown): boolean {

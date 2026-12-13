@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import {
+  RenameTopicBody,
+  SuggestTopicsResponse,
   ShowVersionBody,
   type RedoHow,
   CheckQuizBody,
@@ -54,6 +56,38 @@ const withHow = (question: string, how: RedoHow | undefined) => (how ? `${questi
 export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups }): FastifyInstance {
   const { provider, store, backups } = deps;
   const app = Fastify({ logger: false });
+
+  /** Topics dashboard (13 Dec): rename a topic everywhere (a name in use merges the two). No Claude call. */
+  app.post("/api/topics/rename", async (req, reply) => {
+    const parsed = RenameTopicBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "A topic is 1 to 40 characters." });
+    const changed = await store.renameTopic(parsed.data.from, parsed.data.to);
+    return { changed, conversations: await store.listConversations() };
+  });
+
+  /**
+   * Topics dashboard (13 Dec): Claude suggests a topic for each chat that has none, one small naming call per chat.
+   * Only the topic is used; the chat's name stays. Billed, so the browser asks first.
+   */
+  app.post("/api/topics/suggest", async () => {
+    let named = 0;
+    let failed = 0;
+    for (const id of await store.chatsWithoutTopic()) {
+      const first = await store.firstRealExchange(id);
+      if (!first) continue;
+      try {
+        const name = await provider.nameChat(first.question, first.answer, await store.allTopics());
+        if (name.topic) {
+          await store.suggestChatTopic(id, name.topic);
+          named += 1;
+        } else failed += 1;
+      } catch (err) {
+        failed += 1;
+        console.error("Suggesting a topic failed.", err instanceof Error ? err.message : err);
+      }
+    }
+    return SuggestTopicsResponse.parse({ named, failed, conversations: await store.listConversations() });
+  });
 
   /** Backup (13 Dec): where backups go, and the last one. */
   app.get("/api/backup", async () => ({
@@ -166,8 +200,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const first = await store.firstRealExchange(current.id);
     if (!first) return ConversationResponse.parse({ conversation: current });
     try {
-      const name = await provider.nameChat(first.question, first.answer);
-      const named = await store.nameByAi(current.id, name.title.slice(0, 80), name.emoji);
+      const name = await provider.nameChat(first.question, first.answer, await store.allTopics());
+      const named = await store.nameByAi(current.id, name.title.slice(0, 80), name.emoji, name.topic ?? null);
       return ConversationResponse.parse({ conversation: named });
     } catch (err) {
       console.error("Naming the chat failed; keeping its name.", err instanceof Error ? err.message : err);

@@ -1,4 +1,6 @@
 import {
+  SuggestTopicsResponse,
+  RenameTopicResponse,
   MessageResponse,
   BackupStatus,
   BackupMade,
@@ -56,7 +58,7 @@ export const api = {
   getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
   renameConversation: (id: string, title: string) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", { title })),
-  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean; personaId?: string; goal?: string; useBackground?: boolean }) =>
+  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean; personaId?: string; goal?: string; useBackground?: boolean; topic?: string }) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", change)),
   /** 4a: Claude names the chat (once; does nothing if it is already named). */
   nameConversation: (id: string) =>
@@ -82,6 +84,9 @@ export const api = {
   /** Main page E: your notes (no Claude calls). */
   addNote: (messageId: string, note: { start: number; end: number; quote: string; body: string }) =>
     getJson(`/api/messages/${messageId}/notes`, NoteResponse, jsonBody("POST", note)),
+  /** Topics dashboard (13 Dec): rename or merge a topic (no Claude call); suggest topics (one small Claude call per chat). */
+  renameTopic: (from: string, to: string) => getJson("/api/topics/rename", RenameTopicResponse, jsonBody("POST", { from, to })),
+  suggestTopics: () => getJson("/api/topics/suggest", SuggestTopicsResponse, { method: "POST" }),
   /** Backup (13 Dec): no Claude calls. */
   backupStatus: () => getJson("/api/backup", BackupStatus),
   backupNow: () => getJson("/api/backup", BackupMade, { method: "POST" }),

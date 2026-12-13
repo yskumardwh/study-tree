@@ -25,6 +25,8 @@ export interface AnswerResult {
 export interface ChatName {
   title: string;
   emoji: string;
+  /** Topics dashboard (13 Dec): a short topic, reusing one of yours when it fits. */
+  topic?: string;
 }
 
 /** Step 5 (F5): what Claude gets to make key points from: only the branch. */
@@ -83,7 +85,7 @@ export interface ChatProvider {
   /** Bring back (12 Dec): a 1 to 3 sentence draft of what a side chat taught (one small call). */
   bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
-  nameChat(question: string, answer: string): Promise<ChatName>;
+  nameChat(question: string, answer: string, topics?: string[]): Promise<ChatName>;
 }
 
 /** Fixed answers: free, instant and the same every run. Used by tests and when PROVIDER=fake. */
@@ -113,11 +115,15 @@ export class FakeProvider implements ChatProvider {
     return { model: "fake", inputTokens: input, outputTokens: words.length * 2 };
   }
 
-  async nameChat(question: string): Promise<ChatName> {
+  async nameChat(question: string, _answer?: string, topics: string[] = []): Promise<ChatName> {
     // Test hook: "[name-fails]" behaves like a naming call that went wrong.
     if (question.includes("[name-fails]")) throw new Error("Fake naming failure.");
     const words = question.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
-    return { title: words.slice(0, 6).join(" "), emoji: "🌱" };
+    // Topics (13 Dec): "[topic:X]" picks the topic; otherwise an existing topic named in the question, else its first word.
+    const hook = question.match(/\[topic:([^\]]+)\]/)?.[1];
+    const reused = topics.find((t) => question.toLowerCase().includes(t.toLowerCase()));
+    const first = words[0] ?? "Study";
+    return { title: words.slice(0, 6).join(" "), emoji: "🌱", topic: hook ?? reused ?? first.charAt(0).toUpperCase() + first.slice(1) };
   }
 
   async keyPoints(input: KeyPointsInput): Promise<KeyPointsResult> {
