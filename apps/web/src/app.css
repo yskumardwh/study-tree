@@ -7074,89 +7074,133 @@ nav {
   }
 }
 
-/* ---------- Sidebar tree (12 Dec) ---------- */
-.mini-tree {
-  margin: 6px 0 8px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: var(--r-m);
-  background: rgb(255 255 255 / 5%);
-  padding: 6px 8px 4px;
+/* ---------- Sidebar as a branch graph (12 Dec): main is the first lane, side chats branch off and merge back ---------- */
+.graph-wrap {
+  margin: 4px 0 10px;
 }
 
-.mt-head {
+.g-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font: var(--size-xs, 12px) var(--font-ui);
-  color: rgb(255 255 255 / 62%);
+  justify-content: flex-end;
+  margin: 0 4px 2px;
 }
 
-.mt-head button {
+.g-head button {
   border: 0;
   background: none;
   padding: 0;
-  font: 600 var(--size-xs, 12px) var(--font-ui);
-  color: #8fe0cf;
+  font: 600 var(--size-xs, 12px) var(--font-ui-side, var(--font-ui));
+  color: var(--s-mint, #8fe0cf);
   cursor: pointer;
 }
 
-.mini-tree svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 140px;
+.g-head button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.mt-line {
-  stroke: #5f8f84;
+.g-body {
+  position: relative;
+}
+
+.g-lanes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.g-lanes path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.g-q {
+  fill: var(--s-bg);
   stroke-width: 2;
 }
 
-.mt-q {
-  fill: #1d3a33;
-  stroke: #8fe0cf;
-  stroke-width: 1.8;
-}
-
-.mt-q.here {
-  fill: #8fe0cf;
-}
-
-.mt-ring {
+.g-ring {
   fill: none;
   stroke: #fff;
   stroke-width: 1.4;
-  opacity: 0.75;
+  opacity: 0.8;
 }
 
-.mt-done {
-  fill: #8fe0cf;
-  font: 700 10px var(--font-ui);
+.g-tick {
+  fill: #1d3a33;
+  font: 700 9px var(--font-ui);
+  text-anchor: middle;
 }
 
-.mt-node {
-  cursor: pointer;
-  outline: none;
+.side .tree.graph,
+.side .tree.graph ul {
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
-.mt-node:hover circle:not(.mt-ring),
-.mt-node:focus-visible circle:not(.mt-ring) {
-  stroke: #fff;
-  stroke-width: 2.4;
+.side .tree.graph .row {
+  align-items: flex-start;
+  min-height: 26px;
+  padding: 3px 6px 3px var(--gpad);
+  border-radius: var(--r-s);
 }
 
-.mt-label {
-  min-height: 17px;
-  margin: 2px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--size-xs, 12px) var(--font-ui);
-  color: rgb(255 255 255 / 85%);
+.side .tree.graph .row:hover {
+  background: var(--s-hover);
 }
 
-@media (max-width: 699px) {
-  .mini-tree {
-    display: none;
-  }
+.side .tree.graph .q-row {
+  color: var(--s-soft);
+  font: 500 var(--size-body)/1.35 var(--font-read);
+}
+
+.side .tree.graph .q-row .txt,
+.side .tree.graph .row.br .txt {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.side .tree.graph .num {
+  flex: none;
+  min-width: 14px;
+  font: var(--size-s)/1.75 var(--font-ui-side, var(--font-ui));
+  color: var(--s-muted);
+}
+
+.side .tree.graph .t-q.here > .q-row {
+  color: #fff;
+}
+
+.side .tree.graph .row.br {
+  color: var(--hl-soft);
+  font: var(--size-m)/1.4 var(--font-ui-side, var(--font-ui));
+}
+
+.side .tree.graph .row.here {
+  background: var(--s-on);
+}
+
+.side .tree.graph .t-sec .row {
+  min-height: 0;
+  color: var(--s-muted);
+  font: var(--size-s)/1.4 var(--font-ui-side, var(--font-ui));
+}
+
+.side .tree.graph .here-tag {
+  display: block;
+  margin: 0 0 2px var(--gpad);
+}
+
+.side .tree.graph .g-merge {
+  margin: 0;
+  padding: 2px 6px 4px var(--gpad);
+  min-height: 22px;
+  font: 600 var(--size-xs, 12px)/1.6 var(--font-ui-side, var(--font-ui));
+  color: var(--s-mint, #8fe0cf);
 }

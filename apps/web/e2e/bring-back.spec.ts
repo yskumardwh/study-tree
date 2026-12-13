@@ -147,22 +147,27 @@ test("What Claude saw in a side chat lists each level; after bringing back, the 
   await expect(next.getByRole("region", { name: "What Claude saw" })).toContainText("1 note from side chats:");
 });
 
-test("sidebar tree: dots and twigs for the chat; clicking a twig opens its side chat; Open map shows the map", async ({ page }) => {
+test("sidebar graph: main lane, side chats in their own lanes, a merge row when brought back; rows open; Open map", async ({ page }) => {
   const { main, panel } = await goDeep(page, 2);
-  const tree = page.getByTestId("mini-tree");
-  await expect(tree.getByRole("button", { name: /^Question 1:/ })).toBeVisible();
-  await expect(tree.getByRole("button", { name: "Side chat: question at level 1" })).toBeVisible();
-  await expect(tree.getByRole("button", { name: "Level 2: question at level 2" })).toHaveAttribute("aria-current", "true");
-  await tree.getByRole("button", { name: "Side chat: question at level 1" }).click();
-  await expect(panel.locator(".b-back")).toHaveText(/Question 1|Main chat/);
-  await tree.getByRole("button", { name: "Open map" }).click();
+  const outline = page.getByRole("list", { name: "Chat outline" });
+  const lanes = await outline.locator("[data-g]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.lane));
+  expect(lanes).toEqual(["0", "1", "2"]);
+  await expect(outline.getByRole("button", { name: "Branch: question at level 2" })).toHaveAttribute("aria-current", "true");
+  // The lanes are drawn: a main dot, two side chat dots, and a ring on where you are.
+  const svg = page.locator(".g-lanes");
+  await expect(svg.locator("circle.g-q")).toHaveCount(1);
+  await expect(svg.locator("circle.g-ring")).toHaveCount(1);
+
+  // Bring level 1 back: a merge row appears in the main lane.
+  await outline.getByRole("button", { name: "Branch: question at level 1" }).click();
+  await panel.getByRole("button", { name: "Bring it back to the main chat" }).click();
+  await panel.getByRole("textbox", { name: "What did you work out? One to three sentences." }).fill("Merged.");
+  await panel.getByRole("button", { name: "Bring back to the main chat" }).click();
+  await expect(outline.locator(".g-merge")).toHaveText("✓ Brought back");
+  await expect(outline.locator(".g-merge")).toHaveAttribute("data-lane", "0");
+  await expect(svg.locator("text.g-tick")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Open map" }).click();
   await expect(page.getByTestId("map-canvas")).toBeVisible();
   await expect(main).toBeVisible();
-});
-
-test("sidebar tree: none for a chat without side chats, and hidden on a phone", async ({ page }) => {
-  await chatWithOneAnswer(page, `plain ${Date.now()}`);
-  await expect(page.getByTestId("mini-tree")).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByTestId("mini-tree")).toHaveCount(0);
 });
