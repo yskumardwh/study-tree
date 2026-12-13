@@ -49,6 +49,8 @@ export function ChatTree(props: {
 
   const branchRow = (b: Thread, level: number, from: string, owner: string): ReactElement => {
     const kids = props.nested?.get(b.id) ?? [];
+    const isOpen = b.id === props.openBranchId;
+    const asked = b.questionCount ?? 0;
     return (
       <li key={b.id} className={level > 1 ? "t-leaf nested" : "t-leaf"} data-level={level}>
         <button
@@ -64,14 +66,18 @@ export function ChatTree(props: {
           data-owner={`b:${b.id}`}
           data-here={b.id === props.openBranchId ? "" : undefined}
         >
-          <span className="txt">{branchName(b)}</span>
+          <span className="g-text">
+            <span className="txt">{branchName(b)}</span>
+            {asked > 1 && <span className="g-count">{asked} questions</span>}
+          </span>
         </button>
+        {isOpen && <span className="here-tag">You are here</span>}
         {kids.length > 0 && (
           <ul aria-label={`Side chats inside ${branchName(b)}`}>{kids.map((k) => branchRow(k, level + 1, `b:${b.id}`, `b:${b.id}`))}</ul>
         )}
         {brought.has(b.id) && (
           <p className="g-merge" data-g={`m:${b.id}`} data-lane={level - 1} data-owner={owner} data-merge={`b:${b.id}`}>
-            ✓ Brought back
+            ✓ Brought back{b.anchor ? ` “${shorten(b.anchor.quote.replace(/\s+/g, " ").trim(), 32)}”` : ""}
           </p>
         )}
       </li>
@@ -140,11 +146,6 @@ export function ChatTree(props: {
   const branchHere = props.openBranchId !== null;
   return (
     <div className="graph-wrap">
-      {props.onMap && (
-        <div className="g-head">
-          <button type="button" onClick={props.onMap}>Open map</button>
-        </div>
-      )}
       <div className="g-body">
         {drawn && (
           <svg className="g-lanes" width={drawn.w} height={drawn.h} viewBox={`0 0 ${drawn.w} ${drawn.h}`} aria-hidden="true">
@@ -183,7 +184,7 @@ export function ChatTree(props: {
                   <span className="txt">{shorten(item.label, 140)}</span>
                   {!item.answer && <span className="row-tag">no answer</span>}
                 </button>
-                {here && <span className="here-tag">You are here</span>}
+                {here && !branchHere && <span className="here-tag">You are here</span>}
                 {/* Refine 3: section headings only under the question you are reading; side chats always. */}
                 {item.parts.some((p) => here || p.kind === "branch") && (
                   <ul>

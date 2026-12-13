@@ -153,6 +153,9 @@ test("sidebar graph: main lane, side chats in their own lanes, a merge row when 
   const lanes = await outline.locator("[data-g]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.lane));
   expect(lanes).toEqual(["0", "1", "2"]);
   await expect(outline.getByRole("button", { name: "Branch: question at level 2" })).toHaveAttribute("aria-current", "true");
+  // 13 Dec: "You are here" is under the side chat you're in, not under the main question.
+  await expect(outline.locator(".here-tag")).toHaveCount(1);
+  await expect(outline.locator("li.t-leaf.nested > .here-tag")).toHaveText("You are here");
   // The lanes are drawn: a main dot, two side chat dots, and a ring on where you are.
   const svg = page.locator(".g-lanes");
   await expect(svg.locator("circle.g-q")).toHaveCount(1);
@@ -163,7 +166,10 @@ test("sidebar graph: main lane, side chats in their own lanes, a merge row when 
   await panel.getByRole("button", { name: "Bring it back to the main chat" }).click();
   await panel.getByRole("textbox", { name: "What did you work out? One to three sentences." }).fill("Merged.");
   await panel.getByRole("button", { name: "Bring back to the main chat" }).click();
-  await expect(outline.locator(".g-merge")).toHaveText("✓ Brought back");
+  await expect(outline.locator(".g-merge")).toHaveText("✓ Brought back “answer to”");
+  // A side chat with more than one question shows how many.
+  await ask(panel, "one more at level 1");
+  await expect(outline.getByRole("button", { name: "Branch: question at level 1" })).toContainText("2 questions");
   await expect(outline.locator(".g-merge")).toHaveAttribute("data-lane", "0");
   await expect(svg.locator("text.g-tick")).toHaveCount(1);
 

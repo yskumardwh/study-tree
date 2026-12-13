@@ -491,7 +491,9 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       if (!res.writableEnded) abort.abort();
     });
 
-    send({ type: "user", message: userMessage, thread: namedThread });
+    // Branch graph (13 Dec): the side chat's question count comes along, for its row in the sidebar.
+    const counted = thread.kind === "branch" ? { ...namedThread, questionCount: await store.questionCountOf(thread.id) } : namedThread;
+    send({ type: "user", message: userMessage, thread: counted });
 
     let text = "";
     try {

@@ -975,8 +975,10 @@ export function App() {
   }
 
   function replaceBranchThread(t: Thread) {
-    setOpen((o) => (o ? { ...o, branches: o.branches.map((b) => (b.id === t.id ? t : b)) } : o));
-    setBranch((b) => (b && b.thread.id === t.id ? { ...b, thread: t } : b));
+    // A thread back from a rename or a topic has no question count: the one we have stays.
+    const keep = (old: Thread) => (t.questionCount === undefined && old.questionCount !== undefined ? { ...t, questionCount: old.questionCount } : t);
+    setOpen((o) => (o ? { ...o, branches: o.branches.map((b) => (b.id === t.id ? keep(b) : b)) } : o));
+    setBranch((b) => (b && b.thread.id === t.id ? { ...b, thread: keep(b.thread) } : b));
   }
 
   async function sendBranch(body: SendMessageBody) {

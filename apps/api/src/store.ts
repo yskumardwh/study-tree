@@ -24,6 +24,7 @@ interface ThreadRow {
   id: string; conversation_id: string; kind: "main" | "branch";
   parent_thread_id: string | null; anchor: Anchor | null; title: string; title_source: "auto" | "user"; topic: string | null;
   last_revised_at: Date | null; created_at: Date;
+  question_count?: number;
 }
 interface KeyPointsRow {
   thread_id: string; points: string[]; from_message_id: string; created_at: Date;
@@ -58,6 +59,7 @@ const toThread = (r: ThreadRow): Thread => ({
   id: r.id, conversationId: r.conversation_id, kind: r.kind, parentThreadId: r.parent_thread_id,
   anchor: r.anchor, title: r.title, titleSource: r.title_source, topic: r.topic, lastRevisedAt: r.last_revised_at?.toISOString() ?? null,
   createdAt: r.created_at.toISOString(),
+  ...(r.question_count !== undefined ? { questionCount: r.question_count } : {}),
 });
 const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
   threadId: r.thread_id, points: r.points, fromMessageId: r.from_message_id, createdAt: r.created_at.toISOString(),
@@ -164,9 +166,16 @@ export class Store {
     return toThread(res.rows[0]!);
   }
 
+  /** Branch graph (13 Dec): how many questions a thread has. */
+  async questionCountOf(threadId: string): Promise<number> {
+    const res = await this.db.query<{ n: number }>("SELECT count(*)::int AS n FROM messages WHERE thread_id = $1 AND role = 'user'", [threadId]);
+    return res.rows[0]!.n;
+  }
+
   async listBranches(conversationId: string): Promise<Thread[]> {
     const res = await this.db.query<ThreadRow>(
-      "SELECT * FROM threads WHERE conversation_id = $1 AND kind = 'branch' ORDER BY created_at, id",
+      `SELECT t.*, (SELECT count(*)::int FROM messages m WHERE m.thread_id = t.id AND m.role = 'user') AS question_count
+         FROM threads t WHERE t.conversation_id = $1 AND t.kind = 'branch' ORDER BY t.created_at, t.id`,
       [conversationId],
     );
     return res.rows.map(toThread);

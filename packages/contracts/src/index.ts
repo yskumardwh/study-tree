@@ -138,6 +138,8 @@ export const Thread = z.object({
   /** Step 5 (F6): when you last revised this branch. */
   lastRevisedAt: z.string().nullable(),
   createdAt: z.string(),
+  /** Branch graph (13 Dec): how many questions a side chat has (only where side chats are listed for a chat). */
+  questionCount: z.number().int().optional(),
 });
 export type Thread = z.infer<typeof Thread>;
 

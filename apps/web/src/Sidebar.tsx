@@ -236,6 +236,9 @@ export function Sidebar(p: SidebarProps) {
                         {c.questionCount} {c.questionCount === 1 ? "question" : "questions"}, {c.branchAt.length}{" "}
                         {c.branchAt.length === 1 ? "branch" : "branches"}
                       </span>
+                      {on && p.outline.length > 0 && p.onMap && (
+                        <button type="button" className="c-map" onClick={p.onMap}>Open map</button>
+                      )}
                       <button
                         type="button"
                         className={c.pinned ? "pin on" : "pin"}
@@ -269,7 +272,6 @@ export function Sidebar(p: SidebarProps) {
                         items={p.outline}
                         nested={p.nested}
                         broughtIds={p.broughtIds}
-                        onMap={p.onMap}
                         openBranchId={p.openBranchId}
                         readingId={p.readingId}
                         onJump={p.onJump}

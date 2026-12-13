@@ -7376,3 +7376,33 @@ nav {
 .bb-said.bad {
   color: #f3b0a0;
 }
+
+/* Branch graph fix 2 (13 Dec, founder screenshot of the proposal): Open map in the open chat's card,
+   a side chat's question count, "You are here" under the side chat you're in. */
+.side .c-row .c-map {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: 600 var(--size-xs, 12px) var(--font-ui-side, var(--font-ui));
+  color: var(--s-mint);
+  cursor: pointer;
+}
+
+.side .c-row .c-map:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.side .tree.graph .g-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side .tree.graph .g-count {
+  font: var(--size-xs, 12px)/1.4 var(--font-ui-side, var(--font-ui));
+  color: var(--s-muted);
+}
