@@ -7204,3 +7204,25 @@ nav {
   font: 600 var(--size-xs, 12px)/1.6 var(--font-ui-side, var(--font-ui));
   color: var(--s-mint, #8fe0cf);
 }
+
+/* Branch graph fix (12 Dec, founder screenshot): every row's text starts in one column, after the question numbers. */
+.side .tree.graph .q-row {
+  gap: 6px;
+}
+
+.side .tree.graph .num {
+  min-width: 16px;
+}
+
+.side .tree.graph .row.br,
+.side .tree.graph .t-sec .row {
+  padding-left: calc(var(--gpad) + 22px);
+}
+
+.side .tree.graph .here-tag {
+  margin-left: calc(var(--gpad) + 22px);
+}
+
+.side .tree.graph .g-merge {
+  margin-left: 22px;
+}

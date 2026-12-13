@@ -13,8 +13,8 @@ import { shorten, type OutlineItem } from "./outline.ts";
 
 /** Lane colours on the dark sidebar: main, then levels 1 to 5 (the side chat colours). */
 const LANE = ["#8fe0cf", "#f5c84c", "#3cc2b1", "#97a9ec", "#d995c8", "#f0a64a"];
-const X0 = 9;
-const LANE_W = 13;
+const X0 = 10;
+const LANE_W = 18;
 /** From a row's top to its dot: the middle of the first line. */
 const DOT_Y = 13;
 const laneX = (lane: number) => X0 + lane * LANE_W;
