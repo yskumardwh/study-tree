@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Conversation, Thread } from "@study-tree/contracts";
 import { ChatTree } from "./ChatTree.tsx";
+import { BackupBox } from "./BackupBox.tsx";
 import type { OutlineItem } from "./outline.ts";
 import { ago, type Place } from "./places.ts";
 import { Icon } from "./Icon.tsx";
@@ -305,6 +306,7 @@ export function Sidebar(p: SidebarProps) {
       <button type="button" className="about-btn" onClick={p.onAbout} title="Your background and your own personas">
         <Icon name="person" /> About you
       </button>
+      <BackupBox />
     </aside>
   );
 }

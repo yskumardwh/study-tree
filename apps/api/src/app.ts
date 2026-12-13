@@ -41,6 +41,7 @@ import {
 import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, mainIncluded, MAX_BRANCH_MESSAGES, MAX_HISTORY_MESSAGES, nestedIncluded, withBroughtBack } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
+import type { Backups } from "./backup.ts";
 
 /** Answer again with a wish (13 Dec): one extra line to Claude. */
 const HOW_LINES: Record<RedoHow, string> = {
@@ -50,9 +51,36 @@ const HOW_LINES: Record<RedoHow, string> = {
 };
 const withHow = (question: string, how: RedoHow | undefined) => (how ? `${question}\n\n(${HOW_LINES[how]})` : question);
 
-export function buildApp(deps: { provider: ChatProvider; store: Store }): FastifyInstance {
-  const { provider, store } = deps;
+export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups }): FastifyInstance {
+  const { provider, store, backups } = deps;
   const app = Fastify({ logger: false });
+
+  /** Backup (13 Dec): where backups go, and the last one. */
+  app.get("/api/backup", async () => ({
+    enabled: Boolean(backups?.dir), dir: backups?.dir ?? null, last: backups?.last() ?? null,
+  }));
+
+  /** Backup now (13 Dec): no Claude call. */
+  app.post("/api/backup", async (_req, reply) => {
+    if (!backups?.dir) return reply.code(409).send({ error: "Backups are off. Set BACKUP_DIR in .env to a folder to turn them on." });
+    try {
+      return { backup: await backups.make("now"), dir: backups.dir };
+    } catch (err) {
+      console.error(err);
+      return reply.code(500).send({ error: `The backup could not be saved in ${backups.dir}. Check that the folder exists and the disk has space.` });
+    }
+  });
+
+  /** Readable export (13 Dec): every chat as Markdown, in a folder beside the backups. */
+  app.post("/api/export/markdown", async (_req, reply) => {
+    if (!backups?.dir) return reply.code(409).send({ error: "Backups are off, so there is no folder to export to." });
+    try {
+      return await backups.exportMarkdown();
+    } catch (err) {
+      console.error(err);
+      return reply.code(500).send({ error: `The export could not be saved in ${backups.dir}.` });
+    }
+  });
 
   app.get("/api/health", async () => {
     const body: HealthResponse = { ok: true, provider: provider.name, model: provider.model };

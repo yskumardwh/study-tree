@@ -10,6 +10,7 @@
     "dev": "pnpm -r --parallel dev",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "restore": "pnpm --filter @study-tree/api restore",
     "test:e2e": "pnpm --filter @study-tree/web test:e2e"
   },
   "devDependencies": {

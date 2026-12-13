@@ -1,5 +1,8 @@
 import {
   MessageResponse,
+  BackupStatus,
+  BackupMade,
+  MarkdownExport,
   ActivityResponse,
   CheckQuizResponse,
   QuizResponse,
@@ -79,6 +82,10 @@ export const api = {
   /** Main page E: your notes (no Claude calls). */
   addNote: (messageId: string, note: { start: number; end: number; quote: string; body: string }) =>
     getJson(`/api/messages/${messageId}/notes`, NoteResponse, jsonBody("POST", note)),
+  /** Backup (13 Dec): no Claude calls. */
+  backupStatus: () => getJson("/api/backup", BackupStatus),
+  backupNow: () => getJson("/api/backup", BackupMade, { method: "POST" }),
+  exportMarkdown: () => getJson("/api/export/markdown", MarkdownExport, { method: "POST" }),
   /** Answer again (13 Dec): show another version of an answer (no Claude call). */
   showVersion: (messageId: string, n: number) => getJson(`/api/messages/${messageId}/show`, MessageResponse, jsonBody("POST", { n })),
   /** Bring back (12 Dec): save a side chat's lesson (no Claude call); draft one (one small Claude call). */

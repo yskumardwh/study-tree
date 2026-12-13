@@ -177,6 +177,15 @@ export const Message = z.object({
 });
 export type Message = z.infer<typeof Message>;
 
+/** Backup (13 Dec): where backups go and when the last one was made. */
+export const BackupFile = z.object({ file: z.string(), at: z.string() });
+export const BackupStatus = z.object({ enabled: z.boolean(), dir: z.string().nullable(), last: BackupFile.nullable() });
+export type BackupStatus = z.infer<typeof BackupStatus>;
+export const BackupMade = z.object({ backup: BackupFile, dir: z.string() });
+export type BackupMade = z.infer<typeof BackupMade>;
+export const MarkdownExport = z.object({ folder: z.string(), chats: z.number().int() });
+export type MarkdownExport = z.infer<typeof MarkdownExport>;
+
 /** Answer again (13 Dec): ask the same question again, plain or with one extra wish. */
 export const REDO_HOW = ["simpler", "detail", "example"] as const;
 export type RedoHow = (typeof REDO_HOW)[number];

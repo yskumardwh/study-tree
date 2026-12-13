@@ -7323,3 +7323,56 @@ nav {
 .again-menu button:hover {
   background: var(--teal-soft);
 }
+
+/* ---------- Backup (13 Dec): at the foot of the sidebar ---------- */
+.backup-box {
+  margin: 6px 8px 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--s-line);
+  font: var(--size-s) var(--font-ui-side, var(--font-ui));
+  color: var(--s-muted);
+}
+
+.backup-box.off {
+  border-top: 0;
+}
+
+.bb-last {
+  margin: 0 0 6px;
+}
+
+.bb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bb-actions button {
+  border: 1px solid var(--s-line);
+  border-radius: var(--r-pill);
+  background: none;
+  padding: 3px 10px;
+  font: 600 var(--size-s) var(--font-ui-side, var(--font-ui));
+  color: var(--s-soft);
+  cursor: pointer;
+}
+
+.bb-actions button:hover:not(:disabled) {
+  border-color: var(--s-mint);
+  color: #fff;
+}
+
+.bb-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.bb-said {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--s-mint);
+}
+
+.bb-said.bad {
+  color: #f3b0a0;
+}
