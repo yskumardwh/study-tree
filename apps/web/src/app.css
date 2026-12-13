@@ -7837,3 +7837,75 @@ nav {
 .topic-pick .tp-clear {
   color: var(--s-muted);
 }
+
+/* ---------- Answer versions quick wins (13 Dec) ---------- */
+.versions {
+  flex-wrap: wrap;
+}
+
+.versions .v-delete,
+.versions .v-ask button {
+  width: auto;
+  height: 26px;
+  margin-left: 6px;
+  border-radius: var(--r-pill);
+  padding: 0 10px;
+  font: 600 var(--size-s) var(--font-ui);
+}
+
+.versions .v-delete {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.versions .v-delete:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.versions .v-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  border-radius: var(--r-m);
+  background: var(--error-soft);
+  padding: 3px 4px 3px 10px;
+  color: var(--error);
+}
+
+.versions .v-ask button {
+  margin-left: 0;
+}
+
+.versions .v-ask .v-del {
+  border-color: var(--error);
+  background: var(--error);
+  color: #fff;
+}
+
+.versions .v-ask .v-del:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error);
+  filter: brightness(0.88);
+}
+
+.from-version {
+  margin: 8px 0 0;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.from-version button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

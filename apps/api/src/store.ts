@@ -35,7 +35,7 @@ interface MessageRow {
   status: "complete" | "interrupted" | "failed"; model: string | null;
   input_tokens: number | null; output_tokens: number | null; persona_id: string | null; created_at: Date;
   context_info?: ContextInfo | null;
-  version_no?: number; other_versions?: number;
+  version_no?: number; other_versions?: number; version_ns?: number[] | null;
 }
 
 const toConversation = (r: ConversationRow): Conversation => ({
@@ -80,10 +80,14 @@ const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
   inputTokens: r.input_tokens, outputTokens: r.output_tokens, personaId: r.persona_id ?? null,
   contextInfo: r.context_info ?? null, createdAt: r.created_at.toISOString(),
-  ...(r.other_versions ? { version: { n: r.version_no ?? 1, of: r.other_versions + 1 } } : {}),
+  ...(r.other_versions ? { version: {
+    n: r.version_no ?? 1, of: r.other_versions + 1,
+    ns: [...(r.version_ns ?? []), r.version_no ?? 1].sort((a, b) => a - b),
+  } } : {}),
 });
 /** Messages with how many other versions each answer has (Answer again, 13 Dec). */
-const MESSAGE_SELECT = `SELECT m.*, (SELECT count(*)::int FROM answer_versions v WHERE v.message_id = m.id) AS other_versions FROM messages m`;
+const MESSAGE_SELECT = `SELECT m.*, (SELECT count(*)::int FROM answer_versions v WHERE v.message_id = m.id) AS other_versions,
+  (SELECT array_agg(v.n ORDER BY v.n) FROM answer_versions v WHERE v.message_id = m.id) AS version_ns FROM messages m`;
 
 export const NEW_CHAT_TITLE = "New chat";
 export const NEW_BRANCH_TITLE = "New branch";
@@ -490,6 +494,40 @@ export class Store {
       return true;
     });
     return ok ? this.getMessage(id) : null;
+  }
+
+  // ---- Versions quick wins (13 Dec) ----
+
+  /** The version of an answer shown now. */
+  async shownVersionNo(id: string): Promise<number | null> {
+    const res = await this.db.query<{ version_no: number }>("SELECT version_no FROM messages WHERE id = $1", [id]);
+    return res.rows[0]?.version_no ?? null;
+  }
+
+  /** A hidden version's words and its question. */
+  async hiddenVersion(id: string, n: number): Promise<{ question: string | null; content: string } | null> {
+    const res = await this.db.query<{ question: string | null; content: string }>(
+      "SELECT question, content FROM answer_versions WHERE message_id = $1 AND n = $2", [id, n],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  /**
+   * Delete one version of an answer. The shown one gives way to the newest left. The only version can't be deleted.
+   * Side chats made on it stay; they use the shown version from then on.
+   */
+  async deleteVersion(id: string, n: number): Promise<Message | "only" | null> {
+    const shown = await this.getMessage(id);
+    if (!shown || shown.role !== "assistant") return null;
+    const ns = shown.version?.ns ?? [shown.version?.n ?? (await this.shownVersionNo(id)) ?? 1];
+    if (!ns.includes(n)) return null;
+    if (ns.length < 2) return "only";
+    if ((shown.version?.n ?? 1) === n) {
+      const next = Math.max(...ns.filter((x) => x !== n));
+      if (!(await this.showVersion(id, next))) return null;
+    }
+    await this.db.query("DELETE FROM answer_versions WHERE message_id = $1 AND n = $2", [id, n]);
+    return this.getMessage(id);
   }
 
   /** A branch is named after the learner's first question in it (F3), unless they renamed it already. */

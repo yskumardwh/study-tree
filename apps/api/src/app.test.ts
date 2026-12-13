@@ -781,7 +781,7 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
 
     // A third version gets number 3; both answers' cost still counts.
     await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
-    expect((await store.getMessage(a.id))!.version).toEqual({ n: 3, of: 3 });
+    expect((await store.getMessage(a.id))!.version).toEqual({ n: 3, of: 3, ns: [1, 2, 3] });
     const usage = await store.usage(conversation.id);
     expect(usage.reduce((s, u) => s + u.outputTokens, 0)).toBeGreaterThan(0);
   });
@@ -817,7 +817,7 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
     expect(note.statusCode).toBe(201);
     const again = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: second.id } });
     expect(again.statusCode).toBe(200);
-    expect((await store.getMessage(last.id))!.version).toEqual({ n: 2, of: 2 });
+    expect((await store.getMessage(last.id))!.version).toEqual({ n: 2, of: 2, ns: [1, 2] });
     expect((await store.listNotes((await store.getThread(mainThread.id))!.conversationId)).map((n) => n.messageId)).toEqual([last.id]);
     expect(a.id).toBeTruthy();
   });
@@ -1020,5 +1020,68 @@ describe("pictures, colours and icons (12 Dec)", () => {
   it("the icon list Claude sees matches the icons the app ships", () => {
     const shipped = JSON.parse(readFileSync(new URL("../../web/src/icons.json", import.meta.url), "utf8")) as { icons: Record<string, unknown> };
     expect(ICON_NAMES.split(", ")).toEqual(Object.keys(shipped.icons));
+  });
+});
+
+describe("answer versions quick wins (13 Dec)", () => {
+  async function twoVersions(app: ReturnType<typeof buildApp>) {
+    const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is RAG" } });
+    const [q, a] = await store.listMessages(mainThread.id);
+    return { mainThread, q: q!, a: a! };
+  }
+  const branchOn = async (app: ReturnType<typeof buildApp>, threadId: string, messageId: string, quote: string, start = 0) =>
+    (await app.inject({ method: "POST", url: `/api/threads/${threadId}/branches`,
+      payload: { messageId, start, end: start + quote.length, quote, versionNo: 99 } })).json().thread;
+
+  it("a side chat remembers its version and sends that one to Claude, even when another is shown", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, q, a } = await twoVersions(app);
+    const side = await branchOn(app, mainThread.id, a.id, "Fake answer");
+    expect(side.anchor.versionNo).toBe(1); // the server sets it, whatever the browser sends
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id, how: "detail" } });
+    expect((await store.getMessage(a.id))!.content).toContain("more detail");
+
+    await app.inject({ method: "POST", url: `/api/threads/${side.id}/messages`, payload: { content: "why?" } });
+    const sent = JSON.stringify(provider.seen.at(-1)!.turns);
+    expect(sent).toContain("Fake answer to: what is RAG");
+    expect(sent).not.toContain("more detail");
+
+    const detail = (await app.inject({ method: "GET", url: `/api/threads/${side.id}` })).json();
+    expect(detail.source).toEqual({ messageId: a.id, threadId: mainThread.id, started: 1, shown: 2, exists: true });
+    await app.inject({ method: "POST", url: `/api/messages/${a.id}/show`, payload: { n: 1 } });
+    expect((await app.inject({ method: "GET", url: `/api/threads/${side.id}` })).json().source).toBeNull();
+  });
+
+  it("deletes a version: hidden or shown (the newest left shows); numbers don't shift; never the only one", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { mainThread, q, a } = await twoVersions(app);
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id, how: "example" } });
+    expect((await store.getMessage(a.id))!.version).toEqual({ n: 3, of: 3, ns: [1, 2, 3] });
+
+    const hidden = await app.inject({ method: "DELETE", url: `/api/messages/${a.id}/versions/2` });
+    expect(hidden.json().message.version).toEqual({ n: 3, of: 2, ns: [1, 3] });
+    const shown = await app.inject({ method: "DELETE", url: `/api/messages/${a.id}/versions/3` });
+    expect(shown.json().message).toMatchObject({ content: "Fake answer to: what is RAG" });
+    expect(shown.json().message.version).toBeUndefined(); // one version left: no versions row
+    expect((await app.inject({ method: "DELETE", url: `/api/messages/${a.id}/versions/1` })).statusCode).toBe(409);
+    expect((await app.inject({ method: "DELETE", url: `/api/messages/${a.id}/versions/2` })).statusCode).toBe(404);
+    expect((await store.listMessages(mainThread.id)).map((m) => m.role)).toEqual(["user", "assistant"]);
+  });
+
+  it("a side chat on a deleted version stays, uses the shown version, and says so", async () => {
+    const provider = new RecordingProvider();
+    const app = buildApp({ provider, store });
+    const { mainThread, q, a } = await twoVersions(app);
+    const side = await branchOn(app, mainThread.id, a.id, "Fake answer");
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id, how: "detail" } });
+    await app.inject({ method: "DELETE", url: `/api/messages/${a.id}/versions/1` });
+    const detail = (await app.inject({ method: "GET", url: `/api/threads/${side.id}` })).json();
+    expect(detail.thread.id).toBe(side.id);
+    expect(detail.source).toMatchObject({ started: 1, shown: 2, exists: false });
+    await app.inject({ method: "POST", url: `/api/threads/${side.id}/messages`, payload: { content: "why?" } });
+    expect(JSON.stringify(provider.seen.at(-1)!.turns)).toContain("more detail");
   });
 });

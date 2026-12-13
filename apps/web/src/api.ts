@@ -93,6 +93,8 @@ export const api = {
   exportMarkdown: () => getJson("/api/export/markdown", MarkdownExport, { method: "POST" }),
   /** Answer again (13 Dec): show another version of an answer (no Claude call). */
   showVersion: (messageId: string, n: number) => getJson(`/api/messages/${messageId}/show`, MessageResponse, jsonBody("POST", { n })),
+  /** 13 Dec: delete one version of an answer (never the only one). */
+  deleteVersion: (messageId: string, n: number) => getJson(`/api/messages/${messageId}/versions/${n}`, MessageResponse, { method: "DELETE" }),
   /** Bring back (12 Dec): save a side chat's lesson (no Claude call); draft one (one small Claude call). */
   bringBack: (threadId: string, body: string) => getJson(`/api/threads/${threadId}/bring-back`, NoteResponse, jsonBody("PUT", { body })),
   bringBackDraft: (threadId: string) => getJson(`/api/threads/${threadId}/bring-back/draft`, BringBackDraftResponse, { method: "POST" }),

@@ -122,7 +122,8 @@ export class FakeProvider implements ChatProvider {
     const words = question.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
     // Topics (13 Dec): "[topic:X]" picks the topic; otherwise an existing topic named in the question, else its first word.
     const hook = question.match(/\[topic:([^\]]+)\]/)?.[1];
-    const about = `${ownName ?? ""} ${question}`.toLowerCase();
+    // With your own chat name, only the name is looked at: it is the stronger hint (and keeps tests independent).
+    const about = (ownName ?? question).toLowerCase();
     const reused = topics.find((t) => about.includes(t.toLowerCase()));
     const first = (ownName ? ownName.trim().split(/\s+/)[0] : words[0]) || "Study";
     return { title: words.slice(0, 6).join(" "), emoji: "🌱", topic: hook ?? reused ?? first.charAt(0).toUpperCase() + first.slice(1) };

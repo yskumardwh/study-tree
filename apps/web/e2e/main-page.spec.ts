@@ -86,7 +86,7 @@ test("A and B: tools under each answer, and what the chat used", async ({ page, 
   const q = `chunking ${Date.now()}`;
   await ask(page, q);
   const tools = latest(page).getByRole("group", { name: "Answer tools" });
-  for (const name of ["Copy answer", "Simpler", "Example", "Draw it", "Answer again"]) {
+  for (const name of ["Copy answer", "Explain more simply", "Give an example", "Draw it", "Answer again"]) {
     await expect(tools.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await expect(tools.locator(".a-cost")).toHaveText(/^\d+ tokens$/); // fake answers have no price
@@ -100,7 +100,7 @@ test("A and B: tools under each answer, and what the chat used", async ({ page, 
   await expect(tools.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Fake answer to: ${q}`);
 
-  await tools.getByRole("button", { name: "Simpler" }).click();
+  await tools.getByRole("button", { name: "Explain more simply" }).click();
   await expect(main.getByRole("heading", { level: 2, name: /Explain your last answer more simply\./ })).toBeVisible();
   await expect(main.getByRole("article", { name: "Answer" }).last()).toContainText("Explain your last answer more simply.");
   await expect.poll(async () => Number((await cost.textContent())!.split(" ")[0])).toBeGreaterThan(before);
@@ -110,11 +110,11 @@ test("A and B: tools under each answer, and what the chat used", async ({ page, 
   const older = first.getByRole("group", { name: "Answer tools" });
   await page.mouse.move(2, 2); // the mouse was left over the first answer by the click
   await expect(older).toBeVisible();
-  await expect(older.getByRole("button", { name: "Example" })).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await expect(older.getByRole("button", { name: "Give an example" })).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await first.hover();
-  await expect(older.getByRole("button", { name: "Example" })).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await expect(older.getByRole("button", { name: "Give an example" })).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await expect(older.getByRole("button", { name: "Answer again" })).toHaveCount(0);
-  await older.getByRole("button", { name: "Example" }).click();
+  await older.getByRole("button", { name: "Give an example" }).click();
   await expect(main.getByRole("heading", { level: 2, name: new RegExp(`Give me a simple example for your answer to “${q}”`) })).toBeVisible();
 
   await page.getByRole("button", { name: "Chat options" }).click();
@@ -150,7 +150,7 @@ test("A: Answer again keeps the old answer as a version; works with a side chat 
 
   // The main answer has a side chat now, and can still be answered again, here with a wish.
   await latest(page).getByRole("button", { name: "Answer differently" }).click();
-  await latest(page).getByRole("menuitem", { name: "Simpler" }).click();
+  await latest(page).getByRole("menuitem", { name: "Again, more simply" }).click();
   await expect(versions).toContainText("Version 3 of 3");
   await expect(latest(page)).toContainText("more simply");
   await expect(page.getByRole("list", { name: "Chat outline" }).getByRole("button", { name: "Branch: Fake: why fake?" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { branchName } from "./names.ts";
-import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type RedoHow, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { BringBackBox } from "./notes.tsx";
 import { levelColour } from "./nesting.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
@@ -39,6 +39,10 @@ export function BranchPanel(props: {
   /** Answer again (13 Dec), in a side chat too. */
   onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
   onShowVersion?: (answer: Message, n: number) => void;
+  onDeleteVersion?: (answer: Message, n: number) => void;
+  /** 13 Dec: the side chat started on another version of its answer than the one shown. */
+  source?: SourceVersion | null;
+  onShowStartVersion?: (s: SourceVersion) => void;
   onStop: () => void;
   onRename: (title: string) => Promise<void>;
   onClose: () => void;
@@ -361,6 +365,18 @@ export function BranchPanel(props: {
         {isNew && props.streaming === null && (
           <p className="empty">Ask about the highlighted part. The branch is named after your question.</p>
         )}
+        {props.source && (
+          <p className="from-version" role="note">
+            {props.source.exists ? (
+              <>
+                Started on version {props.source.started} of this answer.{" "}
+                <button type="button" onClick={() => props.onShowStartVersion?.(props.source!)}>Show version {props.source.started}</button>
+              </>
+            ) : (
+              <>Started on a version you deleted. It now uses the version shown.</>
+            )}
+          </p>
+        )}
         {deepest && !isNew && (
           <p className="deepest">This is the deepest level ({MAX_BRANCH_DEPTH}). Side chats can't go further from here.</p>
         )}
@@ -373,6 +389,7 @@ export function BranchPanel(props: {
           onRetry={props.onRetry}
           {...(props.onRedo ? { onRedo: props.onRedo } : {})}
           {...(props.onShowVersion ? { onShowVersion: props.onShowVersion } : {})}
+          {...(props.onDeleteVersion ? { onDeleteVersion: props.onDeleteVersion } : {})}
           onDrawIt={() => props.onSend(DRAW_IT_QUESTION)}
           {...(props.broughtByMessage ? { broughtByMessage: props.broughtByMessage } : {})}
           {...(props.openThread ? { openThread: props.openThread } : {})}

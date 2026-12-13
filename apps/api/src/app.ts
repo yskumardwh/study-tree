@@ -37,6 +37,9 @@ import {
   SendMessageBody,
   ThreadDetail,
   type Message,
+  type Anchor,
+  type Thread,
+  type SourceVersion,
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
@@ -229,6 +232,35 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   /** 8e: study week. */
   app.get("/api/activity", async () => ActivityResponse.parse({ askedAt: await store.askedSince(8) }));
 
+  /**
+   * Versions quick wins (13 Dec): a side chat sees the version of the answer it started on, if that version still
+   * exists, even when another one is shown. Its question is swapped too, when that version had its own.
+   */
+  async function asStarted(messages: Message[], anchor: Anchor): Promise<Message[]> {
+    if (anchor.versionNo === undefined) return messages;
+    const i = messages.findIndex((m) => m.id === anchor.messageId);
+    const shown = messages[i];
+    if (!shown || (shown.version?.n ?? 1) === anchor.versionNo) return messages;
+    const v = await store.hiddenVersion(shown.id, anchor.versionNo);
+    if (!v) return messages;
+    const out = messages.slice();
+    out[i] = { ...shown, content: v.content };
+    const qi = out.slice(0, i).map((m) => m.role).lastIndexOf("user");
+    if (v.question !== null && qi >= 0) out[qi] = { ...out[qi]!, content: v.question };
+    return out;
+  }
+
+  /** For the side chat's "Started on version …" line: only when the version differs from the shown one. */
+  async function sourceVersionOf(thread: Thread): Promise<SourceVersion | null> {
+    const versionNo = thread.anchor?.versionNo;
+    if (thread.kind !== "branch" || !thread.anchor || versionNo === undefined) return null;
+    const m = await store.getMessage(thread.anchor.messageId);
+    if (!m) return null;
+    const shown = m.version?.n ?? (await store.shownVersionNo(m.id)) ?? 1;
+    if (shown === versionNo) return null;
+    return { messageId: m.id, threadId: m.threadId, started: versionNo, shown, exists: m.version?.ns.includes(versionNo) ?? false };
+  }
+
   /** Highlight to ask (F2): a branch anchored to text in one message of the main chat or of a side chat (12 Dec). */
   app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/branches", async (req, reply) => {
     const parsed = CreateBranchBody.safeParse(req.body);
@@ -246,7 +278,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     if (!message || message.threadId !== parent.id) {
       return reply.code(400).send({ error: "That message is not in this chat." });
     }
-    const thread = await store.createBranch(parent, parsed.data);
+    // 13 Dec: remember which version of the answer the words came from (the client can't set it).
+    const thread = await store.createBranch(parent, { ...parsed.data, versionNo: message.version?.n ?? (await store.shownVersionNo(message.id)) ?? 1 });
     return reply.code(201).send(ThreadResponse.parse({ thread }));
   });
 
@@ -255,6 +288,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
     return ThreadDetail.parse({
       thread, messages: await store.listMessages(thread.id), keyPoints: await store.getKeyPoints(thread.id),
+      source: await sourceVersionOf(thread),
     });
   });
 
@@ -412,6 +446,16 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   });
 
   /** Answer again (13 Dec): show another version of an answer. */
+  /** Versions quick wins (13 Dec): delete one version of an answer. Never its question; never the only version. */
+  app.delete<{ Params: { id: string; n: string } }>("/api/messages/:id/versions/:n", async (req, reply) => {
+    const n = Number(req.params.n);
+    if (!Number.isInteger(n) || n < 1) return reply.code(400).send({ error: "Say which version to delete." });
+    const result = await store.deleteVersion(req.params.id, n);
+    if (result === "only") return reply.code(409).send({ error: "An answer keeps at least one version." });
+    if (!result) return reply.code(404).send({ error: "That version was not found." });
+    return { message: result };
+  });
+
   app.post<{ Params: { id: string } }>("/api/messages/:id/show", async (req, reply) => {
     const parsed = ShowVersionBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "Say which version to show." });
@@ -504,7 +548,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       for (let i = 1; i < trail.length; i++) {
         const child = trail[i]!;
         if (!child.anchor) continue;
-        levels.push({ messages: await store.listMessages(trail[i - 1]!.id), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
+        levels.push({ messages: await asStarted(await store.listMessages(trail[i - 1]!.id), child.anchor), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
         levelThreads.push(trail[i - 1]!.id);
       }
       context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: withHow(question, how), system });

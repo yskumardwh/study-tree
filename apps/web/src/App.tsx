@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -43,6 +43,8 @@ interface OpenBranch {
   thread: Thread;
   messages: Message[];
   keyPoints?: KeyPoints | null;
+  /** 13 Dec: set when the side chat started on another version of its answer than the one shown. */
+  source?: SourceVersion | null | undefined;
 }
 
 const LAST_CHAT = "study-tree:last-conversation";
@@ -970,19 +972,42 @@ export function App() {
   /** Answer again (13 Dec): show another version of an answer; reload where it lives (its question can change too). */
   async function showVersion(answer: Message, n: number) {
     if (!open) return;
-    const chatId = open.conversation.id;
     await api.showVersion(answer.id, n).catch(() => null);
-    if (answer.threadId === open.mainThread.id) {
+    // 13 Dec: the open side chat reloads too, so its "Started on version …" line stays right.
+    await reloadWhere(answer.threadId);
+  }
+
+  /** 13 Dec: delete one version; the newest left shows if it was the shown one. */
+  async function deleteVersion(answer: Message, n: number) {
+    try {
+      await api.deleteVersion(answer.id, n);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+    await reloadWhere(answer.threadId);
+  }
+
+  /** Reload the main chat or the open side chat after a version changed; the open side chat's version line too. */
+  async function reloadWhere(threadId: string) {
+    if (!open) return;
+    const chatId = open.conversation.id;
+    if (threadId === open.mainThread.id) {
       const detail = await api.getConversation(chatId).catch(() => null);
       if (detail) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: detail.messages, usage: detail.usage, notes: detail.notes } : o));
-    } else {
-      await reloadBranch(answer.threadId);
     }
+    const tid = branch?.thread.id;
+    if (tid) await reloadBranch(tid);
+  }
+
+  /** 13 Dec: "Show version N": the answer this side chat came from goes back to the version it started on. */
+  async function showSourceVersion(s: SourceVersion) {
+    await api.showVersion(s.messageId, s.started).catch(() => null);
+    await reloadWhere(s.threadId);
   }
 
   async function reloadBranch(tid: string) {
     const detail = await api.getThread(tid).catch(() => null);
-    if (detail) setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: detail.thread, messages: detail.messages } : b));
+    if (detail) setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: detail.thread, messages: detail.messages, source: detail.source ?? null } : b));
     if (open) {
       const chatId = open.conversation.id;
       const usage = await api.getConversation(chatId).then((d) => d.usage).catch(() => null);
@@ -1643,6 +1668,7 @@ export function App() {
                   onReply={(request) => void sendMain({ content: request })}
                   onRedo={(q, content, how) => void redoMain(q, content, how)}
                   onShowVersion={(m, n) => void showVersion(m, n)}
+                  onDeleteVersion={(m, n) => void deleteVersion(m, n)}
                   kept={kept}
                   tip={!tipDone && (open?.branches.length ?? 0) === 0}
                   onCloseTip={closeTip}
@@ -1771,6 +1797,9 @@ export function App() {
           onRetry={(m) => void sendBranch({ retryMessageId: m.id })}
           onRedo={(q, content, how) => void redoBranch(q, content, how)}
           onShowVersion={(m, n) => void showVersion(m, n)}
+          onDeleteVersion={(m, n) => void deleteVersion(m, n)}
+          source={branch.source ?? null}
+          onShowStartVersion={(s) => void showSourceVersion(s)}
           onStop={() => streams.stop(branch.thread.id)}
           onRename={renameBranch}
           onClose={closeBranch}

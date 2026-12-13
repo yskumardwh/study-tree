@@ -138,6 +138,8 @@ export function MessageList(props: {
   onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
   /** Answer again (13 Dec): show another version of an answer. */
   onShowVersion?: (answer: Message, n: number) => void;
+  /** 13 Dec: delete one version (asked in place first). */
+  onDeleteVersion?: (answer: Message, n: number) => void;
   /** Before 13 Dec, answers with a branch or a note could not be answered again; versions keep them now. Unused. */
   kept?: Set<string>;
   /** Main page C: the one-time tip on branching, under the latest answer. */
@@ -167,6 +169,7 @@ export function MessageList(props: {
   const [copied, setCopied] = useState<string | null>(null);
   const [sawOpen, setSawOpen] = useState<string | null>(null);
   const [againOpen, setAgainOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   /** Answer again (13 Dec): the plain button, and a small menu of ways to ask again. The old answer is kept. */
   const againGroup = (m: Message, question: Message) => {
     const open = againOpen === m.id;
@@ -185,9 +188,9 @@ export function MessageList(props: {
         </button>
         {open && (
           <span className="again-menu" role="menu" aria-label="Answer again">
-            <button type="button" role="menuitem" onClick={() => ask("simpler")}>Simpler</button>
-            <button type="button" role="menuitem" onClick={() => ask("detail")}>More detail</button>
-            <button type="button" role="menuitem" onClick={() => ask("example")}>With an example</button>
+            <button type="button" role="menuitem" onClick={() => ask("simpler")}>Again, more simply</button>
+            <button type="button" role="menuitem" onClick={() => ask("detail")}>Again, in more detail</button>
+            <button type="button" role="menuitem" onClick={() => ask("example")}>Again, with an example</button>
           </span>
         )}
       </span>
@@ -406,15 +409,35 @@ export function MessageList(props: {
                     <AnswerText text={m.content} drawDiagrams />
                   </div>
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
-                  {m.role === "assistant" && m.version && props.onShowVersion && (
-                    <div className="versions" role="group" aria-label="Answer versions">
-                      <button type="button" aria-label="Previous version" disabled={busy || m.version.n <= 1}
-                        onClick={() => props.onShowVersion?.(m, m.version!.n - 1)}>‹</button>
-                      <span>Version {m.version.n} of {m.version.of}</span>
-                      <button type="button" aria-label="Next version" disabled={busy || m.version.n >= m.version.of}
-                        onClick={() => props.onShowVersion?.(m, m.version!.n + 1)}>›</button>
-                    </div>
-                  )}
+                  {m.role === "assistant" && m.version && props.onShowVersion && (() => {
+                    // 13 Dec: numbers don't shift when a version is deleted, so step through the ones that exist.
+                    const v = m.version;
+                    const prev = v.ns.filter((x) => x < v.n).at(-1);
+                    const next = v.ns.find((x) => x > v.n);
+                    const gapless = v.ns.every((x, i) => x === i + 1);
+                    return (
+                      <div className="versions" role="group" aria-label="Answer versions">
+                        <button type="button" aria-label="Previous version" disabled={busy || prev === undefined}
+                          onClick={() => prev !== undefined && props.onShowVersion?.(m, prev)}>‹</button>
+                        <span>{gapless ? `Version ${v.n} of ${v.of}` : `Version ${v.n} · ${v.of} versions`}</span>
+                        <button type="button" aria-label="Next version" disabled={busy || next === undefined}
+                          onClick={() => next !== undefined && props.onShowVersion?.(m, next)}>›</button>
+                        {props.onDeleteVersion && (deleting === m.id ? (
+                          <span className="v-ask" role="group" aria-label="Delete this version?">
+                            <span>Delete version {v.n}? This can't be undone.</span>
+                            <button type="button" className="v-del" disabled={busy} onClick={() => {
+                              setDeleting(null);
+                              props.onDeleteVersion?.(m, v.n);
+                            }}>Delete</button>
+                            <button type="button" onClick={() => setDeleting(null)}>Cancel</button>
+                          </span>
+                        ) : (
+                          <button type="button" className="v-delete" disabled={busy} data-tip="Delete the version shown here"
+                            onClick={() => setDeleting(m.id)}>Delete this version</button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   {(() => {
                     const offer = latest && m.status === "complete" && props.onReply ? offerOf(m.content) : null;
                     return offer ? (
@@ -487,10 +510,10 @@ export function MessageList(props: {
                       {m.status === "complete" && props.onReply && (
                         <>
                           <button type="button" className="ask" data-tip={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
-                            Simpler
+                            Explain more simply
                           </button>
                           <button type="button" className="ask" data-tip={`Ask: ${tools.example}`} onClick={() => props.onReply?.(tools.example)}>
-                            Example
+                            Give an example
                           </button>
                           {!hasDiagram(m.content) && (
                             <button type="button" className="ask draw-it" data-tip={`Ask: ${tools.draw}`} onClick={() => props.onReply?.(tools.draw)}>

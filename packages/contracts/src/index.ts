@@ -132,6 +132,8 @@ export const Anchor = z.object({
   start: z.number().int().min(0),
   end: z.number().int().min(1),
   quote: z.string().min(1).max(2000),
+  /** Versions quick wins (13 Dec): the answer version the words came from. Set by the server; older side chats have none. */
+  versionNo: z.number().int().min(1).optional(),
 });
 export type Anchor = z.infer<typeof Anchor>;
 
@@ -186,7 +188,12 @@ export const Message = z.object({
   contextInfo: ContextInfo.nullable(),
   createdAt: z.string(),
   /** Answer again (13 Dec): which version this is, when an answer has more than one. */
-  version: z.object({ n: z.number().int().min(1), of: z.number().int().min(2) }).optional(),
+  version: z.object({
+    n: z.number().int().min(1),
+    of: z.number().int().min(2),
+    /** 13 Dec: every version number, in order; numbers don't shift when one is deleted. */
+    ns: z.array(z.number().int().min(1)),
+  }).optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -294,7 +301,17 @@ export const KeyPoints = z.object({
 });
 export type KeyPoints = z.infer<typeof KeyPoints>;
 
-export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message), keyPoints: KeyPoints.nullable() });
+/** Versions quick wins (13 Dec): a side chat started on another version of its answer than the one shown now. */
+export const SourceVersion = z.object({
+  messageId: z.string(),
+  threadId: z.string(),
+  started: z.number().int(),
+  shown: z.number().int(),
+  /** false: the version it started on was deleted. */
+  exists: z.boolean(),
+});
+export type SourceVersion = z.infer<typeof SourceVersion>;
+export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message), keyPoints: KeyPoints.nullable(), source: SourceVersion.nullable().optional() });
 export type ThreadDetail = z.infer<typeof ThreadDetail>;
 
 /** Rename a branch, or set its topic ("" clears it). */
