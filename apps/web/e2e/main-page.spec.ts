@@ -121,17 +121,20 @@ test("A and B: tools under each answer, and what the chat used", async ({ page, 
   await expect(page.getByRole("menu", { name: "Chat options" })).toContainText("This chat:");
 });
 
-test("A: Answer again replaces the last answer; not when a branch hangs on it", async ({ page }) => {
+test("A: Answer again keeps the old answer as a version; works with a side chat on it, in side chats, and with a wish (13 Dec)", async ({ page }) => {
   await newChat(page);
   const main = page.getByRole("main");
   const q = `again ${Date.now()}`;
   await ask(page, q);
-  const firstId = await latest(page).getAttribute("id");
   await latest(page).getByRole("button", { name: "Answer again" }).click();
+  const versions = latest(page).getByRole("group", { name: "Answer versions" });
+  await expect(versions).toContainText("Version 2 of 2");
   await expect(latest(page)).toContainText(`Fake answer to: ${q}`);
-  await expect.poll(() => latest(page).getAttribute("id")).not.toBe(firstId);
   await expect(main.getByRole("article", { name: "Answer" })).toHaveCount(1);
   await expect(main.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await versions.getByRole("button", { name: "Previous version" }).click();
+  await expect(versions).toContainText("Version 1 of 2");
+  await expect(versions.getByRole("button", { name: "Previous version" })).toBeDisabled();
 
   await select(page, 0, 4);
   await page.getByRole("button", { name: "Ask about this" }).click();
@@ -139,8 +142,18 @@ test("A: Answer again replaces the last answer; not when a branch hangs on it", 
   await panel.getByRole("textbox", { name: "Your question about the highlight" }).fill("why fake?");
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   await expect(panel.getByRole("article", { name: "Answer" })).toContainText("why fake?");
-  await expect(latest(page).getByRole("button", { name: "Answer again" })).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "Edit your last question" })).toHaveCount(0);
+
+  // In the side chat: Answer again there too.
+  await panel.getByRole("button", { name: "Answer again" }).click();
+  await expect(panel.getByRole("group", { name: "Answer versions" })).toContainText("Version 2 of 2");
+  await panel.getByRole("button", { name: "Close branch" }).click();
+
+  // The main answer has a side chat now, and can still be answered again, here with a wish.
+  await latest(page).getByRole("button", { name: "Answer differently" }).click();
+  await latest(page).getByRole("menuitem", { name: "Simpler" }).click();
+  await expect(versions).toContainText("Version 3 of 3");
+  await expect(latest(page)).toContainText("more simply");
+  await expect(page.getByRole("list", { name: "Chat outline" }).getByRole("button", { name: "Branch: Fake: why fake?" })).toBeVisible();
 });
 
 test("C: a one-time tip on branching; the message box says it too", async ({ page }) => {
@@ -196,8 +209,8 @@ test("E: a note on selected words; edit, reload, Revision, delete", async ({ pag
   const card = main.getByRole("article", { name: "Your note" });
   await expect(card).toContainText("Fake means made up by the test server.");
   await expect(card).toContainText("on “Fake”");
-  // An answer with a note keeps its place.
-  await expect(latest(page).getByRole("button", { name: "Answer again" })).toHaveCount(0);
+  // 13 Dec: an answer with a note can be answered again (the old one is kept as a version).
+  await expect(latest(page).getByRole("button", { name: "Answer again" })).toHaveCount(1);
 
   await card.getByRole("button", { name: "Edit" }).click();
   const mine = `Fake = made up. ${stamp}`;

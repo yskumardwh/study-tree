@@ -194,7 +194,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(7); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw
+    expect(res.rows[0]?.n).toBe(8); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions
   });
 
   it("titles long questions to 60 characters", () => {
@@ -760,15 +760,30 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
     return { mainThread, conversation, q: q!, a: a! };
   }
 
-  it("asks the last question again and replaces its answer", async () => {
+  it("asks the last question again; the old answer is kept as version 1 and can be shown again (13 Dec)", async () => {
     const app = buildApp({ provider: new FakeProvider(), store });
-    const { mainThread, q, a } = await chatWithAnswer(app);
-    const res = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
+    const { mainThread, conversation, q, a } = await chatWithAnswer(app);
+    const res = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id, how: "simpler" } });
     const events = parseEvents(res.payload);
     expect(events[0]).toMatchObject({ type: "user", message: { id: q.id, content: "what is RAG" } });
-    const saved = await store.listMessages(mainThread.id);
-    expect(saved.map((m) => `${m.role}:${m.content}`)).toEqual(["user:what is RAG", "assistant:Fake answer to: what is RAG"]);
-    expect(saved[1]!.id).not.toBe(a.id);
+    // Same id (side chats and notes keep their place), version 2 of 2; the wish reached Claude, the question is unchanged.
+    expect(events.at(-1)).toMatchObject({ type: "done", message: { id: a.id, version: { n: 2, of: 2 } } });
+    let saved = await store.listMessages(mainThread.id);
+    expect(saved.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(saved[0]!.content).toBe("what is RAG");
+    expect(saved[1]!.content).toContain("more simply");
+
+    const back = await app.inject({ method: "POST", url: `/api/messages/${a.id}/show`, payload: { n: 1 } });
+    expect(back.json().message).toMatchObject({ id: a.id, content: "Fake answer to: what is RAG", version: { n: 1, of: 2 } });
+    saved = await store.listMessages(mainThread.id);
+    expect(saved[1]!.content).toBe("Fake answer to: what is RAG");
+    expect((await app.inject({ method: "POST", url: `/api/messages/${a.id}/show`, payload: { n: 7 } })).statusCode).toBe(404);
+
+    // A third version gets number 3; both answers' cost still counts.
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: q.id } });
+    expect((await store.getMessage(a.id))!.version).toEqual({ n: 3, of: 3 });
+    const usage = await store.usage(conversation.id);
+    expect(usage.reduce((s, u) => s + u.outputTokens, 0)).toBeGreaterThan(0);
   });
 
   it("edits the last question, then answers the new words", async () => {
@@ -782,9 +797,13 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", conversation: { title: "what is RAG" } });
     const saved = await store.listMessages(mainThread.id);
     expect(saved.map((m) => `${m.role}:${m.content}`)).toEqual(["user:what is RAG", "assistant:Fake answer to: what is RAG"]);
+    // Version 1 comes back with the question it answered.
+    await app.inject({ method: "POST", url: `/api/messages/${saved[1]!.id}/show`, payload: { n: 1 } });
+    expect((await store.listMessages(mainThread.id)).map((m) => `${m.role}:${m.content}`))
+      .toEqual(["user:what is RGA", "assistant:Fake answer to: what is RGA"]);
   });
 
-  it("only redoes the last question, and keeps an answer with a branch or a note", async () => {
+  it("only redoes the last question; an answer with a note is answered again and the note stays on it (13 Dec)", async () => {
     const app = buildApp({ provider: new FakeProvider(), store });
     const { mainThread, q, a } = await chatWithAnswer(app);
     await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "second" } });
@@ -796,8 +815,10 @@ describe("main page (11 Dec): redo, edit, notes, usage", () => {
     const note = await app.inject({ method: "POST", url: `/api/messages/${last.id}/notes`,
       payload: { start: 0, end: 4, quote: "Fake", body: "my words" } });
     expect(note.statusCode).toBe(201);
-    const kept = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: second.id } });
-    expect(kept.statusCode).toBe(409);
+    const again = await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { redoMessageId: second.id } });
+    expect(again.statusCode).toBe(200);
+    expect((await store.getMessage(last.id))!.version).toEqual({ n: 2, of: 2 });
+    expect((await store.listNotes((await store.getThread(mainThread.id))!.conversationId)).map((n) => n.messageId)).toEqual([last.id]);
     expect(a.id).toBeTruthy();
   });
 

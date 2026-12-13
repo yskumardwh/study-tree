@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -928,15 +928,47 @@ export function App() {
   }
 
   /** Main page A and D: ask the last question again (changed first, for an edit). Its answer is replaced. */
-  async function redoMain(question: Message, content?: string) {
+  /** Answer again (13 Dec): show another version of an answer; reload where it lives (its question can change too). */
+  async function showVersion(answer: Message, n: number) {
+    if (!open) return;
+    const chatId = open.conversation.id;
+    await api.showVersion(answer.id, n).catch(() => null);
+    if (answer.threadId === open.mainThread.id) {
+      const detail = await api.getConversation(chatId).catch(() => null);
+      if (detail) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: detail.messages, usage: detail.usage, notes: detail.notes } : o));
+    } else {
+      await reloadBranch(answer.threadId);
+    }
+  }
+
+  async function reloadBranch(tid: string) {
+    const detail = await api.getThread(tid).catch(() => null);
+    if (detail) setBranch((b) => (b && b.thread.id === tid ? { ...b, thread: detail.thread, messages: detail.messages } : b));
+    if (open) {
+      const chatId = open.conversation.id;
+      const usage = await api.getConversation(chatId).then((d) => d.usage).catch(() => null);
+      if (usage) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, usage } : o));
+    }
+  }
+
+  /** Answer again in a side chat (13 Dec). */
+  async function redoBranch(question: Message, content?: string, how?: RedoHow) {
+    if (!branch) return;
+    const tid = branch.thread.id;
+    const at = branch.messages.findIndex((m) => m.id === question.id);
+    if (at < 0) return;
+    setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: b.messages.slice(0, at + 1) } : b));
+    await sendBranchTo(tid, { redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}) });
+    await reloadBranch(tid);
+  }
+
+  async function redoMain(question: Message, content?: string, how?: RedoHow) {
     if (!open) return;
     const chatId = open.conversation.id;
     const at = open.messages.findIndex((m) => m.id === question.id);
     if (at < 0) return;
     setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: o.messages.slice(0, at + 1) } : o));
-    await sendMain(content !== undefined && content !== question.content
-      ? { redoMessageId: question.id, content }
-      : { redoMessageId: question.id });
+    await sendMain({ redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}) });
     // If the server said no (say a branch was just made on it), the old answer comes back from here.
     const detail = await api.getConversation(chatId).catch(() => null);
     if (detail) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: detail.messages, usage: detail.usage, notes: detail.notes } : o));
@@ -1528,7 +1560,8 @@ export function App() {
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
                   onReply={(request) => void sendMain({ content: request })}
-                  onRedo={(q, content) => void redoMain(q, content)}
+                  onRedo={(q, content, how) => void redoMain(q, content, how)}
+                  onShowVersion={(m, n) => void showVersion(m, n)}
                   kept={kept}
                   tip={!tipDone && (open?.branches.length ?? 0) === 0}
                   onCloseTip={closeTip}
@@ -1655,6 +1688,8 @@ export function App() {
           }}
           onSend={(text) => void sendBranch({ content: text })}
           onRetry={(m) => void sendBranch({ retryMessageId: m.id })}
+          onRedo={(q, content, how) => void redoBranch(q, content, how)}
+          onShowVersion={(m, n) => void showVersion(m, n)}
           onStop={() => streams.stop(branch.thread.id)}
           onRename={renameBranch}
           onClose={closeBranch}

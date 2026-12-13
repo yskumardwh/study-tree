@@ -128,6 +128,28 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE messages ADD COLUMN context_info JSONB;
     `,
   },
+  {
+    // Answer again keeps the old answer (13 Dec): the shown version stays in messages (same id, so side chats,
+    // notes and highlights keep their place); the others wait here, with the question they answered.
+    id: 8,
+    sql: `
+      ALTER TABLE messages ADD COLUMN version_no INTEGER NOT NULL DEFAULT 1;
+      CREATE TABLE answer_versions (
+        message_id     TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        n              INTEGER NOT NULL,
+        question       TEXT,
+        content        TEXT NOT NULL,
+        status         TEXT NOT NULL,
+        model          TEXT,
+        input_tokens   INTEGER,
+        output_tokens  INTEGER,
+        persona_id     TEXT,
+        context_info   JSONB,
+        created_at     TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (message_id, n)
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

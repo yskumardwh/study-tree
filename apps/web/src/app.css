@@ -7226,3 +7226,100 @@ nav {
 .side .tree.graph .g-merge {
   margin-left: 22px;
 }
+
+/* ---------- Answer again keeps the old answer (13 Dec): versions, and a small menu of ways to ask again ---------- */
+.versions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+}
+
+.versions button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-soft);
+  font: 600 15px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.versions button:hover:not(:disabled) {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.versions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.again {
+  position: relative;
+  display: inline-flex;
+}
+
+.a-tools .again > button:first-child {
+  border-radius: var(--r-pill) 0 0 var(--r-pill);
+}
+
+.a-tools .again > .again-more {
+  margin-left: -1px;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  padding: 3px 7px;
+}
+
+.saw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.saw-row .again button {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.saw-row .again button:hover {
+  color: var(--teal-ink);
+}
+
+.again-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.again-menu button,
+.a-tools .again-menu button,
+.saw-row .again-menu button {
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 6px 10px;
+  text-align: left;
+  font: 500 var(--size-s) var(--font-ui);
+  color: var(--ink);
+}
+
+.again-menu button:hover {
+  background: var(--teal-soft);
+}

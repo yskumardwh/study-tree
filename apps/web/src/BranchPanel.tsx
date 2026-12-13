@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { branchName } from "./names.ts";
-import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
 import { BringBackBox } from "./notes.tsx";
 import { levelColour } from "./nesting.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
@@ -36,6 +36,9 @@ export function BranchPanel(props: {
   onBackToMain: () => void;
   onSend: (text: string) => void;
   onRetry: (message: Message) => void;
+  /** Answer again (13 Dec), in a side chat too. */
+  onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
+  onShowVersion?: (answer: Message, n: number) => void;
   onStop: () => void;
   onRename: (title: string) => Promise<void>;
   onClose: () => void;
@@ -368,6 +371,8 @@ export function BranchPanel(props: {
           messages={props.messages}
           streaming={props.streaming}
           onRetry={props.onRetry}
+          {...(props.onRedo ? { onRedo: props.onRedo } : {})}
+          {...(props.onShowVersion ? { onShowVersion: props.onShowVersion } : {})}
           onDrawIt={() => props.onSend(DRAW_IT_QUESTION)}
           {...(props.broughtByMessage ? { broughtByMessage: props.broughtByMessage } : {})}
           {...(props.openThread ? { openThread: props.openThread } : {})}

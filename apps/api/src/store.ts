@@ -33,6 +33,7 @@ interface MessageRow {
   status: "complete" | "interrupted" | "failed"; model: string | null;
   input_tokens: number | null; output_tokens: number | null; persona_id: string | null; created_at: Date;
   context_info?: ContextInfo | null;
+  version_no?: number; other_versions?: number;
 }
 
 const toConversation = (r: ConversationRow): Conversation => ({
@@ -75,7 +76,10 @@ const toMessage = (r: MessageRow): Message => ({
   id: r.id, threadId: r.thread_id, role: r.role, content: r.content, status: r.status, model: r.model,
   inputTokens: r.input_tokens, outputTokens: r.output_tokens, personaId: r.persona_id ?? null,
   contextInfo: r.context_info ?? null, createdAt: r.created_at.toISOString(),
+  ...(r.other_versions ? { version: { n: r.version_no ?? 1, of: r.other_versions + 1 } } : {}),
 });
+/** Messages with how many other versions each answer has (Answer again, 13 Dec). */
+const MESSAGE_SELECT = `SELECT m.*, (SELECT count(*)::int FROM answer_versions v WHERE v.message_id = m.id) AS other_versions FROM messages m`;
 
 export const NEW_CHAT_TITLE = "New chat";
 export const NEW_BRANCH_TITLE = "New branch";
@@ -146,7 +150,7 @@ export class Store {
   }
 
   async getMessage(id: string): Promise<Message | null> {
-    const res = await this.db.query<MessageRow>("SELECT * FROM messages WHERE id = $1", [id]);
+    const res = await this.db.query<MessageRow>(`${MESSAGE_SELECT} WHERE m.id = $1`, [id]);
     return res.rows[0] ? toMessage(res.rows[0]) : null;
   }
 
@@ -297,6 +301,10 @@ export class Store {
            FROM messages m JOIN threads t ON t.id = m.thread_id
           WHERE t.conversation_id = $1 AND (m.input_tokens IS NOT NULL OR m.output_tokens IS NOT NULL)
          UNION ALL
+         SELECT v.model, coalesce(v.input_tokens, 0), coalesce(v.output_tokens, 0)
+           FROM answer_versions v JOIN messages m ON m.id = v.message_id JOIN threads t ON t.id = m.thread_id
+          WHERE t.conversation_id = $1 AND (v.input_tokens IS NOT NULL OR v.output_tokens IS NOT NULL)
+         UNION ALL
          SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0)
            FROM key_points k JOIN threads t ON t.id = k.thread_id
           WHERE t.conversation_id = $1 AND (k.input_tokens IS NOT NULL OR k.output_tokens IS NOT NULL)
@@ -407,6 +415,72 @@ export class Store {
     return toMessage(res.rows[0]!);
   }
 
+  /**
+   * Answer again (13 Dec): the new answer takes the old one's place (same id, so side chats and notes stay);
+   * the old one is kept as a version, with the question it answered (before an edit).
+   */
+  async replaceAnswer(id: string, oldQuestion: string | null, input: {
+    content: string; status: Message["status"]; model?: string | null; inputTokens?: number | null; outputTokens?: number | null;
+    personaId?: string | null; contextInfo?: ContextInfo | null;
+  }): Promise<Message> {
+    await this.db.transaction(async (tx) => {
+      const top = await tx.query<{ top: number }>(
+        "SELECT greatest((SELECT version_no FROM messages WHERE id = $1), coalesce((SELECT max(n) FROM answer_versions WHERE message_id = $1), 0)) AS top",
+        [id],
+      );
+      await tx.query(
+        `INSERT INTO answer_versions (message_id, n, question, content, status, model, input_tokens, output_tokens, persona_id, context_info, created_at)
+         SELECT id, version_no, $2, content, status, model, input_tokens, output_tokens, persona_id, context_info, now() FROM messages WHERE id = $1`,
+        [id, oldQuestion],
+      );
+      await tx.query(
+        `UPDATE messages SET content = $2, status = $3, model = $4, input_tokens = $5, output_tokens = $6, persona_id = $7,
+           context_info = $8, version_no = $9 WHERE id = $1`,
+        [id, input.content, input.status, input.model ?? null, input.inputTokens ?? null, input.outputTokens ?? null,
+          input.personaId ?? null, input.contextInfo ? JSON.stringify(input.contextInfo) : null, top.rows[0]!.top + 1],
+      );
+    });
+    return (await this.getMessage(id))!;
+  }
+
+  /** Answer again (13 Dec): show another version of an answer; its question comes back with it. */
+  async showVersion(id: string, n: number): Promise<Message | null> {
+    const shown = await this.getMessage(id);
+    if (!shown || shown.role !== "assistant") return null;
+    if ((shown.version?.n ?? 1) === n) return shown;
+    const ok = await this.db.transaction(async (tx) => {
+      const v = await tx.query<{ question: string | null; content: string; status: string; model: string | null; input_tokens: number | null;
+        output_tokens: number | null; persona_id: string | null; context_info: ContextInfo | null }>(
+        "SELECT * FROM answer_versions WHERE message_id = $1 AND n = $2", [id, n],
+      );
+      const to = v.rows[0];
+      if (!to) return false;
+      const q = await tx.query<{ id: string; content: string }>(
+        `SELECT q.id, q.content FROM messages q JOIN messages a ON a.id = $1
+          WHERE q.thread_id = a.thread_id AND q.role = 'user' AND q.created_at < a.created_at ORDER BY q.created_at DESC LIMIT 1`,
+        [id],
+      );
+      const question = q.rows[0];
+      await tx.query(
+        `INSERT INTO answer_versions (message_id, n, question, content, status, model, input_tokens, output_tokens, persona_id, context_info, created_at)
+         SELECT id, version_no, $2, content, status, model, input_tokens, output_tokens, persona_id, context_info, now() FROM messages WHERE id = $1`,
+        [id, question?.content ?? null],
+      );
+      await tx.query(
+        `UPDATE messages SET content = $2, status = $3, model = $4, input_tokens = $5, output_tokens = $6, persona_id = $7,
+           context_info = $8, version_no = $9 WHERE id = $1`,
+        [id, to.content, to.status, to.model, to.input_tokens, to.output_tokens, to.persona_id,
+          to.context_info ? JSON.stringify(to.context_info) : null, n],
+      );
+      await tx.query("DELETE FROM answer_versions WHERE message_id = $1 AND n = $2", [id, n]);
+      if (question && to.question !== null && to.question !== question.content) {
+        await tx.query("UPDATE messages SET content = $2 WHERE id = $1", [question.id, to.question]);
+      }
+      return true;
+    });
+    return ok ? this.getMessage(id) : null;
+  }
+
   /** A branch is named after the learner's first question in it (F3), unless they renamed it already. */
   async nameBranchIfNew(thread: Thread, question: string): Promise<Thread> {
     if (thread.kind !== "branch") return thread;
@@ -419,7 +493,7 @@ export class Store {
 
   async listMessages(threadId: string): Promise<Message[]> {
     const res = await this.db.query<MessageRow>(
-      "SELECT * FROM messages WHERE thread_id = $1 ORDER BY created_at, id",
+      `${MESSAGE_SELECT} WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`,
       [threadId],
     );
     return res.rows.map(toMessage);

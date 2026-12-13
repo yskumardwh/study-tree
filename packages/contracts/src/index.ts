@@ -172,8 +172,18 @@ export const Message = z.object({
   /** What Claude saw: null for questions and for answers from before 12 Dec. */
   contextInfo: ContextInfo.nullable(),
   createdAt: z.string(),
+  /** Answer again (13 Dec): which version this is, when an answer has more than one. */
+  version: z.object({ n: z.number().int().min(1), of: z.number().int().min(2) }).optional(),
 });
 export type Message = z.infer<typeof Message>;
+
+/** Answer again (13 Dec): ask the same question again, plain or with one extra wish. */
+export const REDO_HOW = ["simpler", "detail", "example"] as const;
+export type RedoHow = (typeof REDO_HOW)[number];
+export const ShowVersionBody = z.object({ n: z.number().int().min(1) });
+export type ShowVersionBody = z.infer<typeof ShowVersionBody>;
+export const MessageResponse = z.object({ message: Message });
+export type MessageResponse = z.infer<typeof MessageResponse>;
 
 export const ConversationList = z.object({ conversations: z.array(Conversation) });
 export type ConversationList = z.infer<typeof ConversationList>;
@@ -238,7 +248,7 @@ export type ConversationDetail = z.infer<typeof ConversationDetail>;
  * Redo comes first: a plain object would match the others and drop redoMessageId.
  */
 export const SendMessageBody = z.union([
-  z.object({ redoMessageId: z.string().min(1), content: z.string().trim().min(1).max(20_000).optional() }),
+  z.object({ redoMessageId: z.string().min(1), content: z.string().trim().min(1).max(20_000).optional(), how: z.enum(["simpler", "detail", "example"]).optional() }),
   z.object({ content: z.string().trim().min(1).max(20_000) }),
   z.object({ retryMessageId: z.string().min(1) }),
 ]);

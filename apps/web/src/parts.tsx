@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
 import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
@@ -134,9 +134,11 @@ export function MessageList(props: {
   onUnfold?: (questionId: string) => void;
   /** Part 1 (11 Dec, evening): fold any question by hand. */
   onFold?: (questionId: string) => void;
-  /** Main page A and D: ask the last question again (changed first, for an edit); its answer is replaced. */
-  onRedo?: (question: Message, content?: string) => void;
-  /** Answers that keep their place because a branch or a note hangs on them: no "Answer again" or Edit. */
+  /** Main page A and D: ask the last question again (changed first, for an edit). 13 Dec: the old answer is kept as a version. */
+  onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
+  /** Answer again (13 Dec): show another version of an answer. */
+  onShowVersion?: (answer: Message, n: number) => void;
+  /** Before 13 Dec, answers with a branch or a note could not be answered again; versions keep them now. Unused. */
   kept?: Set<string>;
   /** Main page C: the one-time tip on branching, under the latest answer. */
   tip?: boolean;
@@ -164,6 +166,33 @@ export function MessageList(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [sawOpen, setSawOpen] = useState<string | null>(null);
+  const [againOpen, setAgainOpen] = useState<string | null>(null);
+  /** Answer again (13 Dec): the plain button, and a small menu of ways to ask again. The old answer is kept. */
+  const againGroup = (m: Message, question: Message) => {
+    const open = againOpen === m.id;
+    const ask = (how?: RedoHow) => {
+      setAgainOpen(null);
+      props.onRedo?.(question, undefined, how);
+    };
+    return (
+      <span className="again" onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setAgainOpen(null); } }}>
+        <button type="button" data-tip="Ask the same question again; this answer is kept as a version" onClick={() => ask()}>
+          Answer again
+        </button>
+        <button type="button" className="again-more" aria-label="Answer differently" aria-expanded={open}
+          onClick={() => setAgainOpen(open ? null : m.id)}>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <span className="again-menu" role="menu" aria-label="Answer again">
+            <button type="button" role="menuitem" onClick={() => ask("simpler")}>Simpler</button>
+            <button type="button" role="menuitem" onClick={() => ask("detail")}>More detail</button>
+            <button type="button" role="menuitem" onClick={() => ask("example")}>With an example</button>
+          </span>
+        )}
+      </span>
+    );
+  };
   const sawButton = (m: Message, className?: string) => props.saw ? (
     <button
       type="button"
@@ -286,7 +315,7 @@ export function MessageList(props: {
         }
         const answerAfter = m.role === "user" && next?.role === "assistant" ? next : undefined;
         const canEdit = main && m.role === "user" && props.onRedo !== undefined && !busy && m === lastQuestion &&
-          !m.id.startsWith("local-") && !(answerAfter && props.kept?.has(answerAfter.id));
+          !m.id.startsWith("local-");
         const canFold = main && m.role === "user" && props.onFold !== undefined && !(busy && next === undefined);
         const latest = m.role === "assistant" && !busy && lastIsAnswer && m === lastAnswer;
         const notes = props.notesByMessage?.get(m.id) ?? [];
@@ -295,7 +324,7 @@ export function MessageList(props: {
           (m.status === "complete" || (latest && m.status === "interrupted"))
           ? answerTools(latest, prev?.role === "user" ? prev.content : undefined, m.content)
           : null;
-        const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !props.kept?.has(m.id);
+        const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !m.id.startsWith("local-");
         const switched = switchAt.has(m.id) && props.personaOf ? props.personaOf(switchAt.get(m.id) ?? null) : null;
         return (
           <Fragment key={m.id}>
@@ -377,6 +406,15 @@ export function MessageList(props: {
                     <AnswerText text={m.content} drawDiagrams />
                   </div>
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
+                  {m.role === "assistant" && m.version && props.onShowVersion && (
+                    <div className="versions" role="group" aria-label="Answer versions">
+                      <button type="button" aria-label="Previous version" disabled={busy || m.version.n <= 1}
+                        onClick={() => props.onShowVersion?.(m, m.version!.n - 1)}>‹</button>
+                      <span>Version {m.version.n} of {m.version.of}</span>
+                      <button type="button" aria-label="Next version" disabled={busy || m.version.n >= m.version.of}
+                        onClick={() => props.onShowVersion?.(m, m.version!.n + 1)}>›</button>
+                    </div>
+                  )}
                   {(() => {
                     const offer = latest && m.status === "complete" && props.onReply ? offerOf(m.content) : null;
                     return offer ? (
@@ -464,16 +502,15 @@ export function MessageList(props: {
                           </button>
                         </>
                       )}
-                      {canRedo && prev?.role === "user" && (
-                        <button type="button" data-tip="Ask the same question again; this answer is replaced" onClick={() => props.onRedo?.(prev)}>
-                          Answer again
-                        </button>
-                      )}
+                      {canRedo && prev?.role === "user" && againGroup(m, prev)}
                       {cost && <span className="a-cost" data-tip={cost.title} data-tip-end=""><Icon name="coins" />{cost.text}</span>}
                     </div>
                   )}
-                  {!main && m.role === "assistant" && m.status !== "failed" && !m.id.startsWith("local-") && props.saw && (
-                    <div className="saw-row">{sawButton(m, "saw-link")}</div>
+                  {!main && m.role === "assistant" && m.status !== "failed" && !m.id.startsWith("local-") && (props.saw || (canRedo && prev?.role === "user")) && (
+                    <div className="saw-row">
+                      {props.saw && sawButton(m, "saw-link")}
+                      {canRedo && prev?.role === "user" && againGroup(m, prev)}
+                    </div>
                   )}
                   {sawPanel(m)}
                   {latest && props.tip && (

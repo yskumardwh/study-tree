@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import {
+  ShowVersionBody,
+  type RedoHow,
   CheckQuizBody,
   CheckQuizResponse,
   QuizResponse,
@@ -39,6 +41,14 @@ import {
 import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, mainIncluded, MAX_BRANCH_MESSAGES, MAX_HISTORY_MESSAGES, nestedIncluded, withBroughtBack } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
 import type { Store } from "./store.ts";
+
+/** Answer again with a wish (13 Dec): one extra line to Claude. */
+const HOW_LINES: Record<RedoHow, string> = {
+  simpler: "Answer this again, more simply: shorter sentences, everyday words, one idea at a time.",
+  detail: "Answer this again in more detail: go deeper, and cover the steps you skipped before.",
+  example: "Answer this again around a worked example the learner can follow step by step.",
+};
+const withHow = (question: string, how: RedoHow | undefined) => (how ? `${question}\n\n(${HOW_LINES[how]})` : question);
 
 export function buildApp(deps: { provider: ChatProvider; store: Store }): FastifyInstance {
   const { provider, store } = deps;
@@ -328,6 +338,15 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     return NoteResponse.parse({ note });
   });
 
+  /** Answer again (13 Dec): show another version of an answer. */
+  app.post<{ Params: { id: string } }>("/api/messages/:id/show", async (req, reply) => {
+    const parsed = ShowVersionBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Say which version to show." });
+    const message = await store.showVersion(req.params.id, parsed.data.n);
+    if (!message) return reply.code(404).send({ error: "That version was not found." });
+    return { message };
+  });
+
   app.delete<{ Params: { id: string } }>("/api/notes/:id", async (req, reply) => {
     if (!(await store.deleteNote(req.params.id))) return reply.code(404).send({ error: "Note not found" });
     return reply.code(204).send();
@@ -347,6 +366,10 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
     let history = await store.listMessages(thread.id);
     let question: string;
     let retried: Message | null = null;
+    // Answer again (13 Dec): the answer that the new one replaces (it is kept as a version), and the wish, if any.
+    let replaceId: string | null = null;
+    let oldQuestion: string | null = null;
+    let how: RedoHow | undefined;
     if ("redoMessageId" in parsed.data) {
       // Main page A and D: the last question asked again (changed first, for an edit); its answer is replaced.
       const redoId = parsed.data.redoMessageId;
@@ -356,10 +379,10 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
       if (at < 0 || !asked || asked.role !== "user" || after.length > 1 || (after[0] && after[0].role !== "assistant")) {
         return reply.code(400).send({ error: "Only the last question can be asked again." });
       }
-      if (after[0] && (await store.hasBranchesOrNotes(after[0].id))) {
-        return reply.code(409).send({ error: "This answer has branches or notes, so it is kept. Ask a new question instead." });
-      }
-      if (after[0]) await store.deleteAnswer(after[0].id);
+      // The old answer is kept as a version, so side chats and notes on it stay (no longer a reason to refuse).
+      replaceId = after[0]?.id ?? null;
+      oldQuestion = asked.content;
+      how = parsed.data.how;
       const content = parsed.data.content;
       retried = content !== undefined && content !== asked.content ? await store.editQuestion(asked.id, content) : asked;
       if (retried !== asked && thread.kind === "main") await store.retitleAfterEdit(thread.conversationId, asked.content, retried.content);
@@ -411,12 +434,12 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
         levels.push({ messages: await store.listMessages(trail[i - 1]!.id), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
         levelThreads.push(trail[i - 1]!.id);
       }
-      context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: question, system });
+      context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: withHow(question, how), system });
       const sent = nestedIncluded(levels, history);
       contextInfo.messageIds = sent.own;
       contextInfo.levels = levels.map((l, i) => ({ threadId: levelThreads[i]!, quote: l.quote, messageIds: sent.levels[i] ?? [] }));
     } else {
-      context = buildMainContext(history, question, system);
+      context = buildMainContext(history, withHow(question, how), system);
       contextInfo.messageIds = mainIncluded(history);
     }
     const userMessage = retried ?? await store.addMessage({
@@ -453,15 +476,20 @@ export function buildApp(deps: { provider: ChatProvider; store: Store }): Fastif
       }
       const result = step.value;
       const status = abort.signal.aborted ? "interrupted" : "complete";
-      const answer = await store.addMessage({
-        threadId: thread.id, role: "assistant", content: text, status,
-        model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id, contextInfo,
-      });
+      const saved = {
+        content: text, status, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id, contextInfo,
+      } as const;
+      const answer = replaceId
+        ? await store.replaceAnswer(replaceId, oldQuestion, saved)
+        : await store.addMessage({ threadId: thread.id, role: "assistant", ...saved });
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
     } catch (err) {
+      // A new version that broke off is kept as a version too; one that never started leaves the old answer as it was.
       const partial = text.length > 0
-        ? await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted", personaId: persona.id, contextInfo })
+        ? replaceId
+          ? await store.replaceAnswer(replaceId, oldQuestion, { content: text, status: "interrupted", personaId: persona.id, contextInfo })
+          : await store.addMessage({ threadId: thread.id, role: "assistant", content: text, status: "interrupted", personaId: persona.id, contextInfo })
         : null;
       await store.touchConversation(thread.conversationId, nameFrom);
       const shown = err instanceof ShownError
