@@ -250,16 +250,19 @@ export function App() {
     localStorage.setItem(LAST_CHAT, id);
   }, [closeBranch, reveal]);
 
-  /** 4a: Claude names a chat once it has a real question and answer. Your own name is never replaced. */
+  /**
+   * 4a: Claude names a chat once it has a real question and answer. Your own name is never replaced.
+   * 13 Dec: a chat you named still gets a topic, unless you chose "No topic".
+   */
   const nameIfNeeded = useCallback(async (c: Conversation) => {
-    if (c.titleSource !== "auto" || namingTried.current.has(c.id)) return;
+    const needs = (x: Conversation) => x.titleSource === "auto" || (x.topic === null && x.topicSource === null);
+    if (!needs(c) || namingTried.current.has(c.id)) return;
     namingTried.current.add(c.id);
     try {
       const { conversation } = await api.nameConversation(c.id);
-      if (conversation.titleSource === "auto") {
-        namingTried.current.delete(c.id); // nothing to name from yet: try again after the next answer
-        return;
-      }
+      // Nothing to name from yet, or the call failed: try again after the next answer.
+      if (needs(conversation)) namingTried.current.delete(c.id);
+      if (conversation.titleSource === c.titleSource && conversation.topic === c.topic) return;
       setOpen((o) => (o && o.conversation.id === conversation.id ? { ...o, conversation } : o));
       listSeq.current += 1;
       setConversations((list) => list.map((x) => (x.id === conversation.id ? conversation : x)));

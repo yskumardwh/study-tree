@@ -31,6 +31,7 @@ export const Conversation = z.object({
   updatedAt: z.string(),
   /** Topics dashboard (13 Dec): the chat's topic, suggested by Claude ("ai") or set by you ("user"; never changed by Claude). */
   topic: z.string().nullable(),
+  /** "user" with no topic means you chose "No topic": Claude leaves it alone (13 Dec). */
   topicSource: z.enum(["ai", "user"]).nullable(),
 });
 export type Conversation = z.infer<typeof Conversation>;

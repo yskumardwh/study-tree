@@ -85,7 +85,8 @@ export interface ChatProvider {
   /** Bring back (12 Dec): a 1 to 3 sentence draft of what a side chat taught (one small call). */
   bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
-  nameChat(question: string, answer: string, topics?: string[]): Promise<ChatName>;
+  /** ownName: the name you gave the chat, a hint for the topic (13 Dec). */
+  nameChat(question: string, answer: string, topics?: string[], ownName?: string): Promise<ChatName>;
 }
 
 /** Fixed answers: free, instant and the same every run. Used by tests and when PROVIDER=fake. */
@@ -115,14 +116,15 @@ export class FakeProvider implements ChatProvider {
     return { model: "fake", inputTokens: input, outputTokens: words.length * 2 };
   }
 
-  async nameChat(question: string, _answer?: string, topics: string[] = []): Promise<ChatName> {
+  async nameChat(question: string, _answer?: string, topics: string[] = [], ownName?: string): Promise<ChatName> {
     // Test hook: "[name-fails]" behaves like a naming call that went wrong.
     if (question.includes("[name-fails]")) throw new Error("Fake naming failure.");
     const words = question.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
     // Topics (13 Dec): "[topic:X]" picks the topic; otherwise an existing topic named in the question, else its first word.
     const hook = question.match(/\[topic:([^\]]+)\]/)?.[1];
-    const reused = topics.find((t) => question.toLowerCase().includes(t.toLowerCase()));
-    const first = words[0] ?? "Study";
+    const about = `${ownName ?? ""} ${question}`.toLowerCase();
+    const reused = topics.find((t) => about.includes(t.toLowerCase()));
+    const first = (ownName ? ownName.trim().split(/\s+/)[0] : words[0]) || "Study";
     return { title: words.slice(0, 6).join(" "), emoji: "🌱", topic: hook ?? reused ?? first.charAt(0).toUpperCase() + first.slice(1) };
   }
 

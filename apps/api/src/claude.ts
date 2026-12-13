@@ -81,7 +81,7 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   /** 4a: one short call, low effort, plain JSON back. Any problem: the caller keeps the current name. */
-  async nameChat(question: string, answer: string, topics: string[] = []): Promise<ChatName> {
+  async nameChat(question: string, answer: string, topics: string[] = [], ownName?: string): Promise<ChatName> {
     const res = await this.client.beta.messages.create({
       model: this.model,
       max_tokens: 200,
@@ -91,6 +91,7 @@ export class ClaudeProvider implements ChatProvider {
         'Reply with JSON only, like {"title": "AWS GenAI Developer Pro syllabus", "emoji": "🎓", "topic": "AWS"}.',
         "title: 3 to 6 words, plain words, no quotes, no full stop. emoji: one emoji that fits the topic.",
         "topic: the subject area in 1 to 3 words, broad enough to hold several chats (e.g. RAG, AWS networking, Statistics).",
+        ownName ? `The learner named this chat "${ownName.slice(0, 120)}"; use it as a hint for the topic.` : "",
         topics.length > 0 ? `The learner's topics so far: ${topics.slice(0, 40).join("; ")}. Reuse one of these exactly when it fits.` : "",
       ].filter(Boolean).join(" "),
       messages: [{ role: "user", content: `Question: ${question.slice(0, 1000)}\n\nStart of the answer: ${answer.slice(0, 1500)}` }],

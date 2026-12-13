@@ -113,7 +113,8 @@ export function TopicsPage(props: {
         : (a, b) => a.name!.localeCompare(b.name!),
   );
   const none = topics.find((t) => t.name === null);
-  const untagged = props.conversations.filter((c) => c.topic === null && c.questionCount > 0).length;
+  // Not chats where you chose "No topic".
+  const untagged = props.conversations.filter((c) => c.topic === null && c.topicSource === null && c.questionCount > 0).length;
   const estimate = dollarsOf([{ model: props.model, inputTokens: SUGGEST_TOKENS.input * untagged, outputTokens: SUGGEST_TOKENS.output * untagged }]);
 
   const suggest = async () => {

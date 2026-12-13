@@ -548,10 +548,9 @@ export class Store {
     topic?: string | undefined;
   }): Promise<Conversation | null> {
     if (change.topic !== undefined) {
-      // Topics dashboard (13 Dec): a topic you set is yours; "" clears it (and lets Claude suggest again).
+      // Topics dashboard (13 Dec): a topic you set is yours; "" is "No topic", also yours: Claude won't pick one again.
       const topic = change.topic.trim();
-      await this.db.query("UPDATE conversations SET topic = NULLIF($2, ''), topic_source = CASE WHEN $2 = '' THEN NULL ELSE 'user' END WHERE id = $1",
-        [id, topic]);
+      await this.db.query("UPDATE conversations SET topic = NULLIF($2, ''), topic_source = 'user' WHERE id = $1", [id, topic]);
       const rest = { ...change, topic: undefined };
       if (Object.values(rest).every((v) => v === undefined)) return this.conversation(id);
     }
@@ -656,7 +655,7 @@ export class Store {
   async suggestChatTopic(id: string, topic: string): Promise<void> {
     const t = topic.replace(/\s+/g, " ").trim().slice(0, 40);
     if (!t) return;
-    await this.db.query("UPDATE conversations SET topic = $2, topic_source = 'ai' WHERE id = $1 AND topic IS NULL", [id, t]);
+    await this.db.query("UPDATE conversations SET topic = $2, topic_source = 'ai' WHERE id = $1 AND topic IS NULL AND topic_source IS NULL", [id, t]);
   }
 
   /** Every topic in use (chats and side chats), most used first: what Claude is asked to reuse. */
@@ -678,10 +677,12 @@ export class Store {
     });
   }
 
-  /** Chats with no topic, for "Suggest topics". */
-  async chatsWithoutTopic(): Promise<string[]> {
-    const res = await this.db.query<{ id: string }>("SELECT id FROM conversations WHERE topic IS NULL ORDER BY updated_at DESC");
-    return res.rows.map((r) => r.id);
+  /** Chats with no topic, for "Suggest topics"; not those where you chose "No topic". With your own name, as a hint. */
+  async chatsWithoutTopic(): Promise<{ id: string; ownName: string | null }[]> {
+    const res = await this.db.query<{ id: string; title: string; title_source: string }>(
+      "SELECT id, title, title_source FROM conversations WHERE topic IS NULL AND topic_source IS NULL ORDER BY updated_at DESC",
+    );
+    return res.rows.map((r) => ({ id: r.id, ownName: r.title_source === "user" ? r.title : null }));
   }
 
   /** The first real question in the main chat and its answer: what Claude names the chat from. */

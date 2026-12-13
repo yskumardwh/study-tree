@@ -55,6 +55,15 @@ test("set a chat's topic from its tag; Suggest topics asks first, then fills cha
   await page.getByRole("button", { name: `Topic: Mine${s}. Change` }).click();
   await page.getByRole("dialog", { name: /^Topic for/ }).getByRole("button", { name: "No topic" }).click();
   await expect(page.getByRole("button", { name: /^Add a topic to/ })).toBeVisible();
+  // "No topic" stays after the next answer (13 Dec).
+  const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Your message" }).fill("one more");
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(main.getByRole("article", { name: "Answer" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Add a topic to/ })).toBeVisible();
+
+  // A chat with no topic that you didn't clear: its naming fails, so Suggest topics has one to fill.
+  await chatAbout(page, `plain [name-fails] ${s}`);
 
   await page.getByRole("button", { name: "Topics", exact: false }).filter({ hasText: /^Topics/ }).first().click();
   await expect(page.getByRole("button", { name: "Topic: No topic yet", exact: true })).toBeVisible();
@@ -65,6 +74,22 @@ test("set a chat's topic from its tag; Suggest topics asks first, then fills cha
   await expect(ask).toHaveCount(0);
   await page.getByRole("button", { name: /^Suggest topics for/ }).click();
   await page.getByRole("group", { name: "Suggest topics" }).getByRole("button", { name: "Suggest topics" }).click();
-  await expect(page.getByRole("main").getByRole("status")).toContainText("Claude suggested topics for");
-  await expect(page.getByRole("button", { name: "Topic: Untitled", exact: true })).toBeVisible();
+  // The fake fails again on this chat; filling is checked in the API tests (topics.test.ts).
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Claude suggested topics for 0 chats; 1 could not be done");
+});
+
+test("a chat you renamed before its first answer still gets a topic, and keeps your name", async ({ page }) => {
+  const s = Date.now();
+  await page.goto("/");
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  await page.getByRole("button", { name: "Rename chat" }).click();
+  const title = page.getByRole("textbox", { name: "Chat title" });
+  await title.fill(`Subnets${s} for my exam`);
+  await title.press("Enter");
+  const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Your message" }).fill("what is a subnet");
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(main.getByRole("article", { name: "Answer" }).last()).toContainText("Fake answer to:");
+  await expect(page.getByRole("button", { name: `Topic: Subnets${s}. Change` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Subnets${s} for my exam`);
 });

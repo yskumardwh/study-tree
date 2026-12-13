@@ -38,7 +38,7 @@ describe("topics dashboard (13 Dec)", () => {
     await app.inject({ method: "POST", url: `/api/conversations/${a.id}/name` });
     expect((await store.conversation(a.id))!.topic).toBe("AWS networking");
     const cleared = await app.inject({ method: "PATCH", url: `/api/conversations/${a.id}`, payload: { topic: "" } });
-    expect(cleared.json().conversation).toMatchObject({ topic: null, topicSource: null });
+    expect(cleared.json().conversation).toMatchObject({ topic: null, topicSource: "user" });
   });
 
   it("renaming a topic changes chats and side chats; a name in use merges the two", async () => {
@@ -55,6 +55,28 @@ describe("topics dashboard (13 Dec)", () => {
     expect((await store.getThread(branch.id))!.topic).toBe("Vector embeddings");
     expect(await store.allTopics()).toEqual(["Vector embeddings"]);
     expect((await app.inject({ method: "POST", url: "/api/topics/rename", payload: { from: "x", to: " " } })).statusCode).toBe(400);
+  });
+
+  it("a chat you renamed still gets a topic after an answer; your name stays and is the hint", async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const { conversation, mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
+    await app.inject({ method: "PATCH", url: `/api/conversations/${conversation.id}`, payload: { title: "Networking for my exam" } });
+    await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "what is a subnet" } });
+    const res = (await app.inject({ method: "POST", url: `/api/conversations/${conversation.id}/name` })).json();
+    expect(res.conversation).toMatchObject({ title: "Networking for my exam", titleSource: "user", topic: "Networking", topicSource: "ai" });
+  });
+
+  it('"No topic" stays: no new topic after the next answer, and Suggest topics skips it', async () => {
+    const app = buildApp({ provider: new FakeProvider(), store });
+    const a = await chat(app, "statistics refresher");
+    expect((await store.conversation(a.id))!.topic).toBe("Statistics");
+    await app.inject({ method: "PATCH", url: `/api/conversations/${a.id}`, payload: { topic: "" } });
+    await app.inject({ method: "PATCH", url: `/api/conversations/${a.id}`, payload: { title: "My stats" } });
+    await app.inject({ method: "POST", url: `/api/threads/${a.mainThread.id}/messages`, payload: { content: "mean vs median" } });
+    await app.inject({ method: "POST", url: `/api/conversations/${a.id}/name` });
+    expect(await store.conversation(a.id)).toMatchObject({ topic: null, topicSource: "user" });
+    expect((await app.inject({ method: "POST", url: "/api/topics/suggest" })).json()).toMatchObject({ named: 0 });
+    expect((await store.conversation(a.id))!.topic).toBeNull();
   });
 
   it("Suggest topics fills only chats without one, keeps their names, and never touches yours", async () => {

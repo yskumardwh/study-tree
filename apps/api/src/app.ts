@@ -72,11 +72,11 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   app.post("/api/topics/suggest", async () => {
     let named = 0;
     let failed = 0;
-    for (const id of await store.chatsWithoutTopic()) {
+    for (const { id, ownName } of await store.chatsWithoutTopic()) {
       const first = await store.firstRealExchange(id);
       if (!first) continue;
       try {
-        const name = await provider.nameChat(first.question, first.answer, await store.allTopics());
+        const name = await provider.nameChat(first.question, first.answer, await store.allTopics(), ownName ?? undefined);
         if (name.topic) {
           await store.suggestChatTopic(id, name.topic);
           named += 1;
@@ -196,9 +196,20 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   app.post<{ Params: { id: string } }>("/api/conversations/:id/name", async (req, reply) => {
     const current = await store.conversation(req.params.id);
     if (!current) return reply.code(404).send({ error: "Conversation not found" });
-    if (current.titleSource !== "auto") return ConversationResponse.parse({ conversation: current });
+    // 13 Dec: a chat you named still gets a topic (your name stays, and is a hint); not if you chose "No topic".
+    const topicOnly = current.titleSource !== "auto";
+    if (topicOnly && (current.topic !== null || current.topicSource !== null)) return ConversationResponse.parse({ conversation: current });
     const first = await store.firstRealExchange(current.id);
     if (!first) return ConversationResponse.parse({ conversation: current });
+    if (topicOnly) {
+      try {
+        const name = await provider.nameChat(first.question, first.answer, await store.allTopics(), current.title);
+        if (name.topic) await store.suggestChatTopic(current.id, name.topic);
+      } catch (err) {
+        console.error("Picking a topic failed.", err instanceof Error ? err.message : err);
+      }
+      return ConversationResponse.parse({ conversation: await store.conversation(current.id) });
+    }
     try {
       const name = await provider.nameChat(first.question, first.answer, await store.allTopics());
       const named = await store.nameByAi(current.id, name.title.slice(0, 80), name.emoji, name.topic ?? null);
