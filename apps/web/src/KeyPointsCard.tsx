@@ -21,7 +21,7 @@ export function KeyPointsCard(props: {
   onThread: (thread: Thread) => void;
   /** B: opened from Revision's "Test me": the test starts at once. */
   autoQuiz?: boolean;
-  /** Notes (13 Dec): open a deeper side chat named under "Includes". */
+  /** Notes (13 Dec): open a deeper side chat named under Refs. */
   onOpenThread?: (threadId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -77,7 +77,7 @@ export function KeyPointsCard(props: {
   return (
     <section className="learned" aria-label="What I learned">
       <h3>What I learned</h3>
-      <NoteView note={kp} {...(props.onOpenThread ? { onOpen: props.onOpenThread } : {})} />
+      <NoteView note={kp} quote={props.thread.anchor?.quote ?? null} {...(props.onOpenThread ? { onOpen: props.onOpenThread } : {})} />
       <div className="learn-foot">
         {topic !== null ? (
           <form className="topic-edit" onSubmit={(e) => void saveTopic(e)}>

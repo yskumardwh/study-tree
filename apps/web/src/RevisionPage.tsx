@@ -159,7 +159,7 @@ export function RevisionPage(props: {
                 {/* Nested side chats (12 Dec): where this side chat sits. */}
                 {(i.path?.length ?? 0) > 0 && <p className="rev-path">Inside {i.path!.join(" › ")}</p>}
                 {i.keyPoints ? (
-                  <NoteView note={i.keyPoints} compact />
+                  <NoteView note={i.keyPoints} quote={i.thread.anchor?.quote ?? null} compact />
                 ) : i.answers > 0 ? (
                   <button type="button" className="learn-btn small" disabled={busy === i.thread.id} onClick={() => void make(i)}>
                     <span className="leaf-ic" aria-hidden="true" />

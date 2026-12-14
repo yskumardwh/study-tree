@@ -1,12 +1,15 @@
 import type { KeyPoints } from "@study-tree/contracts";
 
 /**
- * Notes (13 Dec): "What I learned" as a note with fixed headings: Gist, Key points, Exact, Still open, and
- * where deeper learning came from. Empty headings are left out. Key points made before notes show as a plain list.
+ * Notes (13 Dec): "What I learned" as a note with fixed headings: Gist, Key points, Exact, Still open, and Refs
+ * (the words you highlighted, and the deeper side chats whose learning is in it; made by the app, not Claude).
+ * Empty headings are left out. Key points made before notes show as a plain list.
  */
 export function NoteView(props: {
   note: KeyPoints;
-  /** Open a deeper side chat named under "Includes". */
+  /** The words highlighted to start this side chat (Refs). */
+  quote?: string | null;
+  /** Open a deeper side chat named under Refs. */
   onOpen?: (threadId: string) => void;
   /** Smaller headings, for lists of many notes (Revision). */
   compact?: boolean;
@@ -42,10 +45,11 @@ export function NoteView(props: {
           <ul className="note-open" aria-label="Still open">{n.open.map((p, i) => <li key={i}>{p}</li>)}</ul>
         </>
       )}
-      {n.from.length > 0 && (
+      {(n.from.length > 0 || props.quote) && (
         <>
-          <H>Includes</H>
-          <ul className="note-from" aria-label="Includes">
+          <H>Refs</H>
+          <ul className="note-from" aria-label="Refs">
+            {props.quote && <li>Highlighted: “{props.quote.replace(/\s+/g, " ").trim().slice(0, 160)}”</li>}
             {n.from.map((f) => (
               <li key={f.threadId}>
                 {props.onOpen ? (

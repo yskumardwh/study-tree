@@ -120,10 +120,11 @@ test("learning flows up (13 Dec): level 1's note includes level 2's lesson, with
 
   await panel.getByRole("button", { name: "What I learned" }).click();
   const card = panel.getByRole("region", { name: "What I learned" });
-  for (const h of ["Gist", "Key points", "Exact", "Still open", "Includes"]) await expect(card.getByRole("heading", { name: h })).toBeVisible();
+  for (const h of ["Gist", "Key points", "Exact", "Still open", "Refs"]) await expect(card.getByRole("heading", { name: h })).toBeVisible();
   await expect(card.getByRole("list", { name: "Key points" })).toContainText("From deeper: question at level 2");
   await expect(card.getByRole("list", { name: "Still open" })).toHaveText("Fake open question?");
-  await card.getByRole("list", { name: "Includes" }).getByRole("button", { name: "Side chat: question at level 2" }).click();
+  await expect(card.getByRole("list", { name: "Refs" })).toContainText("Highlighted: “answer to”");
+  await card.getByRole("list", { name: "Refs" }).getByRole("button", { name: "Side chat: question at level 2" }).click();
   await expect(panel.locator(".b-back")).toHaveText("question at level 1"); // now in level 2
 });
 
