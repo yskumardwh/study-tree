@@ -6,7 +6,7 @@ import type { Db } from "./db.ts";
 
 interface ConversationRow {
   id: string; title: string; emoji: string | null; title_source: "auto" | "ai" | "user"; pinned: boolean;
-  question_count: number; branch_at: number[] | null; persona_id: string; goal: string | null; use_background: boolean;
+  question_count: number; branch_at: number[] | null; persona_id: string; goal: string | null; use_background: boolean; web_search?: boolean;
   created_at: Date; updated_at: Date;
   topic: string | null; topic_source: "ai" | "user" | null;
 }
@@ -43,7 +43,7 @@ interface MessageRow {
 const toConversation = (r: ConversationRow): Conversation => ({
   id: r.id, title: r.title, emoji: r.emoji, titleSource: r.title_source, pinned: r.pinned,
   questionCount: r.question_count, branchAt: r.branch_at ?? [],
-  personaId: r.persona_id, goal: r.goal, useBackground: r.use_background,
+  personaId: r.persona_id, goal: r.goal, useBackground: r.use_background, webSearch: r.web_search ?? false,
   createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
   topic: r.topic ?? null, topicSource: r.topic_source ?? null,
 });
@@ -367,27 +367,32 @@ export class Store {
 
   /** Main page B: tokens saved for one chat (answers in every thread, plus key points), per model. */
   async usage(conversationId: string): Promise<Usage[]> {
-    const res = await this.db.query<{ model: string | null; input_tokens: number; output_tokens: number }>(
-      `SELECT model, sum(i)::int AS input_tokens, sum(o)::int AS output_tokens FROM (
-         SELECT m.model, coalesce(m.input_tokens, 0) AS i, coalesce(m.output_tokens, 0) AS o
+    // Web search (13 Dec): searches are counted from each answer's record (What Claude saw).
+    const res = await this.db.query<{ model: string | null; input_tokens: number; output_tokens: number; searches: number }>(
+      `SELECT model, sum(i)::int AS input_tokens, sum(o)::int AS output_tokens, sum(s)::int AS searches FROM (
+         SELECT m.model, coalesce(m.input_tokens, 0) AS i, coalesce(m.output_tokens, 0) AS o,
+                coalesce(jsonb_array_length(m.context_info->'search'->'queries'), 0) AS s
            FROM messages m JOIN threads t ON t.id = m.thread_id
           WHERE t.conversation_id = $1 AND (m.input_tokens IS NOT NULL OR m.output_tokens IS NOT NULL)
          UNION ALL
-         SELECT v.model, coalesce(v.input_tokens, 0), coalesce(v.output_tokens, 0)
+         SELECT v.model, coalesce(v.input_tokens, 0), coalesce(v.output_tokens, 0),
+                coalesce(jsonb_array_length(v.context_info->'search'->'queries'), 0)
            FROM answer_versions v JOIN messages m ON m.id = v.message_id JOIN threads t ON t.id = m.thread_id
           WHERE t.conversation_id = $1 AND (v.input_tokens IS NOT NULL OR v.output_tokens IS NOT NULL)
          UNION ALL
-         SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0)
+         SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0), 0
            FROM key_points k JOIN threads t ON t.id = k.thread_id
           WHERE t.conversation_id = $1 AND (k.input_tokens IS NOT NULL OR k.output_tokens IS NOT NULL)
          UNION ALL
-         SELECT r.model, coalesce(r.input_tokens, 0), coalesce(r.output_tokens, 0)
+         SELECT r.model, coalesce(r.input_tokens, 0), coalesce(r.output_tokens, 0), 0
            FROM running_notes r JOIN threads t ON t.id = r.thread_id
           WHERE t.conversation_id = $1 AND (r.input_tokens IS NOT NULL OR r.output_tokens IS NOT NULL)
        ) u GROUP BY model ORDER BY model`,
       [conversationId],
     );
-    return res.rows.map((r) => ({ model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens }));
+    return res.rows.map((r) => ({
+      model: r.model, inputTokens: r.input_tokens, outputTokens: r.output_tokens, ...(r.searches ? { searches: r.searches } : {}),
+    }));
   }
 
   /** Main page E: notes. */
@@ -643,7 +648,7 @@ export class Store {
   /** Your changes: a new name (kept for good), an emoji, a pin; who answers, the goal ("" clears it), the background switch. */
   async updateConversation(id: string, change: {
     title?: string | undefined; emoji?: string | undefined; pinned?: boolean | undefined;
-    personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined;
+    personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined; webSearch?: boolean | undefined;
     topic?: string | undefined;
   }): Promise<Conversation | null> {
     if (change.topic !== undefined) {
@@ -661,10 +666,11 @@ export class Store {
          pinned = COALESCE($4, pinned),
          persona_id = COALESCE($5, persona_id),
          goal = CASE WHEN $6::text IS NULL THEN goal ELSE NULLIF($6::text, '') END,
-         use_background = COALESCE($7, use_background)
+         use_background = COALESCE($7, use_background),
+         web_search = COALESCE($8, web_search)
        WHERE id = $1`,
       [id, change.title ?? null, change.emoji ?? null, change.pinned ?? null,
-        change.personaId ?? null, change.goal ?? null, change.useBackground ?? null],
+        change.personaId ?? null, change.goal ?? null, change.useBackground ?? null, change.webSearch ?? null],
     );
     if (res.affectedRows && change.personaId !== undefined) await this.setSetting("last_persona", change.personaId);
     return res.affectedRows ? this.conversation(id) : null;

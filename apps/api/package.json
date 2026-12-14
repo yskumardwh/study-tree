@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "restore": "tsx --env-file-if-exists=../../.env src/restore.ts",
     "test": "vitest run",
+    "check:web-search": "tsx --env-file-if-exists=../../.env src/websearch-check.ts",
     "check:long-chats": "tsx --env-file-if-exists=../../.env src/longchat-check.ts"
   },
   "dependencies": {

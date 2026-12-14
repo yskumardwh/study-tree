@@ -52,6 +52,9 @@ import { checkExact } from "./notecheck.ts";
 import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 
+/** Web search (13 Dec): at most this many searches per answer (proposal Q2). */
+const MAX_SEARCHES = 3;
+
 /** Answer again with a wish (13 Dec): one extra line to Claude. */
 const HOW_LINES: Record<RedoHow, string> = {
   simpler: "Answer this again, more simply: shorter sentences, everyday words, one idea at a time.",
@@ -620,7 +623,10 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const chat = await store.conversation(thread.conversationId);
     const persona = (chat && (await store.persona(chat.personaId))) ?? (await store.persona(DEFAULT_PERSONA_ID))!;
     const isBranch = thread.kind === "branch" && thread.anchor !== null && thread.parentThreadId !== null;
-    const background = chat?.useBackground ? await store.background() : null;
+    // Web search (13 Dec): the chat's switch (side chats follow it). While it is on, About you is not sent, so
+    // personal details can't end up in search words.
+    const webSearch = chat?.webSearch ?? false;
+    const background = chat?.useBackground && !webSearch ? await store.background() : null;
     // Bring back (12 Dec): what side chats taught, brought back into this thread, goes in too.
     const brought = await store.broughtInto(thread.id);
     // Long chats (13 Dec): the recent part up to a token budget; earlier ones as the running note and an index.
@@ -669,6 +675,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       runningNote: saved ? { coversQuestions: saved.note.coversQuestions } : null,
       indexed: index.map((x) => x.n),
       lookups,
+      ...(webSearch ? { search: { queries: [], sources: [] } } : {}),
     };
     let context;
     if (isBranch && thread.anchor && thread.parentThreadId) {
@@ -689,6 +696,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       context = buildMainContext(history, withHow(question, how), system, win.sent);
     }
     if (lookup) context = { ...context, lookup };
+    if (webSearch) context = { ...context, webSearch: { max: MAX_SEARCHES } };
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
@@ -722,12 +730,16 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
         if (typeof step.value === "string") {
           text += step.value;
           send({ type: "delta", text: step.value });
-        } else {
+        } else if ("lookup" in step.value) {
           send({ type: "lookup", question: step.value.lookup });
+        } else {
+          send({ type: "search", query: step.value.search });
+          if (step.value.search && contextInfo.search) contextInfo.search.queries.push(step.value.search);
         }
         step = await gen.next();
       }
       const result = step.value;
+      if (result.search && contextInfo.search) contextInfo.search = result.search;
       const status = abort.signal.aborted ? "interrupted" : "complete";
       const saved = {
         content: text, status, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id, contextInfo,

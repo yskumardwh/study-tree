@@ -883,6 +883,19 @@ export function App() {
     refreshActivity();
   }
 
+  /** Web search (13 Dec): the chat's switch. Side chats follow it. */
+  async function toggleSearch() {
+    if (!open) return;
+    const id = open.conversation.id;
+    const next = !open.conversation.webSearch;
+    try {
+      const { conversation } = await api.updateConversation(id, { webSearch: next });
+      setOpen((o) => (o && o.conversation.id === id ? { ...o, conversation } : o));
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   /** Personas: what you picked on the setup line is saved on the chat before its first question. */
   async function applySetup(target: Open): Promise<Open> {
     if (sameSetup(setup, setupOf(target.conversation))) return target;
@@ -1517,6 +1530,20 @@ export function App() {
                     </button>
                   );
                 })()}
+                {open && (
+                  <button
+                    type="button"
+                    className={`head-search${open.conversation.webSearch ? " on" : ""}`}
+                    aria-pressed={open.conversation.webSearch}
+                    aria-label={`Web search${open.conversation.webSearch ? ": on" : ""}`}
+                    data-tip={open.conversation.webSearch
+                      ? "Claude may search the web in this chat (up to 3 searches an answer, about 1 cent each). About you is not sent while this is on. Click to turn off."
+                      : "Let Claude search the web in this chat, for recent things: new tools, prices, versions, news. Off by default."}
+                    onClick={() => void toggleSearch()}
+                  >
+                    <Icon name="globe" /><span className="hs-label">Web search{open.conversation.webSearch ? ": on" : ""}</span>
+                  </button>
+                )}
                 {open && chatCost && (
                   <span className="head-cost" data-tip={usageDetail(open.usage)}><Icon name="coins" />{chatCost}</span>
                 )}
@@ -1707,6 +1734,7 @@ export function App() {
                   messages={open?.messages ?? []}
                   streaming={mainStreaming}
                   looking={streams.lookingOf(open?.mainThread.id)}
+                  searching={streams.searchingOf(open?.mainThread.id)}
                   {...(open ? { chatTitle: open.conversation.title } : {})}
                   branchesByMessage={branchesByMessage}
                   onOpenBranch={(t) => void openBranch(t)}
@@ -1832,6 +1860,7 @@ export function App() {
           messages={branch.messages}
           streaming={sideStreaming}
           looking={streams.lookingOf(branch.thread.id)}
+          searching={streams.searchingOf(branch.thread.id)}
           runningNote={branch.runningNote ?? null}
           onRunningNote={(n) => setNoteOf(branch.thread.id, n)}
           error={streams.errorOf(branch.thread.id)}

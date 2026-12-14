@@ -8180,3 +8180,64 @@ nav {
   font: var(--size-m) var(--font-ui);
   color: var(--teal-ink);
 }
+
+/* Web search (13 Dec): the chat's switch, next to the persona. */
+.head-search {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  padding: 2px 10px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.head-search svg {
+  width: 13px;
+  height: 13px;
+}
+
+.head-search.on {
+  border-color: var(--teal-line);
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+}
+
+/* Sources under an answer that searched the web. Numbers match the [1] in the answer. */
+.sources {
+  margin: 12px 0 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font: var(--size-m)/1.5 var(--font-ui);
+}
+
+.sources-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sources ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.sources a {
+  color: var(--teal-ink);
+}
+
+.sources-site {
+  color: var(--muted);
+}
+
+/* On a narrow chat, the web search switch is just its globe (its name stays for screen readers). */
+@container (max-width: 700px) {
+  .head-search .hs-label { display: none; }
+  .head-search { padding: 3px 7px; }
+}

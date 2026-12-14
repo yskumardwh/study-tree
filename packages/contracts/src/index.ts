@@ -27,6 +27,8 @@ export const Conversation = z.object({
   personaId: z.string(),
   goal: z.string().nullable(),
   useBackground: z.boolean(),
+  /** Web search (13 Dec): Claude may search the web in this chat's answers. Off by default. */
+  webSearch: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
   /** Topics dashboard (13 Dec): the chat's topic, suggested by Claude ("ai") or set by you ("user"; never changed by Claude). */
@@ -178,6 +180,11 @@ export const ContextInfo = z.object({
   indexed: z.array(z.number().int()).optional(),
   /** Long chats: the earlier questions Claude opened while answering. */
   lookups: z.array(z.number().int()).optional(),
+  /** Web search (13 Dec): what Claude searched for, and the pages the answer cites. */
+  search: z.object({
+    queries: z.array(z.string()),
+    sources: z.array(z.object({ url: z.string(), title: z.string() })),
+  }).optional(),
 });
 export type ContextInfo = z.infer<typeof ContextInfo>;
 
@@ -266,6 +273,8 @@ export const Usage = z.object({
   model: z.string().nullable(),
   inputTokens: z.number().int(),
   outputTokens: z.number().int(),
+  /** Web search (13 Dec): searches made, billed apart from tokens. */
+  searches: z.number().int().optional(),
 });
 export type Usage = z.infer<typeof Usage>;
 
@@ -377,6 +386,8 @@ export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("delta"), text: z.string() }),
   /** Long chats (13 Dec): Claude opens an earlier question while answering. */
   z.object({ type: z.literal("lookup"), question: z.number().int() }),
+  /** Web search (13 Dec): Claude searches the web ("" while the words are still coming). */
+  z.object({ type: z.literal("search"), query: z.string() }),
   z.object({ type: z.literal("done"), message: Message, conversation: Conversation }),
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
 ]);
@@ -390,6 +401,7 @@ export const RenameConversationBody = z.object({
   personaId: z.string().min(1).max(80).optional(),
   goal: z.string().trim().max(GOAL_MAX).optional(),
   useBackground: z.boolean().optional(),
+  webSearch: z.boolean().optional(),
   /** Topics dashboard (13 Dec): "" clears it. */
   topic: z.string().trim().max(40).optional(),
 }).refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to change.");

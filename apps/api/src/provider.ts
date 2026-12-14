@@ -15,6 +15,19 @@ export interface ChatContext {
   turns: ChatTurn[];
   /** Long chats (13 Dec): Claude may open earlier questions (the index lists them). */
   lookup?: Lookup;
+  /** Web search (13 Dec): Claude may search the web, at most max times in this answer. */
+  webSearch?: { max: number };
+}
+
+/** Web search: a signal in the answer stream: Claude is searching ("" while the search words are still coming). */
+export interface Searching {
+  search: string;
+}
+
+/** Web search: one page an answer cites. The answer text carries its number, like [1]. */
+export interface Source {
+  url: string;
+  title: string;
 }
 
 /** Long chats: the "open an earlier question" tool, run by the app. */
@@ -55,6 +68,8 @@ export interface AnswerResult {
   model: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Web search (13 Dec): what was searched and the pages cited; absent when search was off. */
+  search?: { queries: string[]; sources: Source[] };
 }
 
 /** 4a: a short name and an emoji for a chat. */
@@ -132,7 +147,7 @@ export interface ChatProvider {
   readonly name: ProviderName;
   readonly model: string | null;
   /** Yields text pieces as they arrive; returns token usage when finished. */
-  streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult>;
+  streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack | Searching, AnswerResult>;
   /** Long chats (13 Dec): fold messages that left the window into the running note (one small call). */
   foldNote(input: FoldInput): Promise<FoldResult>;
   keyPoints(input: KeyPointsInput): Promise<KeyPointsResult>;
@@ -156,8 +171,32 @@ export class FakeProvider implements ChatProvider {
 
   constructor(private readonly delayMs = 0) {}
 
-  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
+  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack | Searching, AnswerResult> {
     const last = context.turns.at(-1)?.content ?? "";
+    // Web search test hooks: "[search]" searches once and cites two made-up pages; "[search-many]" tries 5 searches
+    // (only max run); "[search-account-off]" fails as when web search is turned off for the Claude account.
+    let cited = "";
+    let search: AnswerResult["search"];
+    if (context.webSearch) {
+      search = { queries: [], sources: [] };
+      if (last.includes("[search-account-off]")) throw new ShownError(SEARCH_OFF_MESSAGE);
+      const times = last.includes("[search-many]") ? 5 : last.includes("[search]") ? 1 : 0;
+      for (let i = 0; i < Math.min(times, context.webSearch.max); i++) {
+        yield { search: "" };
+        if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs * 10));
+        const query = `fake search ${i + 1}`;
+        search.queries.push(query);
+        yield { search: query };
+      }
+      if (times > 0) {
+        search.sources.push({ url: "https://example.com/fake-source-one", title: "Fake source one" });
+        search.sources.push({ url: "https://example.org/fake-source-two", title: "Fake source two" });
+        cited = " As the first page says [1], and the second [2].";
+      }
+    } else if (last.includes("[search]")) {
+      cited = " [search off]";
+    }
+    if (last.includes("[saw-about]")) cited += context.system.includes("The learner says about themself") ? " [about sent]" : " [about not sent]";
     // Long chats test hooks: "[lookup:N]" opens question N; "[lookup-many]" tries to open 5 (only MAX are allowed);
     // "[saw-notes]" says whether the running note reached Claude.
     let looked = "";
@@ -184,7 +223,7 @@ export class FakeProvider implements ChatProvider {
       this.failedOnce.add(last);
       throw new ShownError("Fake failure (fail-once). Try again.");
     }
-    const words = `Fake answer to: ${last}${looked}${fakeExtras(last)}`.split(" ");
+    const words = `Fake answer to: ${last}${looked}${cited}${fakeExtras(last)}`.split(" ");
     for (const [i, word] of words.entries()) {
       if (signal.aborted) break;
       if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
@@ -192,7 +231,7 @@ export class FakeProvider implements ChatProvider {
     }
     // Made-up counts (model "fake", no price), so the cost meter has something to show in tests.
     const input = 50 + Math.ceil(context.turns.reduce((n, t) => n + t.content.length, 0) / 4);
-    return { model: "fake", inputTokens: input, outputTokens: words.length * 2 };
+    return { model: "fake", inputTokens: input, outputTokens: words.length * 2, ...(search ? { search } : {}) };
   }
 
   async nameChat(question: string, _answer?: string, topics: string[] = [], ownName?: string): Promise<ChatName> {
@@ -373,6 +412,10 @@ function fakeExtras(question: string): string {
   }
   return parts.length ? `\n\n${parts.join("\n\n")}` : "";
 }
+
+/** Web search (13 Dec): when the Claude account doesn't allow web search. */
+export const SEARCH_OFF_MESSAGE =
+  "Web search is turned off for your Claude account. Turn it on in the Claude Console, or switch search off for this chat.";
 
 export async function createProvider(env: NodeJS.ProcessEnv): Promise<ChatProvider> {
   const name = env.PROVIDER ?? "fake";

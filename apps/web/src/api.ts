@@ -60,7 +60,7 @@ export const api = {
   getThread: (id: string) => getJson(`/api/threads/${id}`, ThreadDetail),
   renameConversation: (id: string, title: string) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", { title })),
-  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean; personaId?: string; goal?: string; useBackground?: boolean; topic?: string }) =>
+  updateConversation: (id: string, change: { emoji?: string; pinned?: boolean; personaId?: string; goal?: string; useBackground?: boolean; webSearch?: boolean; topic?: string }) =>
     getJson(`/api/conversations/${id}`, ConversationResponse, jsonBody("PATCH", change)),
   /** 4a: Claude names the chat (once; does nothing if it is already named). */
   nameConversation: (id: string) =>

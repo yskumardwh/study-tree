@@ -4,6 +4,15 @@ import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
+
+/** Web search: "example.com" from a page address. */
+function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
 import { dollarsOf, dollarsText, tokensText } from "./cost.ts";
 import { AnswerNotes, BroughtNotes } from "./notes.tsx";
 import { WhatClaudeSaw } from "./WhatClaudeSaw.tsx";
@@ -116,6 +125,8 @@ export function MessageList(props: {
   streaming: string | null;
   /** Long chats (13 Dec): earlier questions Claude opened while writing this answer. */
   looking?: number[];
+  /** Web search (13 Dec): searches in the answer being written ("" while the words are still coming). */
+  searching?: string[];
   /** Branches per main-chat message id; shown as notes under that answer. */
   branchesByMessage?: Map<string, Thread[]>;
   onOpenBranch?: (thread: Thread) => void;
@@ -410,6 +421,19 @@ export function MessageList(props: {
                   >
                     <AnswerText text={m.content} drawDiagrams />
                   </div>
+                  {(m.contextInfo?.search?.sources.length ?? 0) > 0 && (
+                    <div className="sources">
+                      <p className="sources-title" id={`src-${m.id}`}>Sources from the web</p>
+                      <ol aria-labelledby={`src-${m.id}`}>
+                        {m.contextInfo!.search!.sources.map((s) => (
+                          <li key={s.url}>
+                            <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>{" "}
+                            <span className="sources-site">{siteOf(s.url)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
                   {m.role === "assistant" && m.version && props.onShowVersion && (() => {
                     // 13 Dec: numbers don't shift when a version is deleted, so step through the ones that exist.
@@ -555,6 +579,15 @@ export function MessageList(props: {
         <article className="msg assistant" aria-label="Answer" aria-busy="true">
           <div className="who">AI</div>
           <div className="answer">
+            {(props.searching?.length ?? 0) > 0 && (
+              <p className="looking-back searching" role="status">
+                {props.searching!.map((q, i) => (
+                  <span key={i}>
+                    {q === "" ? "Searching the web…" : i === props.searching!.length - 1 && !props.streaming ? `Searching the web for “${q}”…` : `Searched the web for “${q}”.`}{" "}
+                  </span>
+                ))}
+              </p>
+            )}
             {(props.looking?.length ?? 0) > 0 && (
               <p className="looking-back" role="status">
                 {props.looking!.map((n, i) => (

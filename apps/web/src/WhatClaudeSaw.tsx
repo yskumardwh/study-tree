@@ -68,7 +68,8 @@ export function WhatClaudeSaw(props: {
       <dl>
         <dt>Who answered</dt>
         <dd>
-          {info.personaName} (an AI persona). Your About you: {info.aboutYou ? "used" : "not used"}. This chat's goal:{" "}
+          {info.personaName} (an AI persona). Your About you:{" "}
+          {info.search ? "not sent, because web search is on" : info.aboutYou ? "used" : "not used"}. This chat's goal:{" "}
           {info.goal ? "used" : "none set"}.
         </dd>
 
@@ -146,6 +147,16 @@ export function WhatClaudeSaw(props: {
 
         {(tokens || props.costText) && (
           <>
+            {info.search && (
+              <>
+                <dt>Web search</dt>
+                <dd>
+                  {info.search.queries.length === 0
+                    ? "On for this chat. Claude didn't search for this answer."
+                    : <>Searched for: {info.search.queries.map((q) => `“${q}”`).join(", ")}.</>}
+                </dd>
+              </>
+            )}
             <dt>Size</dt>
             <dd>{[tokens, props.costText].filter(Boolean).join(" · ")}</dd>
           </>

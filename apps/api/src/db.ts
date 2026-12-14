@@ -191,6 +191,11 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Web search (13 Dec): a switch per chat, off by default.
+    id: 12,
+    sql: `ALTER TABLE conversations ADD COLUMN web_search BOOLEAN NOT NULL DEFAULT false;`,
+  },
 ];
 
 export type Db = PGlite;

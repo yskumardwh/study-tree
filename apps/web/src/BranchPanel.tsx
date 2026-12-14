@@ -30,6 +30,7 @@ export function BranchPanel(props: {
   streaming: string | null;
   /** Long chats (13 Dec). */
   looking?: number[];
+  searching?: string[];
   runningNote?: RunningNote | null | undefined;
   onRunningNote?: (note: RunningNote) => void;
   error: string | null;
@@ -391,6 +392,7 @@ export function BranchPanel(props: {
         <MessageList
           highlightAnswers={!deepest}
           {...(props.looking ? { looking: props.looking } : {})}
+          {...(props.searching ? { searching: props.searching } : {})}
           {...(props.branchesByMessage ? { branchesByMessage: props.branchesByMessage } : {})}
           {...(props.onOpenBranch ? { onOpenBranch: props.onOpenBranch } : {})}
           messages={props.messages}

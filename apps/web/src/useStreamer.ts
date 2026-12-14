@@ -31,6 +31,8 @@ export function useStreams() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** Long chats (13 Dec): earlier questions Claude opened while answering, per thread. */
   const [looks, setLooks] = useState<Record<string, number[]>>({});
+  // Web search (13 Dec): searches in this answer; "" while the search words are still coming.
+  const [searches, setSearches] = useState<Record<string, string[]>>({});
   const aborts = useRef(new Map<string, AbortController>());
 
   const run = useCallback(async (threadId: string, body: SendMessageBody, on: StreamHandlers) => {
@@ -44,7 +46,13 @@ export function useStreams() {
     try {
       await sendMessage(threadId, body, (event) => {
         if (event.type === "user") on.onUser(event.message, event.thread);
-        else if (event.type === "lookup") {
+        else if (event.type === "search") {
+          setSearches((s) => {
+            const list = s[threadId] ?? [];
+            const next = event.query && list.at(-1) === "" ? [...list.slice(0, -1), event.query] : event.query ? list : [...list, ""];
+            return { ...s, [threadId]: next };
+          });
+        } else if (event.type === "lookup") {
           setLooks((l) => ({ ...l, [threadId]: [...(l[threadId] ?? []), event.question] }));
         } else if (event.type === "delta") {
           text += event.text;
@@ -73,6 +81,7 @@ export function useStreams() {
       aborts.current.delete(threadId);
       setTexts((t) => without(t, threadId));
       setLooks((l) => without(l, threadId));
+      setSearches((s) => without(s, threadId));
     }
   }, []);
 
@@ -86,5 +95,6 @@ export function useStreams() {
   /** Long chats: the earlier questions Claude opened so far in the answer being streamed. */
   const lookingOf = (threadId: string | null | undefined) => (threadId ? looks[threadId] ?? [] : []);
 
-  return { run, stop, clearError, streamingOf, errorOf, lookingOf };
+  const searchingOf = (threadId: string | null | undefined) => (threadId ? searches[threadId] ?? [] : []);
+  return { run, stop, clearError, streamingOf, errorOf, lookingOf, searchingOf };
 }

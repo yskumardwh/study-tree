@@ -38,7 +38,14 @@ export function dollarsOf(usage: Usage[]): number | null {
     if (!p) return null;
     sum += (u.inputTokens * p.input + u.outputTokens * p.output) / 1_000_000;
   }
-  return sum;
+  return sum + searchesOf(usage) * SEARCH_PRICE;
+}
+
+/** Web search (13 Dec): $10 per 1,000 searches, billed apart from tokens. */
+const SEARCH_PRICE = 0.01;
+
+export function searchesOf(usage: Usage[]): number {
+  return usage.reduce((n, u) => n + (u.searches ?? 0), 0);
 }
 
 export function dollarsText(d: number): string {
@@ -51,7 +58,9 @@ export function usageText(usage: Usage[]): string | null {
   const tokens = usage.reduce((n, u) => n + u.inputTokens + u.outputTokens, 0);
   if (tokens === 0) return null;
   const d = dollarsOf(usage);
-  return d === null ? `${tokensText(tokens)} tokens` : `${tokensText(tokens)} tokens · ${dollarsText(d)}`;
+  const s = searchesOf(usage);
+  const searches = s ? `${s} ${s === 1 ? "search" : "searches"} · ` : "";
+  return d === null ? `${searches}${tokensText(tokens)} tokens` : `${searches}${tokensText(tokens)} tokens · ${dollarsText(d)}`;
 }
 
 /** The longer line for a hover: input and output apart, and what is not counted. */
@@ -60,14 +69,22 @@ export function usageDetail(usage: Usage[]): string {
   const output = usage.reduce((n, u) => n + u.outputTokens, 0);
   const d = dollarsOf(usage);
   const priced = d === null ? "No price for these answers (fake answers or an unknown model)." : "Rough cost from Anthropic's prices.";
-  return `Sent ${input.toLocaleString()} tokens, got ${output.toLocaleString()} tokens back. ${priced} Chat names and tests are not counted.`;
+  const s = searchesOf(usage);
+  const searched = s ? ` ${s} web ${s === 1 ? "search" : "searches"} (about $0.01 each).` : "";
+  return `Sent ${input.toLocaleString()} tokens, got ${output.toLocaleString()} tokens back.${searched} ${priced} Chat names and tests are not counted.`;
 }
 
 /** Adds one answer's tokens to a chat's total. */
-export function addUsage(usage: Usage[], m: { model: string | null; inputTokens: number | null; outputTokens: number | null }): Usage[] {
+export function addUsage(usage: Usage[], m: {
+  model: string | null; inputTokens: number | null; outputTokens: number | null;
+  contextInfo?: { search?: { queries: string[] } | undefined } | null;
+}): Usage[] {
   if (m.inputTokens === null && m.outputTokens === null) return usage;
   const i = usage.findIndex((u) => u.model === m.model);
+  const searches = m.contextInfo?.search?.queries.length ?? 0;
   const add = { inputTokens: m.inputTokens ?? 0, outputTokens: m.outputTokens ?? 0 };
-  if (i < 0) return [...usage, { model: m.model, ...add }];
-  return usage.map((u, j) => (j === i ? { ...u, inputTokens: u.inputTokens + add.inputTokens, outputTokens: u.outputTokens + add.outputTokens } : u));
+  if (i < 0) return [...usage, { model: m.model, ...add, ...(searches ? { searches } : {}) }];
+  return usage.map((u, j) => (j === i
+    ? { ...u, inputTokens: u.inputTokens + add.inputTokens, outputTokens: u.outputTokens + add.outputTokens, ...(searches || u.searches ? { searches: (u.searches ?? 0) + searches } : {}) }
+    : u));
 }

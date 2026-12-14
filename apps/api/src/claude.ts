@@ -16,6 +16,9 @@ import {
   type FoldInput,
   type FoldResult,
   type LookingBack,
+  type Searching,
+  type Source,
+  SEARCH_OFF_MESSAGE,
   deeperText,
   type KeyPointsResult,
   type QuizCheckItem,
@@ -38,7 +41,7 @@ export class ClaudeProvider implements ChatProvider {
     this.effort = opts.effort;
   }
 
-  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
+  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack | Searching, AnswerResult> {
     try {
       return yield* this.stream(context, signal);
     } catch (err) {
@@ -58,10 +61,14 @@ export class ClaudeProvider implements ChatProvider {
    * runs it (at most lookup.max times per answer) and Claude carries on. Claude's whole reply, thinking included,
    * goes back unchanged each round. Tokens add up over the rounds.
    */
-  private async *stream(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
+  private async *stream(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack | Searching, AnswerResult> {
     const lookup = context.lookup;
-    const tools = lookup
-      ? [{
+    const web = context.webSearch;
+    const tools: Anthropic.Beta.BetaToolUnion[] = [];
+    // Web search (13 Dec): Anthropic runs the search; at most web.max per answer (max_uses counts per request, and
+    // the loop below never sends a second request with searches left over, so it holds per answer).
+    if (web) tools.push({ type: "web_search_20260318", name: "web_search", max_uses: web.max });
+    if (lookup) tools.push(...[{
           name: "open_earlier_question",
           description: "Opens an earlier question in this conversation and returns it with its full answer and the notes of side chats on it. Use it only when the notes so far are not enough to answer well.",
           input_schema: {
@@ -70,15 +77,18 @@ export class ClaudeProvider implements ChatProvider {
             required: ["question"],
           },
           eager_input_streaming: true,
-        }]
-      : undefined;
+        }]);
     const messages: Anthropic.Beta.BetaMessageParam[] = context.turns.map((t) => ({ role: t.role, content: t.content }));
     let used = 0;
     let inputTokens = 0;
     let outputTokens = 0;
     let model: string | null = null;
     let wrote = false;
-    for (let round = 0; round <= (lookup?.max ?? 0) + 1; round++) {
+    const queries: string[] = [];
+    const sources: Source[] = [];
+    let searchesLeft = web?.max ?? 0;
+    // Lookups, plus a few resumes when the API pauses a long turn of searching ("pause_turn").
+    for (let round = 0; round <= (lookup?.max ?? 0) + 4; round++) {
       const stream = this.client.beta.messages.stream(
         {
           model: this.model,
@@ -86,7 +96,7 @@ export class ClaudeProvider implements ChatProvider {
           system: context.system,
           messages,
           output_config: { effort: this.effort },
-          ...(tools ? { tools } : {}),
+          ...(tools.length ? { tools: web ? withSearchesLeft(tools, searchesLeft) : tools } : {}),
           // If a safety check declines the request, the API retries it on a fallback model chosen by category.
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
@@ -94,8 +104,33 @@ export class ClaudeProvider implements ChatProvider {
         { signal },
       );
       let gap = wrote && round > 0;
+      // Web search: the search words stream in as JSON; a text block's cited pages become [n] after its text.
+      const searchInput = new Map<number, string>();
+      let cites: number[] = [];
       for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        if (event.type === "content_block_start" && event.content_block.type === "server_tool_use" && event.content_block.name === "web_search") {
+          searchInput.set(event.index, "");
+          yield { search: "" };
+        } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta" && searchInput.has(event.index)) {
+          searchInput.set(event.index, searchInput.get(event.index)! + event.delta.partial_json);
+        } else if (event.type === "content_block_delta" && event.delta.type === "citations_delta") {
+          const c = event.delta.citation;
+          if (c.type === "web_search_result_location") {
+            let n = sources.findIndex((s) => s.url === c.url) + 1;
+            if (n === 0) n = sources.push({ url: c.url, title: c.title ?? new URL(c.url).hostname });
+            if (!cites.includes(n)) cites.push(n);
+          }
+        } else if (event.type === "content_block_stop") {
+          if (searchInput.has(event.index)) {
+            const query = SearchInput.safeParse(safeJson(searchInput.get(event.index)!)).data?.query ?? "";
+            if (query) queries.push(query);
+            searchesLeft -= 1;
+            yield { search: query };
+          } else if (cites.length) {
+            yield cites.map((n) => ` [${n}]`).join("");
+            cites = [];
+          }
+        } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
           if (gap) {
             yield "\n\n";
             gap = false;
@@ -110,6 +145,11 @@ export class ClaudeProvider implements ChatProvider {
       outputTokens += final.usage.output_tokens;
       if (final.stop_reason === "refusal") {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
+      }
+      if (final.stop_reason === "pause_turn") {
+        // The API paused a long server-side turn (searching). Send its reply back unchanged; it carries on.
+        messages.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
+        continue;
       }
       if (final.stop_reason !== "tool_use" || !lookup) break;
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
@@ -130,7 +170,7 @@ export class ClaudeProvider implements ChatProvider {
       messages.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
       messages.push({ role: "user", content: results });
     }
-    return { model, inputTokens, outputTokens };
+    return { model, inputTokens, outputTokens, ...(web ? { search: { queries, sources } } : {}) };
   }
 
   /** Long chats (13 Dec): fold messages into the running note. Small: low effort, structured output. */
@@ -346,12 +386,31 @@ function isAuthProblem(err: unknown): boolean {
 }
 
 /** Turns API problems the learner can act on into a plain message. Anything else stays a server-log error. */
+const SearchInput = z.object({ query: z.string() });
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Web search: max_uses counts per request, so a later request (after a lookup) gets only the searches left. */
+function withSearchesLeft(tools: Anthropic.Beta.BetaToolUnion[], left: number): Anthropic.Beta.BetaToolUnion[] {
+  return tools.map((t) => ("type" in t && t.type === "web_search_20260318" ? { ...t, max_uses: Math.max(left, 1) } : t));
+}
+
 function plainApiProblem(err: unknown): string | null {
   if (!(err instanceof Anthropic.APIError)) return null;
   if (/credit balance is too low/i.test(err.message)) {
     return "Your Claude Console account has no credits left. Add credits in Console → Plans & Billing, then ask again.";
   }
   if (err.status === 429) return "Too many requests to Claude just now. Wait a minute and ask again.";
+  // Web search (13 Dec): the Claude Console can turn web search off for the account.
+  if (err.status === 400 && /web.?search/i.test(err.message) && /(not enabled|disabled|not allowed|turned off|permission)/i.test(err.message)) {
+    return SEARCH_OFF_MESSAGE;
+  }
   if (err.status === 529 || err.status === 503) return "Claude is busy right now. Try again in a minute.";
   return null;
 }
