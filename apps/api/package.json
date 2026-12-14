@@ -8,7 +8,8 @@
     "start": "tsx --env-file-if-exists=../../.env src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "restore": "tsx --env-file-if-exists=../../.env src/restore.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:long-chats": "tsx --env-file-if-exists=../../.env src/longchat-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
