@@ -85,6 +85,18 @@ async function ask(app: App, threadId: string, content: string): Promise<string>
   return done.message.content as string;
 }
 
+async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (i >= tries) throw err;
+      console.log(`  (connection problem, trying again: ${err instanceof Error ? err.message : err})`);
+      await new Promise((r) => setTimeout(r, 3000 * i));
+    }
+  }
+}
+
 async function oldWay(provider: ChatProvider, history: Awaited<ReturnType<Store["listMessages"]>>, q: string) {
   const system = buildSystemPrompt({ persona: { id: DEFAULT_PERSONA_ID, role: "", how: "" } });
   const gen = provider.streamAnswer(buildMainContext(history, q, system), new AbortController().signal);
@@ -112,9 +124,9 @@ for (const chat of CHATS) {
   const app = buildApp({ provider, store }) as App;
   const { mainThread, conversation } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
   process.stdout.write(`${chat.name}: `);
-  await ask(app, mainThread.id, chat.plant);
+  await retry(() => ask(app, mainThread.id, chat.plant), 1).catch((e) => console.log(` (plant failed: ${e.message})`));
   for (const q of chat.questions) {
-    await ask(app, mainThread.id, q);
+    await ask(app, mainThread.id, q).catch(() => process.stdout.write("x"));
     process.stdout.write(".");
   }
   const history = await store.listMessages(mainThread.id);
@@ -122,8 +134,15 @@ for (const chat of CHATS) {
   console.log(note ? ` notes cover questions 1–${note.note.coversQuestions}` : " no notes yet (all fits the window)");
   for (const r of chat.recall) {
     const before = await store.listMessages(mainThread.id);
-    const now = await ask(app, mainThread.id, r.q);
-    const was = await oldWay(provider, history, r.q);
+    // 14 Dec: a dropped connection lost a whole run; now each row prints at once, and calls are retried.
+    let now: string;
+    try {
+      now = await ask(app, mainThread.id, r.q);
+    } catch (err) {
+      console.log(`  ${chat.name} ${r.label}: skipped (${err instanceof Error ? err.message : err})`);
+      continue;
+    }
+    const was = await retry(() => oldWay(provider, history, r.q));
     const answer = (await store.listMessages(mainThread.id)).at(-1)!;
     const n = r.fact.test(now);
     const o = r.fact.test(was.text);
@@ -133,7 +152,9 @@ for (const chat of CHATS) {
     inTok += was.inTok;
     outTok += was.outTok;
     const looked = answer.contextInfo?.lookups?.length ? ` (looked back at ${answer.contextInfo.lookups.join(", ")})` : "";
-    rows.push(`${chat.name.padEnd(15)} ${r.label.padEnd(22)} new: ${n ? "remembered" : "missed    "}${looked}   old: ${o ? "remembered" : "missed"}   [${before.length} messages before]`);
+    const row = `${chat.name.padEnd(15)} ${r.label.padEnd(22)} new: ${n ? "remembered" : "missed    "}${looked}   old: ${o ? "remembered" : "missed"}   [${before.length} messages before]`;
+    rows.push(row);
+    console.log(`  ${row}`);
   }
   for (const u of await store.usage(conversation.id)) {
     inTok += u.inputTokens;

@@ -65,9 +65,11 @@ export class ClaudeProvider implements ChatProvider {
     const lookup = context.lookup;
     const web = context.webSearch;
     const tools: Anthropic.Beta.BetaToolUnion[] = [];
-    // Web search (13 Dec): Anthropic runs the search; at most web.max per answer (max_uses counts per request, and
-    // the loop below never sends a second request with searches left over, so it holds per answer).
-    if (web) tools.push({ type: "web_search_20260318", name: "web_search", max_uses: web.max });
+    // Web search (13 Dec): Anthropic runs the search; at most web.max per answer (max_uses counts per request, so a
+    // later request gets only the searches left). The basic version on purpose: the newer web_search_20260318 runs
+    // searches from inside code ("dynamic filtering"), so no search blocks or citations come back for the sources
+    // list (seen in the real check, 13 Dec).
+    if (web) tools.push({ type: "web_search_20250305", name: "web_search", max_uses: web.max });
     if (lookup) tools.push(...[{
           name: "open_earlier_question",
           description: "Opens an earlier question in this conversation and returns it with its full answer and the notes of side chats on it. Use it only when the notes so far are not enough to answer well.",
@@ -87,6 +89,8 @@ export class ClaudeProvider implements ChatProvider {
     const queries: string[] = [];
     const sources: Source[] = [];
     let searchesLeft = web?.max ?? 0;
+    let billedSearches = 0;
+    const found: Source[] = [];
     // Lookups, plus a few resumes when the API pauses a long turn of searching ("pause_turn").
     for (let round = 0; round <= (lookup?.max ?? 0) + 4; round++) {
       const stream = this.client.beta.messages.stream(
@@ -143,6 +147,12 @@ export class ClaudeProvider implements ChatProvider {
       model = final.model;
       inputTokens += final.usage.input_tokens;
       outputTokens += final.usage.output_tokens;
+      billedSearches += final.usage.server_tool_use?.web_search_requests ?? 0;
+      for (const block of final.content) {
+        if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+          for (const r of block.content) if (!found.some((s) => s.url === r.url)) found.push({ url: r.url, title: r.title || r.url });
+        }
+      }
       if (final.stop_reason === "refusal") {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
       }
@@ -170,7 +180,11 @@ export class ClaudeProvider implements ChatProvider {
       messages.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
       messages.push({ role: "user", content: results });
     }
-    return { model, inputTokens, outputTokens, ...(web ? { search: { queries, sources } } : {}) };
+    // The API's own count is what is billed; if some search words weren't seen, they still count.
+    while (queries.length < billedSearches) queries.push("(search words not shown)");
+    // No page cited: list the pages the searches found (up to 5), so you can still check them.
+    const listed = sources.length ? sources : found.slice(0, 5);
+    return { model, inputTokens, outputTokens, ...(web ? { search: { queries, sources: listed } } : {}) };
   }
 
   /** Long chats (13 Dec): fold messages into the running note. Small: low effort, structured output. */
@@ -398,7 +412,7 @@ function safeJson(text: string): unknown {
 
 /** Web search: max_uses counts per request, so a later request (after a lookup) gets only the searches left. */
 function withSearchesLeft(tools: Anthropic.Beta.BetaToolUnion[], left: number): Anthropic.Beta.BetaToolUnion[] {
-  return tools.map((t) => ("type" in t && t.type === "web_search_20260318" ? { ...t, max_uses: Math.max(left, 1) } : t));
+  return tools.map((t) => ("type" in t && t.type === "web_search_20250305" ? { ...t, max_uses: Math.max(left, 1) } : t));
 }
 
 function plainApiProblem(err: unknown): string | null {
