@@ -9,29 +9,35 @@ const ROOT_ID = "print-root";
 const CONTROLS = ".code-bar button, .diagram-tools, .diagram-look, .diagram-retry, .diagram-big, .tb-check-foot, .a-tools, .after, .answer-notes, dialog";
 
 export function printAnswer(answer: HTMLElement, question: string | undefined, chatTitle: string | undefined) {
+  const body = answer.cloneNode(true) as HTMLElement;
+  body.classList.add("answer");
+  printElement(body, question?.trim() || chatTitle || "Answer", chatTitle);
+}
+
+/** Save as PDF (13 Dec): any part of the app, or a document drawn off-screen, printed on its own. */
+export function printElement(content: HTMLElement, title: string, from: string | undefined) {
   document.getElementById(ROOT_ID)?.remove();
   const root = document.createElement("div");
   root.id = ROOT_ID;
   root.className = "print-root";
 
   const h = document.createElement("h1");
-  h.textContent = question?.trim() || chatTitle || "Answer";
+  h.textContent = title;
   root.appendChild(h);
 
-  const body = answer.cloneNode(true) as HTMLElement;
+  const body = content;
   body.querySelectorAll(CONTROLS).forEach((el) => el.remove());
   // Ids must stay unique on the page (diagrams keep their own styles by id); the copy is removed after printing.
   body.querySelectorAll("[id]").forEach((el) => {
     if (el.closest("svg")) return; // inside a drawing, ids tie the drawing's own styles together
     el.removeAttribute("id");
   });
-  body.classList.add("answer");
   root.appendChild(body);
 
   const foot = document.createElement("p");
   foot.className = "print-foot";
   const day = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  foot.textContent = [chatTitle, "Study tree", day].filter(Boolean).join(" · ");
+  foot.textContent = [from, "Study tree", day].filter(Boolean).join(" · ");
   root.appendChild(foot);
 
   document.body.appendChild(root);

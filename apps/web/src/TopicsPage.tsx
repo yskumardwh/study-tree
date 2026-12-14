@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { branchName, type Conversation, type RevisionItem } from "@study-tree/contracts";
 import { isDue } from "./RevisionPage.tsx";
 import { dollarsOf, dollarsText } from "./cost.ts";
+import { SaveMenu } from "./SaveMenu.tsx";
+import { topicDoc } from "./saveDoc.ts";
 
 /**
  * Topics dashboard (13 Dec): everything you've studied, one tile per topic; a topic's own page shows its chats
@@ -270,6 +272,9 @@ function TopicDetail(props: {
             <div className="t-acts">
               <button type="button" onClick={props.onRevise}>Revise this topic</button>
               {t.sides.length > 0 && <button type="button" onClick={props.onCards}>Study cards</button>}
+              {points.length > 0 && (
+                <SaveMenu label="Save notes" build={() => topicDoc(t.name!, t.sides.map((s) => ({ thread: s.thread, keyPoints: s.keyPoints, chatTitle: s.conversationTitle })))} />
+              )}
             </div>
           )}
         </section>

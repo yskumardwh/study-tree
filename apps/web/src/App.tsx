@@ -25,6 +25,8 @@ import { useStreams, withMessage } from "./useStreamer.ts";
 import { childMap, descendantIds, trailOf } from "./nesting.ts";
 import { flashQuote } from "./stem.ts";
 import { Icon } from "./Icon.tsx";
+import { SaveMenu } from "./SaveMenu.tsx";
+import { chatDoc } from "./saveDoc.ts";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
 
@@ -167,6 +169,8 @@ export function App() {
   const [aboutAsked, setAboutAsked] = useState(() => localStorage.getItem(ABOUT_ASKED) === "1");
   const [personaForm, setPersonaForm] = useState<{ persona?: Persona; from: "setup" | "answer-as" | "about" } | null>(null);
   const [answerAs, setAnswerAs] = useState(false);
+  /** Save as PDF, Word or Markdown (13 Dec): the whole chat. */
+  const [saveChat, setSaveChat] = useState(0); // 0: closed; each opening gets a new number (a fresh menu)
   const [answerAsPick, setAnswerAsPick] = useState<string | null>(null);
   const personas = useMemo(() => allPersonas(profile?.personas), [profile]);
   const hasBackground = (profile?.background ?? "") !== "";
@@ -1532,6 +1536,10 @@ export function App() {
                 >
                   <Icon name="more" />
                 </button>
+                {saveChat > 0 && (
+                  <SaveMenu key={saveChat} open className="save-chat" build={() => chatDoc(open.conversation.id)}
+                    onClose={((mine) => () => setSaveChat((n) => (n === mine ? 0 : n)))(saveChat)} />
+                )}
                 {menu && (
                   <div className="more-menu" role="menu" aria-label="Chat options">
                     {phone && (
@@ -1570,6 +1578,18 @@ export function App() {
                     >
                       Answer as…
                     </button>
+                    {questions > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenu(false);
+                          setSaveChat((n) => n + 1);
+                        }}
+                      >
+                        Save this chat…
+                      </button>
+                    )}
                     {questions > 0 && (
                       <button
                         type="button"

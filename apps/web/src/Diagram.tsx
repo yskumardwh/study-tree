@@ -231,7 +231,7 @@ export function Diagram({ code }: { code: string }) {
   }, [state, vertical, code]);
 
   return (
-    <figure className="diagram" data-no-anchor="" ref={figRef}>
+    <figure className="diagram" data-no-anchor="" data-code={code} ref={figRef}>
       {state.kind === "drawing" && <p className="diagram-wait">Drawing the diagram…</p>}
       {state.kind === "failed" && (
         <>

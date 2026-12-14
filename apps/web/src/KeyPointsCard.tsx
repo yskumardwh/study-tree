@@ -4,6 +4,8 @@ import { api } from "./api.ts";
 import { Quiz } from "./Quiz.tsx";
 import { Icon } from "./Icon.tsx";
 import { NoteView } from "./NoteView.tsx";
+import { SaveMenu } from "./SaveMenu.tsx";
+import { noteDoc } from "./saveDoc.ts";
 
 /**
  * Step 5 (F5): "What I learned". One click makes 3–5 key points and a topic tag from this branch,
@@ -102,6 +104,7 @@ export function KeyPointsCard(props: {
             {props.thread.topic ? <>Topic: <b>{props.thread.topic}</b></> : "Add a topic"} <Icon name="pencil" />
           </button>
         )}
+        <SaveMenu className="save-note" label="Save note" build={() => noteDoc(props.thread, kp, null)} />
         {stale && (
           <button type="button" className="remake" disabled={!props.canMake || busy} onClick={() => void make()}>
             {busy ? "Writing…" : "Make again"}

@@ -7955,3 +7955,141 @@ nav {
   font-size: var(--size-m);
   color: var(--muted);
 }
+
+/* Save as PDF, Word or Markdown (13 Dec). */
+.save-menu-box {
+  position: relative;
+  display: inline-block;
+}
+
+.save-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  border-radius: var(--r-s);
+  padding: 4px 12px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.save-btn:hover,
+.save-btn:focus-visible {
+  border-color: var(--teal);
+  color: var(--teal-ink);
+}
+
+.save-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 45;
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  padding: 6px;
+  box-shadow: var(--shadow-lift);
+}
+
+.save-chat .save-menu,
+.t-acts .save-menu {
+  left: auto;
+  right: 0;
+}
+
+.save-menu button {
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  padding: 7px 10px;
+  text-align: left;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.save-menu button small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.save-menu button:hover,
+.save-menu button:focus-visible {
+  background: var(--teal-soft);
+}
+
+.save-said {
+  margin: 4px 0 0;
+  font: var(--size-m) var(--font-ui);
+  color: var(--muted);
+}
+
+.save-said.error {
+  color: var(--danger, #b42318);
+}
+
+.save-chat {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 45;
+}
+
+.save-chat .save-said {
+  position: absolute;
+  right: 0;
+  top: 6px;
+  width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Drawn off-screen while a file is made: laid out (so pictures can be measured), never seen. */
+.save-render {
+  position: absolute;
+  left: -12000px;
+  top: 0;
+  width: 720px;
+}
+
+.save-doc .save-sub {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.save-doc .save-ask {
+  margin: 18px 0 6px;
+  padding: 8px 12px;
+  border-radius: var(--r-s);
+  background: var(--side);
+}
+
+.save-doc .save-note {
+  margin: 10px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--teal-line);
+}
+
+.save-doc .save-learned {
+  break-inside: avoid;
+}
+
+.print-root .save-doc h2 {
+  margin-top: 1.4em;
+  break-after: avoid;
+}
+
+/* Under a note, in the side panel: open upwards and inwards, so the panel's edge doesn't cut it off. */
+.save-note .save-menu {
+  left: auto;
+  right: 0;
+  top: auto;
+  bottom: calc(100% + 6px);
+  width: 250px;
+}
