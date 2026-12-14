@@ -29,6 +29,8 @@ interface ThreadRow {
 }
 interface KeyPointsRow {
   thread_id: string; points: string[]; from_message_id: string; created_at: Date;
+  gist?: string | null; exact?: string[] | null; still_open?: string[] | null; not_found?: string[] | null;
+  from_threads?: { threadId: string; title: string }[] | null;
 }
 interface MessageRow {
   id: string; thread_id: string; role: "user" | "assistant"; content: string;
@@ -63,8 +65,11 @@ const toThread = (r: ThreadRow): Thread => ({
   createdAt: r.created_at.toISOString(),
   ...(r.question_count !== undefined ? { questionCount: r.question_count } : {}),
 });
+/** Notes (13 Dec): what is saved for "What I learned". */
+export type NoteParts = Pick<KeyPoints, "gist" | "points" | "exact" | "open" | "notFound" | "from">;
 const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
-  threadId: r.thread_id, points: r.points, fromMessageId: r.from_message_id, createdAt: r.created_at.toISOString(),
+  threadId: r.thread_id, gist: r.gist ?? null, points: r.points, exact: r.exact ?? [], open: r.still_open ?? [],
+  notFound: r.not_found ?? [], from: r.from_threads ?? [], fromMessageId: r.from_message_id, createdAt: r.created_at.toISOString(),
 });
 interface NoteRow {
   id: string; conversation_id: string; message_id: string; start_at: number; end_at: number;
@@ -246,16 +251,17 @@ export class Store {
   }
 
   async saveKeyPoints(
-    threadId: string, points: string[], fromMessageId: string,
+    threadId: string, note: NoteParts, fromMessageId: string,
     usage: { model: string | null; inputTokens: number | null; outputTokens: number | null },
   ): Promise<KeyPoints> {
     const res = await this.db.query<KeyPointsRow>(
-      `INSERT INTO key_points (thread_id, points, from_message_id, model, input_tokens, output_tokens)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO key_points (thread_id, points, from_message_id, model, input_tokens, output_tokens, gist, exact, still_open, not_found, from_threads)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (thread_id) DO UPDATE SET points = $2, from_message_id = $3, model = $4,
-         input_tokens = $5, output_tokens = $6, created_at = now()
+         input_tokens = $5, output_tokens = $6, gist = $7, exact = $8, still_open = $9, not_found = $10, from_threads = $11, created_at = now()
        RETURNING *`,
-      [threadId, JSON.stringify(points), fromMessageId, usage.model, usage.inputTokens, usage.outputTokens],
+      [threadId, JSON.stringify(note.points), fromMessageId, usage.model, usage.inputTokens, usage.outputTokens,
+        note.gist, JSON.stringify(note.exact), JSON.stringify(note.open), JSON.stringify(note.notFound), JSON.stringify(note.from)],
     );
     return toKeyPoints(res.rows[0]!);
   }
@@ -283,12 +289,15 @@ export class Store {
     const res = await this.db.query<ThreadRow & {
       c_title: string; c_emoji: string | null; answers: number; first_answer: string | null;
       k_points: string[] | null; k_from: string | null; k_created: Date | null;
+      k_gist: string | null; k_exact: string[] | null; k_open: string[] | null; k_not_found: string[] | null;
+      k_from_threads: { threadId: string; title: string }[] | null;
     }>(
       `SELECT t.*, c.title AS c_title, c.emoji AS c_emoji,
          (SELECT count(*)::int FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete') AS answers,
          (SELECT left(m.content, 1500) FROM messages m WHERE m.thread_id = t.id AND m.role = 'assistant' AND m.status = 'complete'
            ORDER BY m.created_at, m.id LIMIT 1) AS first_answer,
-         k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created
+         k.points AS k_points, k.from_message_id AS k_from, k.created_at AS k_created,
+         k.gist AS k_gist, k.exact AS k_exact, k.still_open AS k_open, k.not_found AS k_not_found, k.from_threads AS k_from_threads
        FROM threads t JOIN conversations c ON c.id = t.conversation_id
        LEFT JOIN key_points k ON k.thread_id = t.id
        WHERE t.kind = 'branch' AND EXISTS (SELECT 1 FROM messages e WHERE e.thread_id = t.id)
@@ -303,7 +312,8 @@ export class Store {
       firstAnswer: r.first_answer,
       path: paths.get(r.id) ?? [],
       keyPoints: r.k_points && r.k_from && r.k_created
-        ? { threadId: r.id, points: r.k_points, fromMessageId: r.k_from, createdAt: r.k_created.toISOString() }
+        ? toKeyPoints({ thread_id: r.id, points: r.k_points, from_message_id: r.k_from, created_at: r.k_created,
+            gist: r.k_gist, exact: r.k_exact, still_open: r.k_open, not_found: r.k_not_found, from_threads: r.k_from_threads })
         : null,
     }));
   }

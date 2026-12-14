@@ -89,7 +89,7 @@ test("2: a branch's key points show in its peek", async ({ page }) => {
   await branch(page).getByRole("textbox", { name: "Your question about the highlight" }).fill("note me");
   await branch(page).getByRole("button", { name: "Send", exact: true }).click();
   await branch(page).getByRole("button", { name: "What I learned" }).click();
-  await expect(branch(page).getByRole("region", { name: "What I learned" }).getByRole("listitem")).toHaveCount(3);
+  await expect(branch(page).getByRole("region", { name: "What I learned" }).getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveCount(3);
   await branch(page).getByRole("button", { name: "Close branch" }).click();
   await page.locator(".twig").click();
   const peek = page.getByRole("dialog", { name: /Branches from/ });

@@ -7909,3 +7909,49 @@ nav {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* Notes (13 Dec): "What I learned" with fixed headings. */
+.note-view h4,
+.note-view h5 {
+  margin: 10px 0 3px;
+  font: 600 var(--size-m) var(--font-ui, inherit);
+  color: var(--muted);
+}
+
+.note-view h4:first-child,
+.note-view h5:first-child {
+  margin-top: 0;
+}
+
+.note-view.compact h5 {
+  margin-top: 6px;
+}
+
+.note-gist {
+  margin: 0;
+  font: var(--size-body)/1.55 var(--font-read);
+}
+
+.learned .note-view ul {
+  margin-bottom: 4px;
+}
+
+.note-exact code {
+  font-size: 0.92em;
+}
+
+.note-from .linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal-ink);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.note-notfound {
+  margin: 8px 0 0;
+  font-size: var(--size-m);
+  color: var(--muted);
+}

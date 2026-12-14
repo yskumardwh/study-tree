@@ -105,6 +105,37 @@ test("bring back: a side chat inside a side chat comes back one level up", async
   await expect(main.getByRole("article", { name: "Brought back from a side chat" })).toHaveCount(0);
 });
 
+test("learning flows up (13 Dec): level 1's note includes level 2's lesson, with headings and a link to level 2", async ({ page }) => {
+  const { panel } = await goDeep(page, 2);
+  await panel.getByRole("button", { name: "More" }).click();
+  await panel.getByRole("menuitem", { name: "Bring back to level 1" }).click();
+  await panel.getByRole("textbox", { name: "What did you work out? One to three sentences." }).fill("Deep lesson.");
+  await panel.getByRole("button", { name: "Bring back to “question at level 1”" }).click();
+  await panel.locator(".b-back").click(); // up to level 1
+
+  // The draft for bringing level 1 back to the main chat already knows about level 2.
+  await panel.getByRole("button", { name: "Bring it back to the main chat" }).click();
+  await panel.getByRole("button", { name: "Draft it for me" }).click();
+  await expect(panel.getByRole("textbox", { name: "What did you work out? One to three sentences." })).toHaveValue(/Deeper: question at level 2\.$/);
+
+  await panel.getByRole("button", { name: "What I learned" }).click();
+  const card = panel.getByRole("region", { name: "What I learned" });
+  for (const h of ["Gist", "Key points", "Exact", "Still open", "Includes"]) await expect(card.getByRole("heading", { name: h })).toBeVisible();
+  await expect(card.getByRole("list", { name: "Key points" })).toContainText("From deeper: question at level 2");
+  await expect(card.getByRole("list", { name: "Still open" })).toHaveText("Fake open question?");
+  await card.getByRole("list", { name: "Includes" }).getByRole("button", { name: "Side chat: question at level 2" }).click();
+  await expect(panel.locator(".b-back")).toHaveText("question at level 1"); // now in level 2
+});
+
+test("notes (13 Dec): an exact value that isn't in the side chat is left out and shown as not found", async ({ page }) => {
+  const { panel } = await goDeep(page, 1);
+  await ask(panel, "and this? [exact-miss]");
+  await panel.getByRole("button", { name: "What I learned" }).click();
+  const card = panel.getByRole("region", { name: "What I learned" });
+  await expect(card.getByRole("list", { name: "Exact" })).not.toContainText("Made-up value 42");
+  await expect(card).toContainText("Not found in the chat, left out: Made-up value 42");
+});
+
 test("What Claude saw: who answered, the questions sent, the ones left out, and brought-back notes", async ({ page }) => {
   const main = await chatWithOneAnswer(page, `saw 1 ${Date.now()}`);
   // The first answer: nothing earlier.

@@ -158,6 +158,17 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE conversations ADD COLUMN topic_source TEXT CHECK (topic_source IN ('ai', 'user'));
     `,
   },
+  {
+    // Notes (13 Dec): "What I learned" as a note with fixed headings. Old rows keep these empty.
+    id: 10,
+    sql: `
+      ALTER TABLE key_points ADD COLUMN gist TEXT;
+      ALTER TABLE key_points ADD COLUMN exact JSONB;
+      ALTER TABLE key_points ADD COLUMN still_open JSONB;
+      ALTER TABLE key_points ADD COLUMN not_found JSONB;
+      ALTER TABLE key_points ADD COLUMN from_threads JSONB;
+    `,
+  },
 ];
 
 export type Db = PGlite;

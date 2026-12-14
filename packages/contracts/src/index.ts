@@ -294,7 +294,17 @@ export type ThreadResponse = z.infer<typeof ThreadResponse>;
 /** Step 5 (F5): what you learned in a branch. */
 export const KeyPoints = z.object({
   threadId: z.string(),
+  /** Notes (13 Dec): one line on what the side chat was about. null on key points made before notes. */
+  gist: z.string().nullable(),
   points: z.array(z.string()),
+  /** Names, numbers and terms, word for word; each one was found in the side chat by the app's own check. */
+  exact: z.array(z.string()),
+  /** Questions the side chat raised but didn't answer. */
+  open: z.array(z.string()),
+  /** Exact values Claude gave that the app could not find in the side chat; left out of the note. */
+  notFound: z.array(z.string()),
+  /** Deeper side chats whose learning went into this note (learning flows up). */
+  from: z.array(z.object({ threadId: z.string(), title: z.string() })),
   /** The branch's last message when these were made; a newer message means they can be made again. */
   fromMessageId: z.string(),
   createdAt: z.string(),

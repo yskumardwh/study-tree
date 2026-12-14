@@ -4,6 +4,7 @@ import type { KeyPoints, NoteItem, RevisionItem, Thread } from "@study-tree/cont
 import { api } from "./api.ts";
 import { ago } from "./places.ts";
 import { Icon } from "./Icon.tsx";
+import { NoteView } from "./NoteView.tsx";
 
 /**
  * Step 5 (F6): the revision page. Every branch from every chat, grouped by topic, each with its key points.
@@ -158,7 +159,7 @@ export function RevisionPage(props: {
                 {/* Nested side chats (12 Dec): where this side chat sits. */}
                 {(i.path?.length ?? 0) > 0 && <p className="rev-path">Inside {i.path!.join(" › ")}</p>}
                 {i.keyPoints ? (
-                  <ul>{i.keyPoints.points.map((p, n) => <li key={n}>{p}</li>)}</ul>
+                  <NoteView note={i.keyPoints} compact />
                 ) : i.answers > 0 ? (
                   <button type="button" className="learn-btn small" disabled={busy === i.thread.id} onClick={() => void make(i)}>
                     <span className="leaf-ic" aria-hidden="true" />

@@ -121,7 +121,7 @@ describe("POST /api/threads/:id/messages", () => {
         yield "Half an ans";
         throw new Error("network down");
       },
-      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
@@ -146,7 +146,7 @@ describe("POST /api/threads/:id/messages", () => {
       async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
       },
-      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
@@ -194,7 +194,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(9); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics
+    expect(res.rows[0]?.n).toBe(10); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings
   });
 
   it("titles long questions to 60 characters", () => {
@@ -478,7 +478,7 @@ describe("try again (fix 5)", () => {
       async *streamAnswer(): AsyncGenerator<string, AnswerResult> {
         throw new Error("no credits");
       },
-      keyPoints: async () => ({ points: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],

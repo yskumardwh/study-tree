@@ -12,6 +12,8 @@ import {
   type ChatTurn,
   type Effort,
   type KeyPointsInput,
+  type DeeperNote,
+  deeperText,
   type KeyPointsResult,
   type QuizCheckItem,
   type QuizInput,
@@ -110,15 +112,20 @@ export class ClaudeProvider implements ChatProvider {
         model: this.model,
         max_tokens: 2000,
         output_config: { effort: "low", format: zodOutputFormat(KeyPointsSchema) },
-        system: keyPointsSystem(input.topics),
+        system: keyPointsSystem(input.topics, Boolean(input.deeper?.length)),
         messages: [{ role: "user", content: branchTranscript(input) }],
       });
       if (res.stop_reason === "refusal") throw new AnswerRefusedError("Claude declined to make key points for this branch.");
       const out = res.parsed_output;
-      const points = (out?.points ?? []).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 5);
+      const tidy = (xs: string[] | undefined, n: number) => (xs ?? []).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, n);
+      const points = tidy(out?.points, input.deeper?.length ? 7 : 5);
       const topic = (out?.topic ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
       if (points.length === 0) throw new ShownError("Couldn't make key points just now. Try again.");
-      return { points, topic, model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+      return {
+        gist: (out?.gist ?? "").replace(/\s+/g, " ").trim().slice(0, 300), points,
+        exact: tidy(out?.exact, 8), open: tidy(out?.open, 3), topic,
+        model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens,
+      };
     } catch (err) {
       if (err instanceof ShownError || err instanceof AnswerRefusedError) throw err;
       if (isAuthProblem(err)) {
@@ -131,12 +138,13 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   /** Bring back (12 Dec): what the side chat taught, 1 to 3 sentences. Small and cheap. */
-  async bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string> {
+  async bringBackDraft(input: { quote: string; turns: ChatTurn[]; deeper?: DeeperNote[] }): Promise<string> {
     const out = await this.parseSmall(DraftSchema, [
       "A learner had a short side conversation about some words they highlighted while studying.",
       "Write what they worked out, as a note for them to keep: 1 to 3 short sentences in plain words.",
       "Write the idea itself, not the conversation: never start with 'The learner' or 'We discussed'.",
-    ].join(" "), branchTranscript({ quote: input.quote, turns: input.turns, topics: [] }), "Couldn't draft it just now. Write it yourself, or try again.");
+      input.deeper?.length ? DEEPER_RULE : "",
+    ].filter(Boolean).join(" "), branchTranscript({ quote: input.quote, turns: input.turns, topics: [], ...(input.deeper ? { deeper: input.deeper } : {}) }), "Couldn't draft it just now. Write it yourself, or try again.");
     const draft = out.summary.replace(/\s+/g, " ").trim().slice(0, 1200);
     if (!draft) throw new ShownError("Couldn't draft it just now. Write it yourself, or try again.");
     return draft;
@@ -191,7 +199,11 @@ export class ClaudeProvider implements ChatProvider {
   }
 }
 
-const KeyPointsSchema = z.object({ points: z.array(z.string()), topic: z.string() });
+const KeyPointsSchema = z.object({
+  gist: z.string(), points: z.array(z.string()), exact: z.array(z.string()), open: z.array(z.string()), topic: z.string(),
+});
+/** Learning flows up (13 Dec): how Claude treats what deeper side chats taught. */
+const DEEPER_RULE = "The learner also worked things out in deeper side chats, shown after the conversation under 'From deeper side chats'. Keep their main points and exact terms; don't drop them.";
 const QuizSchema = z.object({ questions: z.array(z.string()) });
 const DraftSchema = z.object({ summary: z.string() });
 const CheckSchema = z.object({ results: z.array(z.object({ verdict: z.enum(["right", "partly", "wrong"]), note: z.string() })) });
@@ -200,11 +212,15 @@ function quizMaterial(input: QuizInput): string {
   return `Key points:\n${input.points.map((p) => `- ${p}`).join("\n")}\n\n${branchTranscript({ quote: input.quote, turns: input.turns, topics: [] })}`;
 }
 
-function keyPointsSystem(topics: string[]): string {
+function keyPointsSystem(topics: string[], deeper: boolean): string {
   return [
     "You write revision notes for a learner, from a short side conversation they had while studying.",
-    "Write 3 to 5 key points. Each point is one short sentence in plain words: a fact or idea worth remembering.",
+    "gist: one line, under 25 words: what this was about and what the learner now understands.",
+    `points: ${deeper ? "3 to 7" : "3 to 5"} key points. Each one is a short phrase or short sentence in plain words: a fact or idea worth remembering.`,
     "Write what was learned, not what was said: never start with 'The learner asked' or 'The conversation'.",
+    "exact: up to 8 names, numbers, terms, formulas or commands that must be remembered exactly. Copy each one word for word from the text; never rephrase. Leave the list empty if there are none.",
+    "open: up to 3 questions the conversation raised but did not answer. Leave the list empty if there are none.",
+    deeper ? DEEPER_RULE : "",
     "Then a topic tag of 1 to 3 words, like 'RAG' or 'AWS certification'.",
     topics.length
       ? `Topics already in use: ${topics.join(", ")}. Reuse one of them when it fits; make a new one only if none does.`
@@ -217,7 +233,8 @@ export function branchTranscript(input: KeyPointsInput): string {
   const lines = [`They highlighted: «${input.quote.slice(0, 1500)}»`];
   for (const t of input.turns) lines.push(`${t.role === "user" ? "Learner" : "Teacher"}: ${t.content}`);
   const text = lines.join("\n\n");
-  return text.length > 40000 ? `${lines[0]}\n\n…\n\n${text.slice(-38000)}` : text;
+  const talk = text.length > 40000 ? `${lines[0]}\n\n…\n\n${text.slice(-38000)}` : text;
+  return input.deeper?.length ? `${talk}\n\nFrom deeper side chats:\n\n${deeperText(input.deeper)}` : talk;
 }
 
 export function parseChatName(text: string): ChatName {

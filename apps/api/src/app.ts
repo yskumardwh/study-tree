@@ -39,12 +39,14 @@ import {
   type Message,
   type Anchor,
   type Thread,
+  branchName,
   type SourceVersion,
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
 import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, mainIncluded, MAX_BRANCH_MESSAGES, MAX_HISTORY_MESSAGES, nestedIncluded, withBroughtBack } from "./context.ts";
-import { AnswerRefusedError, ProviderSetupError, ShownError, type ChatProvider } from "./provider.ts";
+import { AnswerRefusedError, ProviderSetupError, ShownError, deeperText, type ChatProvider, type DeeperNote } from "./provider.ts";
+import { checkExact } from "./notecheck.ts";
 import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 
@@ -317,6 +319,27 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
    * Step 5 (F5): "What I learned". Key points from the branch's own messages (and the words you highlighted),
    * saved with the branch. Asked again, it remakes them from the branch as it is now. One billed call per click.
    */
+  /**
+   * Learning flows up (13 Dec): what the side chats one level inside this one taught: notes brought back into it,
+   * and the "What I learned" notes of the side chats started in it. One entry per deeper side chat.
+   */
+  async function deeperFor(thread: Thread): Promise<DeeperNote[]> {
+    const children = (await store.listBranches(thread.conversationId)).filter((b) => b.parentThreadId === thread.id);
+    const byId = new Map(children.map((c) => [c.id, c]));
+    const parts = new Map<string, string[]>();
+    const add = (id: string, text: string) => parts.set(id, [...(parts.get(id) ?? []), text]);
+    for (const n of await store.broughtInto(thread.id)) {
+      if (n.branchThreadId && byId.has(n.branchThreadId)) add(n.branchThreadId, `Brought back, in the learner's words: ${n.body.trim()}`);
+    }
+    for (const c of children) {
+      const kp = await store.getKeyPoints(c.id);
+      if (!kp) continue;
+      const lines = [kp.gist ? `Gist: ${kp.gist}` : "", ...kp.points.map((x) => `- ${x}`), kp.exact.length ? `Exact: ${kp.exact.join("; ")}` : ""];
+      add(c.id, `Its notes:\n${lines.filter(Boolean).join("\n")}`);
+    }
+    return [...parts].map(([id, texts]) => ({ threadId: id, title: branchName(byId.get(id)!), text: texts.join("\n") }));
+  }
+
   app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/key-points", async (req, reply) => {
     const thread = await store.getThread(req.params.threadId);
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
@@ -326,12 +349,17 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       return reply.code(400).send({ error: "Ask something in this branch first: there is nothing to learn from yet." });
     }
     try {
-      const made = await provider.keyPoints({
-        quote: thread.anchor?.quote ?? "",
-        turns: messages.map((m) => ({ role: m.role, content: m.content })),
-        topics: await store.topics(),
-      });
-      const keyPoints = await store.saveKeyPoints(thread.id, made.points, messages.at(-1)!.id, made);
+      const quote = thread.anchor?.quote ?? "";
+      const turns = messages.map((m) => ({ role: m.role, content: m.content }));
+      const deeper = await deeperFor(thread);
+      const made = await provider.keyPoints({ quote, turns, topics: await store.topics(), ...(deeper.length ? { deeper } : {}) });
+      // Notes (13 Dec): the app checks every exact value against the side chat itself (no AI call).
+      const source = [quote, ...turns.map((t) => t.content), deeperText(deeper)].join("\n");
+      const exact = checkExact(made.exact, source);
+      const keyPoints = await store.saveKeyPoints(thread.id, {
+        gist: made.gist || null, points: made.points, exact: exact.kept, open: made.open, notFound: exact.notFound,
+        from: deeper.map((d) => ({ threadId: d.threadId, title: d.title })),
+      }, messages.at(-1)!.id, made);
       const withTopic = await store.suggestTopic(thread.id, made.topic);
       return KeyPointsResponse.parse({ keyPoints, thread: withTopic });
     } catch (err) {
@@ -418,9 +446,11 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const found = await sideChatToBringBack(req.params.threadId);
     if ("error" in found) return reply.code(found.error).send({ error: found.message });
     try {
+      const deeper = await deeperFor(found.thread);
       const draft = await provider.bringBackDraft({
         quote: found.thread.anchor!.quote,
         turns: found.messages.map((m) => ({ role: m.role, content: m.content })),
+        ...(deeper.length ? { deeper } : {}),
       });
       return BringBackDraftResponse.parse({ draft });
     } catch (err) {

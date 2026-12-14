@@ -37,10 +37,30 @@ export interface KeyPointsInput {
   turns: ChatTurn[];
   /** Topics already in use, so the suggestion reuses one when it fits. */
   topics: string[];
+  /** Learning flows up (13 Dec): what deeper side chats taught, brought back into this one or in their own notes. */
+  deeper?: DeeperNote[];
+}
+
+/** Learning flows up (13 Dec): one deeper side chat's learning, as plain text. */
+export interface DeeperNote {
+  threadId: string;
+  title: string;
+  text: string;
+}
+
+/** Deeper side chats' learning as plain text: what Claude reads, and the source for the Exact check. */
+export function deeperText(deeper: DeeperNote[]): string {
+  return deeper.map((d) => `«${d.title}»\n${d.text.slice(0, 3000)}`).join("\n\n");
 }
 
 export interface KeyPointsResult {
+  /** Notes (13 Dec): one line on what the side chat was about. */
+  gist: string;
   points: string[];
+  /** Names, numbers and terms, word for word (checked by the app afterwards). */
+  exact: string[];
+  /** Questions the side chat raised but didn't answer. */
+  open: string[];
   topic: string;
   model: string | null;
   inputTokens: number | null;
@@ -83,7 +103,7 @@ export interface ChatProvider {
   /** B: your replies, checked (one small call). */
   checkQuiz(input: QuizInput, items: QuizCheckItem[]): Promise<QuizVerdict[]>;
   /** Bring back (12 Dec): a 1 to 3 sentence draft of what a side chat taught (one small call). */
-  bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string>;
+  bringBackDraft(input: { quote: string; turns: ChatTurn[]; deeper?: DeeperNote[] }): Promise<string>;
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
   /** ownName: the name you gave the chat, a hint for the topic (13 Dec). */
   nameChat(question: string, answer: string, topics?: string[], ownName?: string): Promise<ChatName>;
@@ -131,20 +151,29 @@ export class FakeProvider implements ChatProvider {
 
   async keyPoints(input: KeyPointsInput): Promise<KeyPointsResult> {
     const first = input.turns.find((t) => t.role === "user")?.content ?? "";
-    // Test hooks: "[points-fail]" in the first question fails; "[topic:X]" suggests topic X.
+    // Test hooks: "[points-fail]" in the first question fails; "[topic:X]" suggests topic X;
+    // "[exact-miss]" adds an exact value that is not in the chat, so the app's check leaves it out.
     if (first.includes("[points-fail]")) throw new ShownError("Couldn't make key points just now. Try again.");
     const topic = /\[topic:([^\]]+)\]/.exec(first)?.[1] ?? input.topics[0] ?? "Fake topic";
+    const deeper = input.deeper ?? [];
     return {
-      points: [`This branch had ${input.turns.length} messages.`, `It started from: ${input.quote}`, "Fake point three."],
+      gist: `Fake gist about ${input.quote.trim()}.`,
+      points: [
+        `This branch had ${input.turns.length} messages.`, `It started from: ${input.quote}`, "Fake point three.",
+        ...deeper.map((d) => `From deeper: ${d.title}`),
+      ],
+      exact: [input.quote.trim(), ...(input.turns.some((t) => t.role === "user" && t.content.includes("[exact-miss]")) ? ["Made-up value 42"] : [])],
+      open: ["Fake open question?"],
       topic,
       model: null, inputTokens: null, outputTokens: null,
     };
   }
 
-  async bringBackDraft(input: { quote: string; turns: ChatTurn[] }): Promise<string> {
+  async bringBackDraft(input: { quote: string; turns: ChatTurn[]; deeper?: DeeperNote[] }): Promise<string> {
     // Test hook: "[draft-fail]" in the first question fails.
     if (input.turns.find((t) => t.role === "user")?.content.includes("[draft-fail]")) throw new ShownError("Couldn't draft it just now. Write it yourself, or try again.");
-    return `Fake draft: what ${input.turns.length} messages taught about ${input.quote.trim()}.`;
+    const deeper = input.deeper?.length ? ` Deeper: ${input.deeper.map((d) => d.title).join(", ")}.` : "";
+    return `Fake draft: what ${input.turns.length} messages taught about ${input.quote.trim()}.${deeper}`;
   }
 
   async quiz(input: QuizInput): Promise<string[]> {

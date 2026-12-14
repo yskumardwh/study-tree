@@ -34,7 +34,7 @@ async function branchWithPoints(page: Page, question: string) {
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   await expect(panel.getByRole("article", { name: "Answer" }).last()).toContainText(question);
   await panel.getByRole("button", { name: "What I learned" }).click();
-  await expect(panel.getByRole("region", { name: "What I learned" }).getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByRole("region", { name: "What I learned" }).getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveCount(3);
   await panel.getByRole("button", { name: "Close branch" }).click();
 }
 

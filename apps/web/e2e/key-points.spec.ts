@@ -42,7 +42,7 @@ test("F5: What I learned makes key points and a topic; the topic can be changed;
   const panel = await branchOn(page, `why so? [topic:Topic${stamp}]`);
   await panel.getByRole("button", { name: "What I learned" }).click();
   const card = panel.getByRole("region", { name: "What I learned" });
-  await expect(card.getByRole("listitem")).toHaveText(["This branch had 2 messages.", "It started from: Fake", "Fake point three."]);
+  await expect(card.getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveText(["This branch had 2 messages.", "It started from: Fake", "Fake point three."]);
   await expect(card.getByRole("button", { name: /Topic: Topic/ })).toBeVisible();
   await expect(card.getByRole("button", { name: "Make again" })).toHaveCount(0);
 
@@ -55,13 +55,13 @@ test("F5: What I learned makes key points and a topic; the topic can be changed;
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   await expect(card.getByRole("button", { name: "Make again" })).toBeVisible();
   await card.getByRole("button", { name: "Make again" }).click();
-  await expect(card.getByRole("listitem").first()).toHaveText("This branch had 4 messages.");
+  await expect(card.getByRole("list", { name: "Key points" }).getByRole("listitem").first()).toHaveText("This branch had 4 messages.");
   await expect(card.getByRole("button", { name: `Topic: Mine${stamp}` })).toBeVisible(); // your topic is kept
 
   // Saved with the branch: still there after a reload.
   await page.reload();
   await page.getByRole("main").getByRole("button", { name: /^Branch: / }).first().click();
-  await expect(page.getByRole("complementary", { name: "Branch" }).getByRole("region", { name: "What I learned" }).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("complementary", { name: "Branch" }).getByRole("region", { name: "What I learned" }).getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveCount(3);
 });
 
 test("F5: a failure shows a message and the button stays", async ({ page }) => {
@@ -79,7 +79,7 @@ test("F6: the revision page groups branches by topic; Open branch carries on and
   await ask(page, `revise ${stamp}`);
   const panel = await branchOn(page, `what is it? [topic:Rev${stamp}]`);
   await panel.getByRole("button", { name: "What I learned" }).click();
-  await expect(panel.getByRole("region", { name: "What I learned" }).getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByRole("region", { name: "What I learned" }).getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveCount(3);
   await panel.getByRole("button", { name: "Close branch" }).click();
 
   await page.getByRole("button", { name: /^Revision/ }).first().click();
@@ -87,7 +87,7 @@ test("F6: the revision page groups branches by topic; Open branch carries on and
   const group = page.getByRole("region", { name: `Rev${stamp}` });
   const card = group.getByRole("article");
   await expect(card).toHaveCount(1);
-  await expect(card.getByRole("listitem")).toHaveCount(3);
+  await expect(card.getByRole("list", { name: "Key points" }).getByRole("listitem")).toHaveCount(3);
   await expect(card).toContainText("Not revised yet");
   await expect(card).toContainText(`revise ${stamp}`); // the chat it came from
 

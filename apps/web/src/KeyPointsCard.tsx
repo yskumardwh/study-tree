@@ -3,6 +3,7 @@ import type { KeyPoints, Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { Quiz } from "./Quiz.tsx";
 import { Icon } from "./Icon.tsx";
+import { NoteView } from "./NoteView.tsx";
 
 /**
  * Step 5 (F5): "What I learned". One click makes 3–5 key points and a topic tag from this branch,
@@ -20,6 +21,8 @@ export function KeyPointsCard(props: {
   onThread: (thread: Thread) => void;
   /** B: opened from Revision's "Test me": the test starts at once. */
   autoQuiz?: boolean;
+  /** Notes (13 Dec): open a deeper side chat named under "Includes". */
+  onOpenThread?: (threadId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,10 @@ export function KeyPointsCard(props: {
   }
 
   const kp = props.keyPoints;
-  const stale = kp !== null && props.lastMessageId !== null && kp.fromMessageId !== props.lastMessageId;
+  const grown = kp !== null && props.lastMessageId !== null && kp.fromMessageId !== props.lastMessageId;
+  // Notes (13 Dec): key points made before notes can be made again in the new layout, when you choose.
+  const oldLayout = kp !== null && kp.gist === null;
+  const stale = grown || oldLayout;
 
   if (!kp) {
     return (
@@ -71,9 +77,7 @@ export function KeyPointsCard(props: {
   return (
     <section className="learned" aria-label="What I learned">
       <h3>What I learned</h3>
-      <ul>
-        {kp.points.map((p, i) => <li key={i}>{p}</li>)}
-      </ul>
+      <NoteView note={kp} {...(props.onOpenThread ? { onOpen: props.onOpenThread } : {})} />
       <div className="learn-foot">
         {topic !== null ? (
           <form className="topic-edit" onSubmit={(e) => void saveTopic(e)}>
@@ -104,7 +108,8 @@ export function KeyPointsCard(props: {
           </button>
         )}
       </div>
-      {stale && !busy && <p className="learn-hint">The branch has grown since these were made.</p>}
+      {grown && !busy && <p className="learn-hint">The branch has grown since these were made.</p>}
+      {!grown && oldLayout && !busy && <p className="learn-hint">Made before notes had headings. Make again for Gist, Exact and Still open.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <Quiz key={props.thread.id} thread={props.thread} autoStart={props.autoQuiz === true} onThread={props.onThread} />
     </section>

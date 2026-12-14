@@ -432,6 +432,14 @@ export function BranchPanel(props: {
             onMade={props.onKeyPoints}
             onThread={props.onThread}
             autoQuiz={props.autoQuiz === true}
+            {...(props.onOpenBranch && props.branchesByMessage
+              ? {
+                  onOpenThread: (id: string) => {
+                    const t = [...props.branchesByMessage!.values()].flat().find((b) => b.id === id);
+                    if (t) props.onOpenBranch!(t);
+                  },
+                }
+              : {})}
           />
         )}
       </div>
