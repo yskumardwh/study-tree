@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONA_ID, type Message, type Note, type Persona } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, type Message, type Note, type Persona, type RunningNote } from "@study-tree/contracts";
 import type { ChatContext, ChatTurn } from "./provider.ts";
 
 /**
@@ -151,9 +151,10 @@ export function nestedIncluded(levels: TrailLevel[], branchMessages: Message[]):
   };
 }
 
-export function buildMainContext(history: Message[], newQuestion: string, system: string = SYSTEM_PROMPT): ChatContext {
+/** sent: long chats (13 Dec): the window's messages (windowOf); without it, the last MAX_HISTORY_MESSAGES. */
+export function buildMainContext(history: Message[], newQuestion: string, system: string = SYSTEM_PROMPT, sent?: Message[]): ChatContext {
   const turns: ChatTurn[] = [];
-  for (const m of lastN(history, MAX_HISTORY_MESSAGES)) push(turns, m.role, m.content);
+  for (const m of sent ?? lastN(history, MAX_HISTORY_MESSAGES)) push(turns, m.role, m.content);
   push(turns, "user", newQuestion);
   return { system, turns };
 }
@@ -182,6 +183,8 @@ export function buildNestedBranchContext(input: {
   branchMessages: Message[];
   newQuestion: string;
   system?: string;
+  /** Long chats (13 Dec): this side chat's messages to send (windowOf); without it, its last MAX_BRANCH_MESSAGES. */
+  own?: Message[];
 }): ChatContext {
   const turns: ChatTurn[] = [];
   input.levels.forEach((level, i) => {
@@ -191,7 +194,7 @@ export function buildNestedBranchContext(input: {
     for (const m of lastN(usable(upToAnchor), keep)) push(turns, m.role, m.content);
     push(turns, "user", highlightNote(level.quote));
   });
-  for (const m of usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
+  for (const m of input.own ?? usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
   push(turns, "user", input.newQuestion);
   return { system: input.system ?? BRANCH_SYSTEM_PROMPT, turns };
 }
@@ -216,4 +219,107 @@ export function buildBranchContext(input: {
   for (const m of usable(input.branchMessages).slice(-MAX_BRANCH_MESSAGES)) push(turns, m.role, m.content);
   push(turns, "user", input.newQuestion);
   return { system: input.system ?? BRANCH_SYSTEM_PROMPT, turns };
+}
+
+/* ---------------- Long chats don't forget their start (13 Dec) ---------------- */
+
+/** The recent part of a chat or side chat is kept up to about this many tokens (Q1). */
+export const WINDOW_TOKENS = 8000;
+/** The running note is updated once at least this many messages have left the window since the last update (Q2). */
+export const FOLD_AFTER = 4;
+/** While a fold is pending (or failed), messages that left the window are still sent in full: at most this many. */
+export const MAX_UNFOLDED = 12;
+/** Earlier questions Claude may open per answer (Q3). */
+export const MAX_LOOKUPS = 3;
+
+/** A message's size in tokens: the stored count for answers, else about 4 characters a token. No extra calls. */
+export const tokensOf = (m: Message) =>
+  m.role === "assistant" && m.outputTokens ? m.outputTokens : Math.ceil(m.content.length / 4);
+
+export interface ChatWindow {
+  /** Sent in full, in order (starts with a question). */
+  sent: Message[];
+  /** Earlier messages that are not sent (covered by the running note, or listed in the index). */
+  notSent: Message[];
+  /** Messages that left the window and are not in the running note yet. */
+  toFold: Message[];
+}
+
+/**
+ * Which messages are sent in full. From the end, messages are kept while they fit the token budget (always
+ * the last question and answer). Earlier ones the running note doesn't cover yet are still sent, up to
+ * MAX_UNFOLDED, so nothing is lost while the note catches up.
+ */
+export function windowOf(history: Message[], coversThroughId: string | null, budget = WINDOW_TOKENS): ChatWindow {
+  const ms = usable(history);
+  let start = ms.length;
+  let total = 0;
+  while (start > 0) {
+    const t = tokensOf(ms[start - 1]!);
+    if (total + t > budget && ms.length - start >= 2) break;
+    total += t;
+    start -= 1;
+  }
+  while (start < ms.length && ms[start]!.role === "assistant") start += 1;
+  const covered = coversThroughId ? ms.findIndex((m) => m.id === coversThroughId) : -1;
+  const firstUncovered = covered + 1;
+  let sentFrom = start;
+  if (firstUncovered < start) {
+    sentFrom = Math.max(firstUncovered, start - MAX_UNFOLDED);
+    while (sentFrom < start && ms[sentFrom]!.role === "assistant") sentFrom += 1;
+  }
+  return {
+    sent: ms.slice(sentFrom),
+    notSent: ms.slice(0, sentFrom),
+    toFold: firstUncovered < start ? ms.slice(firstUncovered, start) : [],
+  };
+}
+
+/** Question numbers in a thread: the n-th question asked there (counting every question, as on screen). */
+export function questionNumbers(history: Message[]): Map<string, number> {
+  const nums = new Map<string, number>();
+  let n = 0;
+  for (const m of history) if (m.role === "user") nums.set(m.id, ++n);
+  return nums;
+}
+
+const oneLine = (s: string, max: number) => {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+};
+
+/** One index line per earlier question that is not sent: "Q3. What is chunking? · side chats: "Chunk size"". Made by code. */
+export function indexLines(notSent: Message[], nums: Map<string, number>, sideChatsOf: (answerId: string) => string[] = () => []): { n: number; line: string }[] {
+  const out: { n: number; line: string }[] = [];
+  notSent.forEach((m, i) => {
+    if (m.role !== "user") return;
+    const n = nums.get(m.id);
+    if (n === undefined) return;
+    const answer = notSent[i + 1]?.role === "assistant" ? notSent[i + 1]! : null;
+    const sides = answer ? sideChatsOf(answer.id) : [];
+    out.push({ n, line: `Q${n}. ${oneLine(m.content, 110)}${sides.length ? ` · side chats: ${sides.map((s) => `"${oneLine(s, 50)}"`).join(", ")}` : ""}` });
+  });
+  return out;
+}
+
+/** The running note and the index, added to the system prompt. Empty when there is nothing earlier. */
+export function withEarlier(system: string, note: RunningNote | null, index: { n: number; line: string }[], canLookUp: boolean): string {
+  const parts: string[] = [];
+  if (note) {
+    parts.push(`Notes so far on this conversation (they cover questions 1 to ${note.coversQuestions}; those messages are not repeated below):`);
+    if (note.gist) parts.push(`Gist: ${note.gist}`);
+    if (note.points.length) parts.push(`Key points:\n${note.points.map((p) => `- ${p}`).join("\n")}`);
+    if (note.exact.length) parts.push(`Exact (word for word):\n${note.exact.map((p) => `- ${p}`).join("\n")}`);
+    if (note.open.length) parts.push(`Still open:\n${note.open.map((p) => `- ${p}`).join("\n")}`);
+  }
+  if (index.length) {
+    parts.push([
+      "Earlier questions in this conversation, not repeated below:",
+      ...index.map((x) => x.line),
+      canLookUp
+        ? `If the notes are not enough to answer well, open an earlier question with the open_earlier_question tool (at most ${MAX_LOOKUPS} per answer). Don't open one you don't need.`
+        : "",
+    ].filter(Boolean).join("\n"));
+  }
+  return parts.length ? `${system}\n\n${parts.join("\n\n")}` : system;
 }

@@ -29,6 +29,8 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 export function useStreams() {
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Long chats (13 Dec): earlier questions Claude opened while answering, per thread. */
+  const [looks, setLooks] = useState<Record<string, number[]>>({});
   const aborts = useRef(new Map<string, AbortController>());
 
   const run = useCallback(async (threadId: string, body: SendMessageBody, on: StreamHandlers) => {
@@ -42,7 +44,9 @@ export function useStreams() {
     try {
       await sendMessage(threadId, body, (event) => {
         if (event.type === "user") on.onUser(event.message, event.thread);
-        else if (event.type === "delta") {
+        else if (event.type === "lookup") {
+          setLooks((l) => ({ ...l, [threadId]: [...(l[threadId] ?? []), event.question] }));
+        } else if (event.type === "delta") {
           text += event.text;
           setTexts((t) => ({ ...t, [threadId]: text }));
         } else if (event.type === "done") {
@@ -68,6 +72,7 @@ export function useStreams() {
       }
       aborts.current.delete(threadId);
       setTexts((t) => without(t, threadId));
+      setLooks((l) => without(l, threadId));
     }
   }, []);
 
@@ -78,5 +83,8 @@ export function useStreams() {
     threadId && threadId in texts ? texts[threadId]! : null;
   const errorOf = (threadId: string | null | undefined) => (threadId ? errors[threadId] ?? null : null);
 
-  return { run, stop, clearError, streamingOf, errorOf };
+  /** Long chats: the earlier questions Claude opened so far in the answer being streamed. */
+  const lookingOf = (threadId: string | null | undefined) => (threadId ? looks[threadId] ?? [] : []);
+
+  return { run, stop, clearError, streamingOf, errorOf, lookingOf };
 }

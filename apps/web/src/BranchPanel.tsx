@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { branchName } from "./names.ts";
-import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type Note, type RedoHow, type SourceVersion, type Thread } from "@study-tree/contracts";
+import { DRAW_IT_QUESTION, MAX_BRANCH_DEPTH, type KeyPoints, type Message, type RunningNote, type Note, type RedoHow, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { BringBackBox } from "./notes.tsx";
 import { levelColour } from "./nesting.ts";
 import { KeyPointsCard } from "./KeyPointsCard.tsx";
+import { RunningNoteBar } from "./RunningNoteBar.tsx";
 import { Composer, MessageList } from "./parts.tsx";
 import { Icon } from "./Icon.tsx";
 
@@ -27,6 +28,10 @@ export function BranchPanel(props: {
   thread: Thread;
   messages: Message[];
   streaming: string | null;
+  /** Long chats (13 Dec). */
+  looking?: number[];
+  runningNote?: RunningNote | null | undefined;
+  onRunningNote?: (note: RunningNote) => void;
   error: string | null;
   busy: boolean;
   /** Number of the main-chat question whose answer the branch came from. */
@@ -380,8 +385,12 @@ export function BranchPanel(props: {
         {deepest && !isNew && (
           <p className="deepest">This is the deepest level ({MAX_BRANCH_DEPTH}). Side chats can't go further from here.</p>
         )}
+        {props.runningNote && props.onRunningNote && (
+          <RunningNoteBar threadId={thread.id} note={props.runningNote} onChange={props.onRunningNote} />
+        )}
         <MessageList
           highlightAnswers={!deepest}
+          {...(props.looking ? { looking: props.looking } : {})}
           {...(props.branchesByMessage ? { branchesByMessage: props.branchesByMessage } : {})}
           {...(props.onOpenBranch ? { onOpenBranch: props.onOpenBranch } : {})}
           messages={props.messages}

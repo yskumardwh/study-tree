@@ -114,6 +114,8 @@ function EditQuestion(props: { initial: string; onAsk: (text: string) => void; o
 export function MessageList(props: {
   messages: Message[];
   streaming: string | null;
+  /** Long chats (13 Dec): earlier questions Claude opened while writing this answer. */
+  looking?: number[];
   /** Branches per main-chat message id; shown as notes under that answer. */
   branchesByMessage?: Map<string, Thread[]>;
   onOpenBranch?: (thread: Thread) => void;
@@ -553,6 +555,13 @@ export function MessageList(props: {
         <article className="msg assistant" aria-label="Answer" aria-busy="true">
           <div className="who">AI</div>
           <div className="answer">
+            {(props.looking?.length ?? 0) > 0 && (
+              <p className="looking-back" role="status">
+                {props.looking!.map((n, i) => (
+                  <span key={i}>{i === props.looking!.length - 1 && !props.streaming ? `Looking back at question ${n}…` : `Looked back at question ${n}.`} </span>
+                ))}
+              </p>
+            )}
             {props.streaming ? <AnswerText text={props.streaming} drawDiagrams={false} /> : <p className="muted">Thinking…</p>}
           </div>
         </article>

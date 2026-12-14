@@ -34,6 +34,8 @@ import {
   KeyPointsResponse,
   RevisionResponse,
   RenameThreadBody,
+  RunningNoteResponse,
+  EditRunningNoteBody,
   SendMessageBody,
   ThreadDetail,
   type Message,
@@ -44,7 +46,7 @@ import {
   ThreadResponse,
   type StreamEvent,
 } from "@study-tree/contracts";
-import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, mainIncluded, MAX_BRANCH_MESSAGES, MAX_HISTORY_MESSAGES, nestedIncluded, withBroughtBack } from "./context.ts";
+import { buildMainContext, buildNestedBranchContext, buildSystemPrompt, FOLD_AFTER, indexLines, MAX_LOOKUPS, nestedIncluded, questionNumbers, WINDOW_TOKENS, windowOf, withBroughtBack, withEarlier } from "./context.ts";
 import { AnswerRefusedError, ProviderSetupError, ShownError, deeperText, type ChatProvider, type DeeperNote } from "./provider.ts";
 import { checkExact } from "./notecheck.ts";
 import type { Store } from "./store.ts";
@@ -61,6 +63,70 @@ const withHow = (question: string, how: RedoHow | undefined) => (how ? `${questi
 export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups }): FastifyInstance {
   const { provider, store, backups } = deps;
   const app = Fastify({ logger: false });
+
+  /**
+   * Long chats (13 Dec): fold messages that left a thread's window into its running note, after an answer.
+   * One at a time per thread; runs in the background (you never wait for it). A failed fold is tried after the next answer.
+   */
+  const folding = new Map<string, Promise<void>>();
+  function maybeFold(threadId: string): void {
+    if (folding.has(threadId)) return;
+    const run = (async () => {
+      const history = await store.listMessages(threadId);
+      const saved = await store.getRunningNote(threadId);
+      const { toFold } = windowOf(history, saved?.coversThroughId ?? null);
+      if (toFold.length < FOLD_AFTER) return;
+      // Fold whole questions: stop before a question whose answer is still in the window.
+      let upTo = toFold.length;
+      if (toFold[upTo - 1]!.role === "user") upTo -= 1;
+      const fold = toFold.slice(0, upTo);
+      if (fold.length === 0) return;
+      const nums = questionNumbers(history);
+      const asked = fold.filter((m) => m.role === "user").map((m) => nums.get(m.id)!);
+      const last = fold.at(-1)!;
+      const to = Math.max(saved?.note.coversQuestions ?? 0, ...asked);
+      const from = asked[0] ?? to;
+      const prev = saved?.note ?? null;
+      const made = await provider.foldNote({
+        previous: prev ? { gist: prev.gist, points: prev.points, exact: prev.exact, open: prev.open, edited: prev.edited } : null,
+        turns: fold.map((m) => ({ role: m.role, content: m.content })),
+        from, to,
+      });
+      // The Exact check, by code: values already in the note stay (yours, or checked before); new ones must be in the chat.
+      const known = new Set(prev?.exact ?? []);
+      const fresh = made.exact.filter((v) => !known.has(v));
+      const coveredText = history.slice(0, history.findIndex((m) => m.id === last.id) + 1).map((m) => m.content).join("\n");
+      const checked = checkExact(fresh, coveredText);
+      await store.saveRunningNote(threadId, {
+        gist: made.gist, points: made.points, open: made.open,
+        exact: [...made.exact.filter((v) => known.has(v)), ...checked.kept],
+        // Shown until you edit the note: a later update does not hide an earlier warning.
+        notFound: [...new Set([...(prev?.notFound ?? []), ...checked.notFound])].slice(-10),
+      }, last.id, to, made);
+    })().catch((err) => {
+      if (!(err instanceof ShownError)) console.error("Updating the running note failed:", err);
+    }).finally(() => folding.delete(threadId));
+    folding.set(threadId, run);
+  }
+  /** Tests: wait for running notes being updated. */
+  app.decorate("foldsSettled", async () => {
+    while (folding.size) await Promise.all([...folding.values()]);
+  });
+
+  app.get<{ Params: { threadId: string } }>("/api/threads/:threadId/running-note", async (req, reply) => {
+    if (!(await store.getThread(req.params.threadId))) return reply.code(404).send({ error: "Thread not found" });
+    const saved = await store.getRunningNote(req.params.threadId);
+    return RunningNoteResponse.parse({ runningNote: saved?.note ?? null, folding: folding.has(req.params.threadId) });
+  });
+
+  /** Your edit of a running note. It stays; the next update builds on it. */
+  app.put<{ Params: { threadId: string } }>("/api/threads/:threadId/running-note", async (req, reply) => {
+    const parsed = EditRunningNoteBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "The notes are too long, or a line is empty." });
+    const note = await store.editRunningNote(req.params.threadId, parsed.data);
+    if (!note) return reply.code(404).send({ error: "This chat has no notes yet." });
+    return RunningNoteResponse.parse({ runningNote: note, folding: folding.has(req.params.threadId) });
+  });
 
   /** Topics dashboard (13 Dec): rename a topic everywhere (a name in use merges the two). No Claude call. */
   app.post("/api/topics/rename", async (req, reply) => {
@@ -179,7 +245,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const messages = await store.listMessages(found.mainThread.id);
     const branches = await store.listBranches(found.conversation.id);
     const [usage, notes] = await Promise.all([store.usage(found.conversation.id), store.listNotes(found.conversation.id)]);
-    return ConversationDetail.parse({ ...found, messages, branches, usage, notes });
+    const runningNote = (await store.getRunningNote(found.mainThread.id))?.note ?? null;
+    return ConversationDetail.parse({ ...found, messages, branches, usage, notes, runningNote });
   });
 
   /** Rename (kept for good), pick an emoji, pin (UX review item 2, UI pass 2 item 8c). */
@@ -290,7 +357,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
     return ThreadDetail.parse({
       thread, messages: await store.listMessages(thread.id), keyPoints: await store.getKeyPoints(thread.id),
-      source: await sourceVersionOf(thread),
+      source: await sourceVersionOf(thread), runningNote: (await store.getRunningNote(thread.id))?.note ?? null,
     });
   });
 
@@ -556,18 +623,52 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const background = chat?.useBackground ? await store.background() : null;
     // Bring back (12 Dec): what side chats taught, brought back into this thread, goes in too.
     const brought = await store.broughtInto(thread.id);
-    const system = withBroughtBack(buildSystemPrompt({
+    // Long chats (13 Dec): the recent part up to a token budget; earlier ones as the running note and an index.
+    const saved = await store.getRunningNote(thread.id);
+    const win = windowOf(history, saved?.coversThroughId ?? null);
+    const nums = questionNumbers(history);
+    const allBranches = await store.listBranches(thread.conversationId);
+    const sideChatsOf = (answerId: string) =>
+      allBranches.filter((b) => b.anchor?.messageId === answerId && b.parentThreadId === thread.id).map((b) => branchName(b));
+    const index = indexLines(win.notSent, nums, sideChatsOf);
+    const lookups: number[] = [];
+    const lookup = index.length
+      ? {
+          questions: index.map((x) => x.n),
+          max: MAX_LOOKUPS,
+          open: async (n: number) => {
+            lookups.push(n);
+            const qAt = history.findIndex((m) => m.role === "user" && nums.get(m.id) === n);
+            const q = history[qAt];
+            if (!q) return `There is no question ${n}.`;
+            const a = history[qAt + 1]?.role === "assistant" ? history[qAt + 1]! : null;
+            const sides = a ? allBranches.filter((b) => b.anchor?.messageId === a.id && b.parentThreadId === thread.id) : [];
+            const sideNotes: string[] = [];
+            for (const b of sides) {
+              const kp = await store.getKeyPoints(b.id);
+              const lines = kp ? [kp.gist ?? "", ...kp.points.map((x) => `- ${x}`)].filter(Boolean) : ["(no notes made)"];
+              sideNotes.push(`Side chat "${branchName(b)}":\n${lines.join("\n")}`);
+            }
+            const answerText = a ? a.content.slice(0, 12000) : "(no answer)";
+            return [`Question ${n}: ${q.content}`, `Answer: ${answerText}`, ...sideNotes].join("\n\n");
+          },
+        }
+      : undefined;
+    const system = withEarlier(withBroughtBack(buildSystemPrompt({
       persona,
       background,
       goal: chat?.goal,
       branch: isBranch,
-    }), brought);
+    }), brought), saved?.note ?? null, index, lookup !== undefined);
     // What Claude saw (12 Dec): a short record kept with the answer.
     const contextInfo: ContextInfo = {
       personaId: persona.id, personaName: persona.name,
       aboutYou: Boolean(background?.trim()), goal: Boolean(chat?.goal?.trim()),
-      messageIds: [], levels: [], broughtNoteIds: brought.map((n) => n.id),
-      window: isBranch ? MAX_BRANCH_MESSAGES : MAX_HISTORY_MESSAGES,
+      messageIds: win.sent.map((m) => m.id), levels: [], broughtNoteIds: brought.map((n) => n.id),
+      window: win.sent.length, budget: WINDOW_TOKENS,
+      runningNote: saved ? { coversQuestions: saved.note.coversQuestions } : null,
+      indexed: index.map((x) => x.n),
+      lookups,
     };
     let context;
     if (isBranch && thread.anchor && thread.parentThreadId) {
@@ -581,14 +682,13 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
         levels.push({ messages: await asStarted(await store.listMessages(trail[i - 1]!.id), child.anchor), anchorMessageId: child.anchor.messageId, quote: child.anchor.quote });
         levelThreads.push(trail[i - 1]!.id);
       }
-      context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: withHow(question, how), system });
+      context = buildNestedBranchContext({ levels, branchMessages: history, newQuestion: withHow(question, how), system, own: win.sent });
       const sent = nestedIncluded(levels, history);
-      contextInfo.messageIds = sent.own;
       contextInfo.levels = levels.map((l, i) => ({ threadId: levelThreads[i]!, quote: l.quote, messageIds: sent.levels[i] ?? [] }));
     } else {
-      context = buildMainContext(history, withHow(question, how), system);
-      contextInfo.messageIds = mainIncluded(history);
+      context = buildMainContext(history, withHow(question, how), system, win.sent);
     }
+    if (lookup) context = { ...context, lookup };
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
@@ -619,8 +719,12 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       const gen = provider.streamAnswer(context, abort.signal);
       let step = await gen.next();
       while (!step.done) {
-        text += step.value;
-        send({ type: "delta", text: step.value });
+        if (typeof step.value === "string") {
+          text += step.value;
+          send({ type: "delta", text: step.value });
+        } else {
+          send({ type: "lookup", question: step.value.lookup });
+        }
         step = await gen.next();
       }
       const result = step.value;
@@ -633,6 +737,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
         : await store.addMessage({ threadId: thread.id, role: "assistant", ...saved });
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
+      maybeFold(thread.id);
     } catch (err) {
       // A new version that broke off is kept as a version too; one that never started leaves the old answer as it was.
       const partial = text.length > 0

@@ -168,8 +168,16 @@ export const ContextInfo = z.object({
   levels: z.array(z.object({ threadId: z.string(), quote: z.string(), messageIds: z.array(z.string()) })),
   /** Brought-back notes that were sent. */
   broughtNoteIds: z.array(z.string()),
-  /** The window: how many of this thread's messages can be sent. */
+  /** The window: how many of this thread's messages can be sent (before 13 Dec: a message count). */
   window: z.number().int(),
+  /** Long chats (13 Dec): the recent part is kept up to this many tokens. */
+  budget: z.number().int().optional(),
+  /** Long chats: the running note sent with this answer, and the questions it covers (1 to n). */
+  runningNote: z.object({ coversQuestions: z.number().int() }).nullable().optional(),
+  /** Long chats: earlier questions listed in the index (by number). */
+  indexed: z.array(z.number().int()).optional(),
+  /** Long chats: the earlier questions Claude opened while answering. */
+  lookups: z.array(z.number().int()).optional(),
 });
 export type ContextInfo = z.infer<typeof ContextInfo>;
 
@@ -261,6 +269,36 @@ export const Usage = z.object({
 });
 export type Usage = z.infer<typeof Usage>;
 
+/**
+ * Long chats (13 Dec): a chat's or side chat's running note. When older messages leave the window, Claude folds
+ * them into it; it is sent with every answer. You can edit it.
+ */
+export const RunningNote = z.object({
+  threadId: z.string(),
+  gist: z.string(),
+  points: z.array(z.string()),
+  /** Word for word; each value Claude added was found in the messages it covers. */
+  exact: z.array(z.string()),
+  open: z.array(z.string()),
+  /** Exact values Claude gave that the app could not find in the chat; left out. */
+  notFound: z.array(z.string()),
+  /** It covers questions 1 to this number. */
+  coversQuestions: z.number().int(),
+  /** You edited it. */
+  edited: z.boolean(),
+  updatedAt: z.string(),
+});
+export type RunningNote = z.infer<typeof RunningNote>;
+export const RunningNoteResponse = z.object({ runningNote: RunningNote.nullable(), folding: z.boolean() });
+export type RunningNoteResponse = z.infer<typeof RunningNoteResponse>;
+export const EditRunningNoteBody = z.object({
+  gist: z.string().trim().max(600),
+  points: z.array(z.string().trim().min(1).max(400)).max(20),
+  exact: z.array(z.string().trim().min(1).max(200)).max(20),
+  open: z.array(z.string().trim().min(1).max(400)).max(10),
+});
+export type EditRunningNoteBody = z.infer<typeof EditRunningNoteBody>;
+
 export const ConversationDetail = z.object({
   conversation: Conversation,
   mainThread: Thread,
@@ -268,6 +306,8 @@ export const ConversationDetail = z.object({
   branches: z.array(Thread),
   usage: z.array(Usage),
   notes: z.array(Note),
+  /** Long chats (13 Dec): the main chat's running note. */
+  runningNote: RunningNote.nullable().optional(),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetail>;
 
@@ -321,7 +361,7 @@ export const SourceVersion = z.object({
   exists: z.boolean(),
 });
 export type SourceVersion = z.infer<typeof SourceVersion>;
-export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message), keyPoints: KeyPoints.nullable(), source: SourceVersion.nullable().optional() });
+export const ThreadDetail = z.object({ thread: Thread, messages: z.array(Message), keyPoints: KeyPoints.nullable(), source: SourceVersion.nullable().optional(), runningNote: RunningNote.nullable().optional() });
 export type ThreadDetail = z.infer<typeof ThreadDetail>;
 
 /** Rename a branch, or set its topic ("" clears it). */
@@ -335,6 +375,8 @@ export type RenameThreadBody = z.infer<typeof RenameThreadBody>;
 export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user"), message: Message, thread: Thread }),
   z.object({ type: z.literal("delta"), text: z.string() }),
+  /** Long chats (13 Dec): Claude opens an earlier question while answering. */
+  z.object({ type: z.literal("lookup"), question: z.number().int() }),
   z.object({ type: z.literal("done"), message: Message, conversation: Conversation }),
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
 ]);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type ContextInfo, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type RunningNote, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type ContextInfo, type Conversation, type Message, type Thread } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -65,6 +65,17 @@ const toThread = (r: ThreadRow): Thread => ({
   createdAt: r.created_at.toISOString(),
   ...(r.question_count !== undefined ? { questionCount: r.question_count } : {}),
 });
+/** Long chats (13 Dec). */
+interface RunningNoteRow {
+  thread_id: string; gist: string; points: string[]; exact: string[]; still_open: string[]; not_found: string[];
+  covers_through_id: string; covers_questions: number; edited: boolean; updated_at: Date;
+}
+const toRunningNote = (r: RunningNoteRow): RunningNote => ({
+  threadId: r.thread_id, gist: r.gist, points: r.points, exact: r.exact, open: r.still_open, notFound: r.not_found,
+  coversQuestions: r.covers_questions, edited: r.edited, updatedAt: r.updated_at.toISOString(),
+});
+export type RunningNoteParts = Pick<RunningNote, "gist" | "points" | "exact" | "open" | "notFound">;
+
 /** Notes (13 Dec): what is saved for "What I learned". */
 export type NoteParts = Pick<KeyPoints, "gist" | "points" | "exact" | "open" | "notFound" | "from">;
 const toKeyPoints = (r: KeyPointsRow): KeyPoints => ({
@@ -245,6 +256,42 @@ export class Store {
     return res.rows.map((r) => r.topic);
   }
 
+  /** Long chats (13 Dec): the running note, and the last message it covers. */
+  async getRunningNote(threadId: string): Promise<{ note: RunningNote; coversThroughId: string } | null> {
+    const res = await this.db.query<RunningNoteRow>("SELECT * FROM running_notes WHERE thread_id = $1", [threadId]);
+    const r = res.rows[0];
+    return r ? { note: toRunningNote(r), coversThroughId: r.covers_through_id } : null;
+  }
+
+  /** Claude's update: the note now covers up to coversThroughId. Tokens add up; your edits stay marked. */
+  async saveRunningNote(
+    threadId: string, note: RunningNoteParts, coversThroughId: string, coversQuestions: number,
+    usage: { model: string | null; inputTokens: number | null; outputTokens: number | null },
+  ): Promise<RunningNote> {
+    const res = await this.db.query<RunningNoteRow>(
+      `INSERT INTO running_notes (thread_id, gist, points, exact, still_open, not_found, covers_through_id, covers_questions, model, input_tokens, output_tokens)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ON CONFLICT (thread_id) DO UPDATE SET gist = $2, points = $3, exact = $4, still_open = $5, not_found = $6,
+         covers_through_id = $7, covers_questions = $8, model = $9,
+         input_tokens = coalesce(running_notes.input_tokens, 0) + coalesce($10, 0),
+         output_tokens = coalesce(running_notes.output_tokens, 0) + coalesce($11, 0), updated_at = now()
+       RETURNING *`,
+      [threadId, note.gist, JSON.stringify(note.points), JSON.stringify(note.exact), JSON.stringify(note.open),
+        JSON.stringify(note.notFound), coversThroughId, coversQuestions, usage.model, usage.inputTokens, usage.outputTokens],
+    );
+    return toRunningNote(res.rows[0]!);
+  }
+
+  /** Your edit. Values you type are yours: nothing is checked or removed. */
+  async editRunningNote(threadId: string, note: Pick<RunningNote, "gist" | "points" | "exact" | "open">): Promise<RunningNote | null> {
+    const res = await this.db.query<RunningNoteRow>(
+      `UPDATE running_notes SET gist = $2, points = $3, exact = $4, still_open = $5, not_found = '[]', edited = true, updated_at = now()
+       WHERE thread_id = $1 RETURNING *`,
+      [threadId, note.gist, JSON.stringify(note.points), JSON.stringify(note.exact), JSON.stringify(note.open)],
+    );
+    return res.rows[0] ? toRunningNote(res.rows[0]) : null;
+  }
+
   async getKeyPoints(threadId: string): Promise<KeyPoints | null> {
     const res = await this.db.query<KeyPointsRow>("SELECT * FROM key_points WHERE thread_id = $1", [threadId]);
     return res.rows[0] ? toKeyPoints(res.rows[0]) : null;
@@ -333,6 +380,10 @@ export class Store {
          SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0)
            FROM key_points k JOIN threads t ON t.id = k.thread_id
           WHERE t.conversation_id = $1 AND (k.input_tokens IS NOT NULL OR k.output_tokens IS NOT NULL)
+         UNION ALL
+         SELECT r.model, coalesce(r.input_tokens, 0), coalesce(r.output_tokens, 0)
+           FROM running_notes r JOIN threads t ON t.id = r.thread_id
+          WHERE t.conversation_id = $1 AND (r.input_tokens IS NOT NULL OR r.output_tokens IS NOT NULL)
        ) u GROUP BY model ORDER BY model`,
       [conversationId],
     );

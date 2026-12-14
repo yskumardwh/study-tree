@@ -169,6 +169,28 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE key_points ADD COLUMN from_threads JSONB;
     `,
   },
+  {
+    // Long chats (13 Dec): a running note per chat or side chat. covers_through_id: the last message folded in.
+    // Tokens add up over every update, for the chat's cost.
+    id: 11,
+    sql: `
+      CREATE TABLE running_notes (
+        thread_id          TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+        gist               TEXT NOT NULL DEFAULT '',
+        points             JSONB NOT NULL DEFAULT '[]',
+        exact              JSONB NOT NULL DEFAULT '[]',
+        still_open         JSONB NOT NULL DEFAULT '[]',
+        not_found          JSONB NOT NULL DEFAULT '[]',
+        covers_through_id  TEXT NOT NULL,
+        covers_questions   INTEGER NOT NULL,
+        edited             BOOLEAN NOT NULL DEFAULT false,
+        model              TEXT,
+        input_tokens       INTEGER,
+        output_tokens      INTEGER,
+        updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

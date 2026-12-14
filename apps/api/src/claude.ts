@@ -13,6 +13,9 @@ import {
   type Effort,
   type KeyPointsInput,
   type DeeperNote,
+  type FoldInput,
+  type FoldResult,
+  type LookingBack,
   deeperText,
   type KeyPointsResult,
   type QuizCheckItem,
@@ -35,7 +38,7 @@ export class ClaudeProvider implements ChatProvider {
     this.effort = opts.effort;
   }
 
-  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult> {
+  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
     try {
       return yield* this.stream(context, signal);
     } catch (err) {
@@ -50,35 +53,111 @@ export class ClaudeProvider implements ChatProvider {
     }
   }
 
-  private async *stream(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult> {
-    const stream = this.client.beta.messages.stream(
-      {
-        model: this.model,
-        max_tokens: 16000,
-        system: context.system,
-        messages: context.turns,
-        output_config: { effort: this.effort },
-        // If a safety check declines the request, the API retries it on a fallback model chosen by category.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-      },
-      { signal },
-    );
-
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        yield event.delta.text;
+  /**
+   * The answer, streamed. Long chats (13 Dec): with a lookup, Claude gets one tool, open_earlier_question; the app
+   * runs it (at most lookup.max times per answer) and Claude carries on. Claude's whole reply, thinking included,
+   * goes back unchanged each round. Tokens add up over the rounds.
+   */
+  private async *stream(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
+    const lookup = context.lookup;
+    const tools = lookup
+      ? [{
+          name: "open_earlier_question",
+          description: "Opens an earlier question in this conversation and returns it with its full answer and the notes of side chats on it. Use it only when the notes so far are not enough to answer well.",
+          input_schema: {
+            type: "object" as const,
+            properties: { question: { type: "integer", description: `The question number, one of: ${lookup.questions.join(", ")}.` } },
+            required: ["question"],
+          },
+          eager_input_streaming: true,
+        }]
+      : undefined;
+    const messages: Anthropic.Beta.BetaMessageParam[] = context.turns.map((t) => ({ role: t.role, content: t.content }));
+    let used = 0;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let model: string | null = null;
+    let wrote = false;
+    for (let round = 0; round <= (lookup?.max ?? 0) + 1; round++) {
+      const stream = this.client.beta.messages.stream(
+        {
+          model: this.model,
+          max_tokens: 16000,
+          system: context.system,
+          messages,
+          output_config: { effort: this.effort },
+          ...(tools ? { tools } : {}),
+          // If a safety check declines the request, the API retries it on a fallback model chosen by category.
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+        },
+        { signal },
+      );
+      let gap = wrote && round > 0;
+      for await (const event of stream) {
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          if (gap) {
+            yield "\n\n";
+            gap = false;
+          }
+          wrote = true;
+          yield event.delta.text;
+        }
       }
+      const final = await stream.finalMessage();
+      model = final.model;
+      inputTokens += final.usage.input_tokens;
+      outputTokens += final.usage.output_tokens;
+      if (final.stop_reason === "refusal") {
+        throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
+      }
+      if (final.stop_reason !== "tool_use" || !lookup) break;
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      for (const block of final.content) {
+        if (block.type !== "tool_use") continue;
+        const asked = LookupInput.safeParse(block.input);
+        if (!asked.success || !lookup.questions.includes(asked.data.question)) {
+          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true,
+            content: `Give one question number from: ${lookup.questions.join(", ")}.` });
+        } else if (used >= lookup.max) {
+          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: "No more lookups for this answer. Answer from what you have." });
+        } else {
+          used += 1;
+          yield { lookup: asked.data.question };
+          results.push({ type: "tool_result", tool_use_id: block.id, content: await lookup.open(asked.data.question) });
+        }
+      }
+      messages.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
+      messages.push({ role: "user", content: results });
     }
+    return { model, inputTokens, outputTokens };
+  }
 
-    const final = await stream.finalMessage();
-    if (final.stop_reason === "refusal") {
-      throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
-    }
+  /** Long chats (13 Dec): fold messages into the running note. Small: low effort, structured output. */
+  async foldNote(input: FoldInput): Promise<FoldResult> {
+    const prev = input.previous;
+    const res = await this.client.messages.parse({
+      model: this.model,
+      max_tokens: 3000,
+      output_config: { effort: "low", format: zodOutputFormat(FoldSchema) },
+      system: [
+        "You keep a learner's running notes on a long study conversation, so the teacher can still use what was said early on.",
+        "You get the notes so far (if any) and the next part of the conversation. Return the updated notes, as note-making: short phrases, not prose.",
+        "gist: one or two lines: what the conversation is about and where it has got to.",
+        "points: up to 12 key points, each a short phrase or sentence: facts, explanations and decisions worth keeping. Keep earlier points unless the new part replaces them.",
+        "exact: up to 15 names, numbers, terms, formulas, commands or the learner's own wording that must be kept exactly. Copy each word for word from the text; never rephrase. Keep the earlier ones.",
+        "open: up to 5 questions raised but not answered yet.",
+        prev?.edited ? "The learner edited the notes so far themself: keep their wording and everything they wrote." : "",
+      ].filter(Boolean).join(" "),
+      messages: [{ role: "user", content: foldText(input) }],
+    });
+    if (res.stop_reason === "refusal") throw new ShownError("Couldn't update the notes.");
+    const out = res.parsed_output;
+    const tidy = (xs: string[] | undefined, n: number) => (xs ?? []).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, n);
     return {
-      model: final.model,
-      inputTokens: final.usage.input_tokens,
-      outputTokens: final.usage.output_tokens,
+      gist: (out?.gist ?? "").replace(/\s+/g, " ").trim().slice(0, 600),
+      points: tidy(out?.points, 12), exact: tidy(out?.exact, 15), open: tidy(out?.open, 5),
+      model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens,
     };
   }
 
@@ -197,6 +276,19 @@ export class ClaudeProvider implements ChatProvider {
       throw new ShownError(plainApiProblem(err) ?? failure);
     }
   }
+}
+
+const LookupInput = z.object({ question: z.number().int().min(1) });
+const FoldSchema = z.object({ gist: z.string(), points: z.array(z.string()), exact: z.array(z.string()), open: z.array(z.string()) });
+
+/** Long chats: the notes so far, then the messages to fold, as plain text. */
+export function foldText(input: FoldInput): string {
+  const p = input.previous;
+  const notes = p
+    ? [`Notes so far:`, `Gist: ${p.gist}`, "Key points:", ...p.points.map((x) => `- ${x}`), "Exact:", ...p.exact.map((x) => `- ${x}`), "Still open:", ...p.open.map((x) => `- ${x}`)].join("\n")
+    : "No notes yet.";
+  const talk = input.turns.map((t) => `${t.role === "user" ? "Learner" : "Teacher"}: ${t.content}`).join("\n\n");
+  return `${notes}\n\nThe next part of the conversation (questions ${input.from} to ${input.to}):\n\n${talk.length > 60000 ? `${talk.slice(0, 60000)}\n…` : talk}`;
 }
 
 const KeyPointsSchema = z.object({

@@ -8093,3 +8093,90 @@ nav {
   bottom: calc(100% + 6px);
   width: 250px;
 }
+
+/* Long chats (13 Dec): what Claude saw from the notes, and lookups. */
+.saw-notes,
+.saw-looked {
+  display: block;
+  margin-top: 4px;
+  color: var(--teal-ink);
+}
+
+/* "Notes so far: covers questions 1–13": above the recent messages. */
+.run-note {
+  margin: 0 0 14px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-m);
+  background: var(--teal-soft);
+}
+
+.run-note-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--teal-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.run-note-ic {
+  font-size: 15px;
+}
+
+.run-note-body {
+  padding: 2px 14px 12px;
+  font: var(--size-body)/1.55 var(--font-read);
+}
+
+.run-note-body h4 {
+  margin: 10px 0 2px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--muted);
+}
+
+.run-note-body p,
+.run-note-body ul {
+  margin: 0;
+}
+
+.run-note-why {
+  margin-bottom: 4px !important;
+  font: var(--size-m)/1.5 var(--font-ui);
+  color: var(--muted);
+}
+
+.run-note-label {
+  display: block;
+  margin: 6px 0;
+  font: var(--size-m) var(--font-ui);
+  color: var(--muted);
+}
+
+.run-note-edit {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: var(--size-m)/1.5 var(--font-mono, ui-monospace, monospace);
+  resize: vertical;
+}
+
+.run-note-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* "Looking back at question 3…" while an answer is written. */
+.looking-back {
+  margin: 0 0 8px;
+  font: var(--size-m) var(--font-ui);
+  color: var(--teal-ink);
+}

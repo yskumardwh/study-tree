@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RunningNote, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
@@ -26,6 +26,7 @@ import { childMap, descendantIds, trailOf } from "./nesting.ts";
 import { flashQuote } from "./stem.ts";
 import { Icon } from "./Icon.tsx";
 import { SaveMenu } from "./SaveMenu.tsx";
+import { RunningNoteBar } from "./RunningNoteBar.tsx";
 import { chatDoc } from "./saveDoc.ts";
 
 type Health = { kind: "checking" } | { kind: "ok"; health: HealthResponse } | { kind: "down" };
@@ -39,6 +40,8 @@ interface Open {
   usage: Usage[];
   /** Main page E: your notes in this chat. */
   notes: Note[];
+  /** Long chats (13 Dec): the main chat's running note. */
+  runningNote?: RunningNote | null | undefined;
 }
 
 interface OpenBranch {
@@ -47,6 +50,8 @@ interface OpenBranch {
   keyPoints?: KeyPoints | null;
   /** 13 Dec: set when the side chat started on another version of its answer than the one shown. */
   source?: SourceVersion | null | undefined;
+  /** Long chats (13 Dec). */
+  runningNote?: RunningNote | null | undefined;
 }
 
 const LAST_CHAT = "study-tree:last-conversation";
@@ -842,6 +847,21 @@ export function App() {
     await refreshList();
   }
 
+  /**
+   * Long chats (13 Dec): after an answer, the running note may be updated in the background. Ask for it, and
+   * again every 2 seconds while the server is still updating it (up to about half a minute).
+   */
+  function watchNote(tid: string, tries = 0) {
+    api.runningNote(tid).then(({ runningNote, folding }) => {
+      if (runningNote) setNoteOf(tid, runningNote);
+      if (folding && tries < 15) window.setTimeout(() => watchNote(tid, tries + 1), 2000);
+    }).catch(() => undefined);
+  }
+  function setNoteOf(tid: string, runningNote: RunningNote) {
+    setOpen((o) => (o && o.mainThread.id === tid ? { ...o, runningNote } : o));
+    setBranch((b) => (b && b.thread.id === tid ? { ...b, runningNote } : b));
+  }
+
   async function sendMain(body: SendMessageBody) {
     let target = creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup));
     if (target.messages.length === 0 && "content" in body) target = await applySetup(target);
@@ -856,6 +876,7 @@ export function App() {
             : o,
         );
         if (conversation && m.status === "complete") void nameIfNeeded(conversation).then(() => refreshList());
+        if (m.status === "complete") watchNote(tid);
       },
     });
     await refreshList();
@@ -1061,6 +1082,7 @@ export function App() {
       },
       onAnswer: (m) => {
         setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b));
+        if (m.status === "complete") watchNote(tid);
         setOpen((o) => (o && o.branches.some((t) => t.id === tid) ? { ...o, usage: addUsage(o.usage, m) } : o));
       },
     });
@@ -1678,9 +1700,13 @@ export function App() {
                     </button>
                   )}
                 </div>
+                {open?.runningNote && (
+                  <RunningNoteBar threadId={open.mainThread.id} note={open.runningNote} onChange={(n) => setNoteOf(open.mainThread.id, n)} />
+                )}
                 <MessageList
                   messages={open?.messages ?? []}
                   streaming={mainStreaming}
+                  looking={streams.lookingOf(open?.mainThread.id)}
                   {...(open ? { chatTitle: open.conversation.title } : {})}
                   branchesByMessage={branchesByMessage}
                   onOpenBranch={(t) => void openBranch(t)}
@@ -1805,6 +1831,9 @@ export function App() {
           thread={branch.thread}
           messages={branch.messages}
           streaming={sideStreaming}
+          looking={streams.lookingOf(branch.thread.id)}
+          runningNote={branch.runningNote ?? null}
+          onRunningNote={(n) => setNoteOf(branch.thread.id, n)}
           error={streams.errorOf(branch.thread.id)}
           busy={sideStreaming !== null}
           fromNumber={branchFrom}

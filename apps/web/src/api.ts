@@ -21,6 +21,8 @@ import {
   RevisionResponse,
   SearchResponse,
   StreamEvent,
+  RunningNoteResponse,
+  type EditRunningNoteBody,
   ThreadDetail,
   ThreadResponse,
   type Anchor,
@@ -90,6 +92,10 @@ export const api = {
   /** Backup (13 Dec): no Claude calls. */
   backupStatus: () => getJson("/api/backup", BackupStatus),
   backupNow: () => getJson("/api/backup", BackupMade, { method: "POST" }),
+  /** Long chats (13 Dec): a thread's running note, and whether it is being updated now; your edit (no Claude calls). */
+  runningNote: (threadId: string) => getJson(`/api/threads/${threadId}/running-note`, RunningNoteResponse),
+  editRunningNote: (threadId: string, note: EditRunningNoteBody) =>
+    getJson(`/api/threads/${threadId}/running-note`, RunningNoteResponse, jsonBody("PUT", note)),
   exportMarkdown: () => getJson("/api/export/markdown", MarkdownExport, { method: "POST" }),
   /** Answer again (13 Dec): show another version of an answer (no Claude call). */
   showVersion: (messageId: string, n: number) => getJson(`/api/messages/${messageId}/show`, MessageResponse, jsonBody("POST", { n })),

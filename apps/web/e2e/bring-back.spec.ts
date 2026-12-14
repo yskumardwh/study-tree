@@ -153,9 +153,9 @@ test("What Claude saw: who answered, the questions sent, the ones left out, and 
   await last.getByRole("button", { name: "What Claude saw" }).click();
   const saw = last.getByRole("region", { name: "What Claude saw" });
   await expect(saw).toContainText("(an AI persona)");
-  await expect(saw).toContainText("Questions 2 to 7 and their answers.");
-  await expect(saw).toContainText("Question 1 was left out: Claude sees the last 12 messages only.");
-  await expect(saw.getByRole("button", { name: "Go to question 1" })).toBeVisible();
+  // Long chats (13 Dec): short questions fit the ~8,000-token window, so none is left out (long ones: running-notes.spec).
+  await expect(saw).toContainText("Questions 1 to 7 and their answers.");
+  await expect(saw).not.toContainText("left out");
 });
 
 test("What Claude saw in a side chat lists each level; after bringing back, the next main answer lists the note", async ({ page }) => {

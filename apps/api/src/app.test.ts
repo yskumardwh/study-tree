@@ -122,6 +122,7 @@ describe("POST /api/threads/:id/messages", () => {
         throw new Error("network down");
       },
       keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      foldNote: async () => ({ gist: "", points: [], exact: [], open: [], model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
@@ -147,6 +148,7 @@ describe("POST /api/threads/:id/messages", () => {
         throw new AnswerRefusedError("Claude declined to answer this. Try asking it another way.");
       },
       keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      foldNote: async () => ({ gist: "", points: [], exact: [], open: [], model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],
@@ -194,7 +196,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(10); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings
+    expect(res.rows[0]?.n).toBe(11); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings; 11: running notes
   });
 
   it("titles long questions to 60 characters", () => {
@@ -386,7 +388,7 @@ why fake?`);
     await app.inject({ method: "POST", url: `/api/threads/${mainThread.id}/messages`, payload: { content: "next question" } });
     expect(provider.seen.at(-1)!.system).toContain('About "Fake": It means the second thing.');
     const answer = (await store.listMessages(mainThread.id)).at(-1)!;
-    expect(answer.contextInfo).toMatchObject({ broughtNoteIds: [brought[0].id], levels: [], window: 12 });
+    expect(answer.contextInfo).toMatchObject({ broughtNoteIds: [brought[0].id], levels: [], budget: 8000 });
     expect(answer.contextInfo!.messageIds).toEqual(messages.map((m) => m.id));
 
     // If the side chat is ever gone, the note stays, without its link.
@@ -407,7 +409,7 @@ why fake?`);
     const innerAnswer = (await store.listMessages(inner.id)).at(-1)!;
     expect(innerAnswer.contextInfo!.levels.map((l) => l.threadId)).toEqual([mainThread.id, outer.id]);
     expect(innerAnswer.contextInfo!.levels[0]!.messageIds).toEqual([messages[0]!.id, messages[1]!.id]);
-    expect(innerAnswer.contextInfo!.window).toBe(12);
+    expect(innerAnswer.contextInfo!.budget).toBe(8000);
 
     const note = (await app.inject({ method: "PUT", url: `/api/threads/${inner.id}/bring-back`, payload: { body: "Deeper lesson." } })).json().note;
     expect(note.messageId).toBe(outerAnswer.id);
@@ -479,6 +481,7 @@ describe("try again (fix 5)", () => {
         throw new Error("no credits");
       },
       keyPoints: async () => ({ gist: "", points: [], exact: [], open: [], topic: "", model: null, inputTokens: null, outputTokens: null }),
+      foldNote: async () => ({ gist: "", points: [], exact: [], open: [], model: null, inputTokens: null, outputTokens: null }),
       nameChat: async () => ({ title: "x", emoji: "x" }),
       quiz: async () => [],
       checkQuiz: async () => [],

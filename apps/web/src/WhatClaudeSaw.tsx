@@ -50,7 +50,12 @@ export function WhatClaudeSaw(props: {
   const asked = [...before].reverse().find((m) => m.role === "user");
   const earlier = before.filter((m) => m.role === "user" && m.id !== asked?.id);
   const included = earlier.filter((m) => sent.has(m.id)).map((m) => nums.get(m.id)!);
-  const leftOut = earlier.filter((m) => !sent.has(m.id));
+  // Long chats (13 Dec): earlier questions in the running note are not "left out"; they reach Claude as notes.
+  const covers = info.runningNote?.coversQuestions ?? 0;
+  const notSent = earlier.filter((m) => !sent.has(m.id));
+  const inNotes = notSent.filter((m) => nums.get(m.id)! <= covers);
+  const leftOut = notSent.filter((m) => nums.get(m.id)! > covers);
+  const looked = info.lookups ?? [];
   const mainNums = questionNumbers(props.mainMessages);
   const brought = info.broughtNoteIds.map((id) => props.notes.find((n) => n.id === id)).filter((n): n is Note => Boolean(n));
   const tokens = props.answer.inputTokens !== null && props.answer.outputTokens !== null
@@ -100,10 +105,21 @@ export function WhatClaudeSaw(props: {
             : included.length === 0
               ? "None of the earlier questions."
               : `${questionsText(included)} and ${included.length === 1 ? "its answer" : "their answers"}.`}
+          {inNotes.length > 0 && (
+            <span className="saw-notes">
+              {questionsText(inNotes.map((m) => nums.get(m.id)!))}: in the notes so far (not word for word), with a list
+              of the questions.
+            </span>
+          )}
+          {looked.length > 0 && (
+            <span className="saw-looked">
+              Claude looked back at {questionsText(looked).replace(/^Q/, "q")} and read {looked.length === 1 ? "its" : "their"} full answer{looked.length === 1 ? "" : "s"}.
+            </span>
+          )}
           {leftOut.length > 0 && (
             <span className="saw-left-out">
               {questionsText(leftOut.map((m) => nums.get(m.id)!))} {leftOut.length === 1 ? "was" : "were"} left out: Claude sees
-              the last {info.window} messages only.{" "}
+              {info.budget ? ` the recent messages only (about ${info.budget.toLocaleString()} tokens).` : ` the last ${info.window} messages only.`}{" "}
               {props.onGoTo && (
                 <button type="button" onClick={() => props.onGoTo?.(leftOut[0]!.id)}>
                   Go to question {nums.get(leftOut[0]!.id)}

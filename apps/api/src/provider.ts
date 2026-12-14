@@ -13,6 +13,42 @@ export interface ChatTurn {
 export interface ChatContext {
   system: string;
   turns: ChatTurn[];
+  /** Long chats (13 Dec): Claude may open earlier questions (the index lists them). */
+  lookup?: Lookup;
+}
+
+/** Long chats: the "open an earlier question" tool, run by the app. */
+export interface Lookup {
+  /** Question numbers that can be opened. */
+  questions: number[];
+  /** At most this many per answer. */
+  max: number;
+  /** The question, its answer and its side chats' notes, as text. */
+  open(question: number): Promise<string>;
+}
+
+/** Long chats: a signal in the answer stream (not text): Claude is opening an earlier question. */
+export interface LookingBack {
+  lookup: number;
+}
+
+/** Long chats: what a fold gets: the note so far (maybe edited by you) and the messages to fold into it. */
+export interface FoldInput {
+  previous: { gist: string; points: string[]; exact: string[]; open: string[]; edited: boolean } | null;
+  turns: ChatTurn[];
+  /** Question numbers the new messages cover. */
+  from: number;
+  to: number;
+}
+
+export interface FoldResult {
+  gist: string;
+  points: string[];
+  exact: string[];
+  open: string[];
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
 }
 
 export interface AnswerResult {
@@ -96,7 +132,9 @@ export interface ChatProvider {
   readonly name: ProviderName;
   readonly model: string | null;
   /** Yields text pieces as they arrive; returns token usage when finished. */
-  streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult>;
+  streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult>;
+  /** Long chats (13 Dec): fold messages that left the window into the running note (one small call). */
+  foldNote(input: FoldInput): Promise<FoldResult>;
   keyPoints(input: KeyPointsInput): Promise<KeyPointsResult>;
   /** B: three short questions on the branch (one small call). */
   quiz(input: QuizInput): Promise<string[]>;
@@ -118,14 +156,35 @@ export class FakeProvider implements ChatProvider {
 
   constructor(private readonly delayMs = 0) {}
 
-  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string, AnswerResult> {
+  async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack, AnswerResult> {
     const last = context.turns.at(-1)?.content ?? "";
+    // Long chats test hooks: "[lookup:N]" opens question N; "[lookup-many]" tries to open 5 (only MAX are allowed);
+    // "[saw-notes]" says whether the running note reached Claude.
+    let looked = "";
+    const wanted = /\[lookup:(\d+)\]/.exec(last) ? [Number(/\[lookup:(\d+)\]/.exec(last)![1])] : last.includes("[lookup-many]") ? [1, 2, 3, 4, 5] : [];
+    if (wanted.length && context.lookup) {
+      let used = 0;
+      for (const n of wanted) {
+        if (used >= context.lookup.max) {
+          looked += " (no more lookups)";
+          break;
+        }
+        used += 1;
+        yield { lookup: n };
+        const text = await context.lookup.open(n);
+        looked += ` [opened Q${n}: ${text.replace(/\s+/g, " ").slice(0, 80)}]`;
+      }
+    }
+    if (last.includes("[saw-notes]")) {
+      const m = /covers? questions 1 to (\d+)/.exec(context.system);
+      looked += m ? ` [notes cover 1 to ${m[1]}]` : " [no notes]";
+    }
     // Test hook: a question containing "[fail-once]" fails the first time, like a network or credit error.
     if (last.includes("[fail-once]") && !this.failedOnce.has(last)) {
       this.failedOnce.add(last);
       throw new ShownError("Fake failure (fail-once). Try again.");
     }
-    const words = `Fake answer to: ${last}${fakeExtras(last)}`.split(" ");
+    const words = `Fake answer to: ${last}${looked}${fakeExtras(last)}`.split(" ");
     for (const [i, word] of words.entries()) {
       if (signal.aborted) break;
       if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
@@ -165,6 +224,27 @@ export class FakeProvider implements ChatProvider {
       exact: [input.quote.trim(), ...(input.turns.some((t) => t.role === "user" && t.content.includes("[exact-miss]")) ? ["Made-up value 42"] : [])],
       open: ["Fake open question?"],
       topic,
+      model: null, inputTokens: null, outputTokens: null,
+    };
+  }
+
+  /**
+   * Long chats: a running note made by code. Test hooks in the folded questions: "[fold-fail]" fails;
+   * "[fold-miss]" adds an exact value that isn't in the chat; "[exact:X]" adds X as an exact value.
+   */
+  async foldNote(input: FoldInput): Promise<FoldResult> {
+    const asked = input.turns.filter((t) => t.role === "user").map((t) => t.content);
+    if (asked.some((q) => q.includes("[fold-fail]"))) throw new ShownError("Fake fold failure.");
+    const exact = [
+      ...(input.previous?.exact ?? []),
+      ...asked.flatMap((q) => [...q.matchAll(/\[exact:([^\]]+)\]/g)].map((m) => m[1]!)),
+      ...(asked.some((q) => q.includes("[fold-miss]")) ? ["Invented 99"] : []),
+    ];
+    return {
+      gist: `Fake running note covering questions 1 to ${input.to}.`,
+      points: [...(input.previous?.points ?? []), ...asked.map((q, i) => `Q${input.from + i}: ${q.replace(/\s+/g, " ").slice(0, 60)}`)].slice(-20),
+      exact,
+      open: input.previous?.open ?? [],
       model: null, inputTokens: null, outputTokens: null,
     };
   }
