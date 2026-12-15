@@ -5514,6 +5514,13 @@ nav {
   display: block;
 }
 
+/* While the answer is still arriving, the options wait (15 Dec bug fix). */
+.tb-wait {
+  margin: 8px 0 0;
+  font: var(--size-s) / 1.4 var(--font-ui);
+  color: var(--ink-soft);
+}
+
 .tb-check-foot {
   display: flex;
   gap: 14px;

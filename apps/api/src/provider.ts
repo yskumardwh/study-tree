@@ -403,6 +403,10 @@ function fakeExtras(question: string): string {
   if (question.includes("[check]") || question.includes("Give me one check question")) {
     parts.push([`${FENCE}check`, "Which step finds the best chunks?", "A) Split", "B) Compare", "C) Answer", "Answer: B", "Why: Comparing scores each chunk against the question.", FENCE].join("\n"));
   }
+  if (question.includes("[slow-tail]")) {
+    // 15 Dec: words after a block keep the answer arriving for about a second, so tests can act in that moment.
+    parts.push(`Still writing.${" more".repeat(40)}`);
+  }
   if (question.includes("[bad-check]")) {
     parts.push([`${FENCE}check`, "Which step finds the best chunks?", "A) Split", "B) Compare", FENCE].join("\n"));
   }

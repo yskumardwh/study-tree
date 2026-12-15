@@ -75,7 +75,7 @@ test("B4: Check yourself is answered in place; nothing goes into the chat; highl
   await newChat(page);
   await ask(page, `test me [check] [offer] ${Date.now()}`);
   const main = page.getByRole("main");
-  // The answer is saved (its tools show) before you tap; the card starts fresh when the answer is drawn again.
+  // The answer is saved (its tools show) before you tap. (Until then the options wait: see the 15 Dec test below.)
   await expect(main.getByRole("group", { name: "Answer tools" }).getByRole("button", { name: "Check me" })).toBeVisible();
   const card = main.getByRole("group", { name: "Check yourself" });
   await expect(card).toContainText("Which step finds the best chunks?");
@@ -100,6 +100,27 @@ test("B4: Check yourself is answered in place; nothing goes into the chat; highl
   await panel.getByRole("button", { name: "Close branch" }).click();
   await page.reload();
   await expect.poll(() => markedTexts(page)).toEqual(["word-counting"]);
+});
+
+test("B4 (15 Dec bug): while the answer is still arriving, Check yourself waits; the choice then stays", async ({ page }) => {
+  await newChat(page);
+  const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Your message" }).fill(`quiz [check] [slow-tail] ${Date.now()}`);
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  // The card is drawn before the answer ends: its options wait, and say why.
+  const live = main.locator('article[aria-busy="true"]').getByRole("group", { name: "Check yourself" });
+  await expect(live).toBeVisible();
+  await expect(live.getByRole("button", { name: "B Compare" })).toBeDisabled();
+  await expect(live).toContainText("You can answer when the reply has finished.");
+
+  // Once saved, you can answer, and the choice stays.
+  await expect(main.getByRole("group", { name: "Answer tools" }).getByRole("button", { name: "Check me" })).toBeVisible();
+  const card = main.getByRole("group", { name: "Check yourself" });
+  await expect(card).not.toContainText("You can answer when the reply has finished.");
+  await card.getByRole("button", { name: "B Compare" }).click();
+  await expect(card.locator(".tb-why")).toHaveText("Right. Comparing scores each chunk against the question.");
+  await page.waitForTimeout(1500); // chat naming and list refresh happen in this time
+  await expect(card.getByRole("button", { name: "B Compare" })).toHaveClass(/right/);
 });
 
 test("B4: a check block without its answer shows as text; B3: Check me asks for one", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { parsePicture, PictureBlock } from "./Picture.tsx";
@@ -18,6 +18,12 @@ const LABEL: Record<Exclude<BlockKind, "check" | "steps" | "picture">, string> =
   example: "Example",
   watchout: "Watch out",
 };
+
+/**
+ * True inside an answer that is still arriving. When it finishes, the saved answer is drawn in its place, so a
+ * choice made in a Check yourself card before then would be lost (15 Dec bug). Cards wait until the answer is saved.
+ */
+export const LiveAnswer = createContext(false);
 
 function Inner(props: { text: string }) {
   return <Markdown remarkPlugins={[remarkGfm]}>{props.text}</Markdown>;
@@ -76,6 +82,7 @@ export function parseCheck(source: string): Check | null {
 
 function CheckCard({ check }: { check: Check }) {
   const [picked, setPicked] = useState<string | null>(null);
+  const live = useContext(LiveAnswer);
   const [canAsk, setCanAsk] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const questionRef = useRef<HTMLParagraphElement | null>(null);
@@ -107,7 +114,7 @@ function CheckCard({ check }: { check: Check }) {
               type="button"
               className={`tb-opt${state}`}
               aria-pressed={picked === o.letter}
-              disabled={picked !== null}
+              disabled={picked !== null || live}
               onClick={() => setPicked(o.letter)}
             >
               <b data-no-anchor="">{o.letter}</b>
@@ -116,6 +123,7 @@ function CheckCard({ check }: { check: Check }) {
           );
         })}
       </div>
+      {live && <p className="tb-wait" data-no-anchor="">You can answer when the reply has finished.</p>}
       {/* Always in the page (hidden until you answer), so highlights after it never move. */}
       <p className="tb-why" aria-live="polite">
         <b data-no-anchor="">{picked === null ? "" : right ? "Right. " : `Not quite: ${check.answer} is right. `}</b>

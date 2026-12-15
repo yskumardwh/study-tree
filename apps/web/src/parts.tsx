@@ -4,6 +4,7 @@ import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
+import { LiveAnswer } from "./TeachingBlocks.tsx";
 
 /** Web search: "example.com" from a page address. */
 function siteOf(url: string): string {
@@ -595,7 +596,11 @@ export function MessageList(props: {
                 ))}
               </p>
             )}
-            {props.streaming ? <AnswerText text={props.streaming} drawDiagrams={false} /> : <p className="muted">Thinking…</p>}
+            {props.streaming ? (
+              <LiveAnswer.Provider value={true}>
+                <AnswerText text={props.streaming} drawDiagrams={false} />
+              </LiveAnswer.Provider>
+            ) : <p className="muted">Thinking…</p>}
           </div>
         </article>
       )}
