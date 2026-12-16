@@ -8552,3 +8552,251 @@ nav {
   white-space: nowrap;
   color: var(--muted);
 }
+
+/* ---------- Syllabus and topics (phase 1a slice 2, 16 Dec) ---------- */
+.syl {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--paper);
+}
+
+.syl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.syl-head h3,
+.lib-books-head,
+.syl-editor h3 {
+  margin: 0;
+  font: 700 var(--size-body) var(--font-ui);
+  color: var(--ink);
+}
+
+.syl-head .t-sub {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.lib-books-head {
+  margin-top: 6px;
+}
+
+.syl .t-ask,
+.syl .t-said,
+.syl .lib-error {
+  margin: 10px 0 0;
+}
+
+.syl-unit h4 {
+  margin: 12px 0 4px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+}
+
+.syl-topics {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.syl-topic {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.syl-topic:last-child {
+  border-bottom: 0;
+}
+
+.syl-topic-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.syl-title {
+  flex: 1;
+  font-size: var(--size-body);
+  color: var(--ink);
+}
+
+.syl-status {
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font: 600 11px var(--font-ui);
+  white-space: nowrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.syl-status.taught,
+.syl-status.checked,
+.syl-status.revised {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+  color: var(--teal-ink);
+}
+
+.syl-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 3px;
+  font-size: var(--size-s);
+}
+
+.syl-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--teal-ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+a.syl-page:hover {
+  border-color: var(--teal);
+}
+
+.syl-page.yours {
+  border-style: dashed;
+  border-color: var(--teal);
+}
+
+.syl-page button {
+  padding: 0 2px !important;
+  border: 0 !important;
+  background: none !important;
+  line-height: 1;
+}
+
+.syl-none {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.library-page button.syl-fix {
+  padding: 0 8px;
+  border-style: dashed;
+  font-weight: 400;
+}
+
+.syl-edit-pages {
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+  border-radius: var(--r-s);
+  background: var(--teal-soft);
+}
+
+.syl-edit-pages .lib-open {
+  margin-top: 6px;
+}
+
+.syl-edit-pages select {
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  font: var(--size-m) var(--font-ui);
+}
+
+.syl-edit-pages .lib-buttons {
+  margin-top: 8px;
+}
+
+.syl-form {
+  max-width: none;
+}
+
+.syl-form textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  background: var(--paper);
+  font: var(--size-m) / 1.5 var(--font-code);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.syl-form > .t-sub {
+  margin: 0;
+}
+
+.syl-editor {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--teal);
+  border-radius: var(--r-s);
+  background: var(--card);
+}
+
+.syl-editor > .t-sub {
+  margin: 2px 0 8px;
+}
+
+.syl-editor ol {
+  margin: 0 0 10px;
+  padding-left: 24px;
+}
+
+.syl-editor li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.syl-editor input {
+  flex: 1 1 260px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  font: var(--size-m) var(--font-ui);
+  color: var(--ink);
+}
+
+.syl-editor input.syl-unit-input {
+  flex: 0 1 150px;
+  color: var(--muted);
+}
+
+.syl-row-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.syl-editor .syl-row-buttons button {
+  padding: 2px 8px;
+  font-weight: 400;
+}
+
+.t-syllabus {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+}
+
+.t-syllabus h2 {
+  margin: 0 0 4px;
+  font: 700 var(--size-body) var(--font-ui);
+}
+
+.t-syllabus ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: var(--size-m);
+  color: var(--ink-soft);
+}

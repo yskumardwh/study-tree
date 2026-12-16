@@ -535,6 +535,35 @@ export const Material = z.object({
   createdAt: z.string(),
 });
 export type Material = z.infer<typeof Material>;
+/** Phase 1a slice 2 (16 Dec): a syllabus topic, and the pages that teach it. */
+export const TopicStatus = z.enum(["not_started", "taught", "checked", "revised"]);
+export type TopicStatus = z.infer<typeof TopicStatus>;
+export const TopicPage = z.object({
+  materialId: z.string(),
+  pdfPage: z.number().int(),
+  printedPage: z.number().int().nullable(),
+  /** ai: linked by Claude; you: added by you (a new linking run keeps it). */
+  source: z.enum(["ai", "you"]),
+});
+export type TopicPage = z.infer<typeof TopicPage>;
+export const SyllabusTopic = z.object({
+  id: z.string(),
+  unit: z.string().nullable(),
+  title: z.string(),
+  source: z.enum(["ai", "you"]),
+  status: TopicStatus,
+  pages: z.array(TopicPage),
+});
+export type SyllabusTopic = z.infer<typeof SyllabusTopic>;
+/** What a Claude call cost: the model and its tokens. model is null for fake answers. */
+export const CallUsage = z.object({
+  model: z.string().nullable(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+  at: z.string(),
+});
+export type CallUsage = z.infer<typeof CallUsage>;
+
 export const Subject = z.object({
   id: z.string(),
   name: z.string(),
@@ -545,6 +574,11 @@ export const Subject = z.object({
   numericals: z.boolean(),
   createdAt: z.string(),
   materials: z.array(Material),
+  /** Phase 1a slice 2 (16 Dec): the syllabus as topics, in order, and what making and linking them cost. */
+  hasSyllabus: z.boolean(),
+  topics: z.array(SyllabusTopic),
+  syllabusUsage: CallUsage.nullable(),
+  linkUsage: CallUsage.nullable(),
 });
 export type Subject = z.infer<typeof Subject>;
 export const LibraryResponse = z.object({ subjects: z.array(Subject) });
@@ -585,3 +619,32 @@ export const PageNumbersBody = z.object({
   printedPage: z.number().int().min(1).max(100000),
 });
 export type PageNumbersBody = z.infer<typeof PageNumbersBody>;
+
+/** Phase 1a slice 2 (16 Dec): the syllabus text, pasted or taken from a PDF. */
+export const SYLLABUS_MAX = 30_000;
+export const SyllabusBody = z.object({ text: z.string().trim().min(1).max(SYLLABUS_MAX) });
+export type SyllabusBody = z.infer<typeof SyllabusBody>;
+export const SyllabusTextResponse = z.object({ text: z.string() });
+export type SyllabusTextResponse = z.infer<typeof SyllabusTextResponse>;
+/**
+ * Your edited topic list, in order. A topic with an id keeps its pages; one without is new. from: topics whose pages
+ * this one also takes (merging two topics, or splitting one). Topics left out are removed.
+ */
+export const TopicsBody = z.object({
+  topics: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        unit: z.string().trim().max(120).nullable(),
+        title: z.string().trim().min(1).max(160),
+        from: z.array(z.string()).max(20).optional(),
+      }),
+    )
+    .max(300),
+});
+export type TopicsBody = z.infer<typeof TopicsBody>;
+/** The pages you choose for a topic, in order. */
+export const TopicPagesBody = z.object({
+  pages: z.array(z.object({ materialId: z.string(), pdfPage: z.number().int().min(1) })).max(40),
+});
+export type TopicPagesBody = z.infer<typeof TopicPagesBody>;

@@ -1,9 +1,9 @@
-import { existsSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.ts";
 import { openDb, type Db } from "./db.ts";
-import { Library, materialDirFrom, SCANNED_MESSAGE, STOPPED_MESSAGE } from "./library.ts";
+import { Library, LINK_BATCH, materialDirFrom, pageDigest, SCANNED_MESSAGE, STOPPED_MESSAGE } from "./library.ts";
 import { findPageOffset, isPracticePage, pageNumberCandidates, splitPages } from "./material.ts";
 import { FakeProvider } from "./provider.ts";
 import { Store } from "./store.ts";
@@ -211,5 +211,190 @@ describe("page numbers, the viewer and removing books", () => {
 
   it("only ids the app made become file paths", () => {
     expect(() => library.fileOf("../../secrets")).toThrow();
+  });
+});
+
+/** Phase 1a slice 2 (16 Dec): syllabus to topics, and topics to pages. The fake provider is free and the same every run. */
+const SYLLABUS = [
+  "Unit 1 The heart",
+  "1. Cardiac muscle and intercalated discs",
+  "2. Sinoatrial node and pacemaker",
+  "3. Stroke volume",
+  "Unit 2 Blood vessels",
+  "4. Capillary exchange",
+].join("\n");
+
+async function withSyllabus(name = "Physiology") {
+  const s = await subject(name);
+  const res = await app.inject({ method: "POST", url: `/api/subjects/${s.id}/syllabus`, payload: { text: SYLLABUS } });
+  expect(res.statusCode).toBe(200);
+  return res.json().subject as { id: string; topics: { id: string; title: string; unit: string | null; source: string; status: string; pages: { pdfPage: number; printedPage: number | null; source: string; materialId: string }[] }[] };
+}
+const titles = (s: { topics: { title: string }[] }) => s.topics.map((t) => t.title);
+const pagesOf = (s: { topics: { title: string; pages: { pdfPage: number }[] }[] }, title: string) =>
+  s.topics.find((t) => t.title === title)!.pages.map((p) => p.pdfPage);
+
+describe("syllabus to topics", () => {
+  it("turns the syllabus into topics under their units, all not started, and keeps the text", async () => {
+    const s = await withSyllabus();
+    expect(s.topics.map((t) => [t.unit, t.title])).toEqual([
+      ["Unit 1 The heart", "Cardiac muscle and intercalated discs"],
+      ["Unit 1 The heart", "Sinoatrial node and pacemaker"],
+      ["Unit 1 The heart", "Stroke volume"],
+      ["Unit 2 Blood vessels", "Capillary exchange"],
+    ]);
+    expect(s.topics.every((t) => t.status === "not_started" && t.source === "ai")).toBe(true);
+    expect(s).toMatchObject({ hasSyllabus: true, syllabusUsage: { model: null, inputTokens: 0, outputTokens: 0 } });
+    expect((await app.inject({ method: "GET", url: `/api/subjects/${s.id}/syllabus` })).json().text).toBe(SYLLABUS);
+  });
+
+  it("a failed call says so and leaves the topics as they were", async () => {
+    const s = await withSyllabus();
+    const res = await app.inject({ method: "POST", url: `/api/subjects/${s.id}/syllabus`, payload: { text: "Topic A [syllabus-fails]" } });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toMatch(/Couldn't make topics/);
+    expect(titles((await app.inject({ method: "GET", url: "/api/library" })).json().subjects[0])).toHaveLength(4);
+  });
+
+  it("refuses an empty syllabus, and a subject that is not there", async () => {
+    const s = await subject();
+    expect((await app.inject({ method: "POST", url: `/api/subjects/${s.id}/syllabus`, payload: { text: "  " } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/subjects/missing/syllabus", payload: { text: "A" } })).statusCode).toBe(404);
+  });
+
+  it("reads a syllabus PDF into text for you to check, and keeps no file; a scan is refused", async () => {
+    const pdf = makePdf([
+      ["Physiology syllabus for first year students", "Unit 1 Blood and its composition"],
+      ["Haemoglobin and its functions", "Blood groups and transfusion"],
+    ]);
+    const res = await app.inject({ method: "POST", url: "/api/syllabus/read-pdf", headers: { "content-type": "application/pdf" }, payload: pdf });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().text).toContain("Blood groups");
+    expect(existsSync(join(library.dir, "tmp")) ? readdirSync(join(library.dir, "tmp")) : []).toEqual([]);
+    const scan = await app.inject({ method: "POST", url: "/api/syllabus/read-pdf", headers: { "content-type": "application/pdf" }, payload: makePdf([[], []]) });
+    expect(scan.statusCode).toBe(400);
+    expect(scan.json().error).toMatch(/looks like a scan/);
+  });
+});
+
+describe("editing topics", () => {
+  it("renames (it becomes yours), reorders, adds and removes topics", async () => {
+    const s = await withSyllabus();
+    const [a, b, c, d] = s.topics;
+    const res = await app.inject({
+      method: "PUT", url: `/api/subjects/${s.id}/topics`,
+      payload: { topics: [
+        { id: b!.id, unit: b!.unit, title: b!.title },
+        { id: a!.id, unit: a!.unit, title: "Cardiac muscle" },
+        { unit: "Unit 1 The heart", title: "Heart sounds" },
+        { id: d!.id, unit: d!.unit, title: d!.title },
+      ] },
+    });
+    const after = res.json().subject;
+    expect(titles(after)).toEqual(["Sinoatrial node and pacemaker", "Cardiac muscle", "Heart sounds", "Capillary exchange"]);
+    expect(after.topics.map((t: { source: string }) => t.source)).toEqual(["ai", "you", "you", "ai"]);
+    expect(after.topics.map((t: { id: string }) => t.id)).not.toContain(c!.id);
+  });
+
+  it("merging two topics keeps both topics' pages", async () => {
+    const s = await withSyllabus();
+    await addAndRead(s.id, sampleBook());
+    const linked = (await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` })).json().subject;
+    const [a, b, , d] = linked.topics;
+    const res = await app.inject({
+      method: "PUT", url: `/api/subjects/${s.id}/topics`,
+      payload: { topics: [{ id: a.id, unit: a.unit, title: "The heart's muscle and pacemaker", from: [b.id] }, { id: d.id, unit: d.unit, title: d.title }] },
+    });
+    const merged = res.json().subject.topics[0];
+    const both = [...new Set([...pagesOf(linked, a.title), ...pagesOf(linked, b.title)])].sort();
+    expect(both.length).toBeGreaterThan(1);
+    expect(merged.pages.map((p: { pdfPage: number }) => p.pdfPage).sort()).toEqual(both);
+  });
+
+  it("refuses a topic without a name", async () => {
+    const s = await withSyllabus();
+    const res = await app.inject({ method: "PUT", url: `/api/subjects/${s.id}/topics`, payload: { topics: [{ unit: null, title: " " }] } });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("topics to pages", () => {
+  it("needs topics and a book that has been read", async () => {
+    const s = await subject();
+    expect((await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` })).statusCode).toBe(400);
+    const t = await withSyllabus("Second");
+    expect((await app.inject({ method: "POST", url: `/api/subjects/${t.id}/link` })).statusCode).toBe(400);
+  });
+
+  it("links each topic to the pages that teach it, with the book's page numbers, never to practice pages", async () => {
+    const s = await withSyllabus();
+    await addAndRead(s.id, sampleBook());
+    const res = await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` });
+    expect(res.statusCode).toBe(200);
+    const linked = res.json().subject;
+    expect(pagesOf(linked, "Cardiac muscle and intercalated discs")).toEqual([4, 7]);
+    expect(pagesOf(linked, "Sinoatrial node and pacemaker")).toEqual([5]); // PDF page 8, the review questions, is left out
+    expect(pagesOf(linked, "Stroke volume")).toEqual([6, 7]);
+    expect(pagesOf(linked, "Capillary exchange")).toEqual([]);
+    expect(linked.topics[2].pages[0]).toMatchObject({ pdfPage: 6, printedPage: 4, source: "ai" });
+    expect(linked.linkUsage).toMatchObject({ model: null, inputTokens: 0 });
+  });
+
+  it("your own pages for a topic stay when topics are linked again", async () => {
+    const s = await withSyllabus();
+    const { material } = await addAndRead(s.id, sampleBook());
+    await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` });
+    const lib = (await app.inject({ method: "GET", url: "/api/library" })).json().subjects[0];
+    const capillary = lib.topics[3];
+    const set = await app.inject({ method: "PUT", url: `/api/topics/${capillary.id}/pages`, payload: { pages: [{ materialId: material.id, pdfPage: 3 }] } });
+    expect(pagesOf(set.json().subject, "Capillary exchange")).toEqual([3]);
+    const again = (await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` })).json().subject;
+    expect(again.topics[3].pages).toEqual([{ materialId: material.id, pdfPage: 3, printedPage: 1, source: "you" }]);
+  });
+
+  it("refuses a page that is not in the subject's books", async () => {
+    const s = await withSyllabus();
+    await addAndRead(s.id, sampleBook());
+    const other = await subject("Other");
+    const { material: elsewhere } = await addAndRead(other.id, sampleBook(), "file=Other.pdf");
+    const topic = (await app.inject({ method: "GET", url: "/api/library" })).json().subjects[0].topics[0];
+    const res = await app.inject({ method: "PUT", url: `/api/topics/${topic.id}/pages`, payload: { pages: [{ materialId: elsewhere.id, pdfPage: 3 }] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("PDF page 3 is not in this subject's books.");
+  });
+
+  it("removing a book removes its pages from the topics", async () => {
+    const s = await withSyllabus();
+    const { material } = await addAndRead(s.id, sampleBook());
+    await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` });
+    await app.inject({ method: "DELETE", url: `/api/materials/${material.id}` });
+    const after = (await app.inject({ method: "GET", url: "/api/library" })).json().subjects[0];
+    expect(after.topics.every((t: { pages: unknown[] }) => t.pages.length === 0)).toBe(true);
+  });
+
+  it("a long book is sent in batches of pages, each a small call", async () => {
+    const calls: number[] = [];
+    const fake = new FakeProvider();
+    const counting = Object.assign(Object.create(fake) as FakeProvider, {
+      linkTopics: (input: Parameters<FakeProvider["linkTopics"]>[0]) => {
+        calls.push(input.pages.length);
+        return fake.linkTopics(input);
+      },
+    });
+    await app.close();
+    app = buildApp({ provider: counting, store: new Store(db), library });
+    const s = await withSyllabus();
+    const pages = Array.from({ length: LINK_BATCH + 10 }, (_, i) => [`${i + 1}`, `Cardiac muscle contracts as one unit, page ${i + 1}`]);
+    await addAndRead(s.id, makePdf(pages));
+    await app.inject({ method: "POST", url: `/api/subjects/${s.id}/link` });
+    expect(calls).toEqual([LINK_BATCH, 10]);
+  });
+
+  it("a page summary keeps the headings and the start of the text, and stays short", () => {
+    const digest = pageDigest("806\n19 • The Heart\nCardiac Cycle\nThe cardiac cycle is the period from the start of one beat to the next.\n" + "x ".repeat(500));
+    expect(digest).toContain("Cardiac Cycle");
+    expect(digest).toContain("The cardiac cycle is the period");
+    expect(digest).not.toMatch(/^806/);
+    expect(digest.length).toBeLessThanOrEqual(480);
   });
 });

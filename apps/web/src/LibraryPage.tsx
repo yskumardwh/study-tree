@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExamKind, Material, MaterialPage, Subject } from "@study-tree/contracts";
 import { api, bookPageUrl, uploadBook } from "./api.ts";
+import { SyllabusPanel } from "./SyllabusPanel.tsx";
 
 /**
  * Phase 1a slice 1 (16 Dec): your subjects and the books for each. A book is read into pages once, on this computer.
@@ -205,6 +206,8 @@ function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void> }
         </div>
       </header>
       {error && <p className="lib-error" role="alert">{error}</p>}
+      <SyllabusPanel subject={s} onChanged={props.onChanged} />
+      <h3 className="lib-books-head">Books</h3>
       {s.materials.length === 0 && !addingBook && <p className="t-empty">No books yet.</p>}
       <ul className="lib-books">
         {s.materials.map((m) => (
@@ -330,7 +333,7 @@ export function bookStatusText(m: Material): string {
   const numbers =
     m.pageOffset === null || m.firstPdfPage === null
       ? " The book's own page numbers were not found: references will use PDF page numbers until you set them."
-      : ` PDF page ${m.firstPdfPage} is the book's page ${m.firstPdfPage + m.pageOffset}${m.offsetSource === "you" ? " (set by you)" : ""}.`;
+      : ` PDF page ${firstNumbered(m)} is the book's page ${firstNumbered(m) + m.pageOffset}${m.offsetSource === "you" ? " (set by you)" : ""}.`;
   const practice = m.practicePages > 0 ? ` ${pagesText(m.practicePages)} of review questions and key terms ${m.practicePages === 1 ? "is" : "are"} kept apart from the teaching pages.` : "";
   return `${pagesText(m.pageCount)} read${range}.${numbers}${practice}`;
 }
@@ -425,10 +428,16 @@ function BookRow(props: { material: Material; onChanged: () => Promise<void> }) 
   );
 }
 
+/** The first page read that has a book page number: front matter before the book's page 1 has none. */
+function firstNumbered(m: Material): number {
+  const first = m.firstPdfPage ?? 1;
+  return m.pageOffset === null ? first : Math.min(Math.max(first, 1 - m.pageOffset), m.lastPdfPage ?? first);
+}
+
 function PageNumbersForm(props: { material: Material; onDone: () => Promise<void> }) {
   const m = props.material;
-  const [pdf, setPdf] = useState(String(m.firstPdfPage ?? 1));
-  const [printed, setPrinted] = useState(m.pageOffset !== null && m.firstPdfPage !== null ? String(m.firstPdfPage + m.pageOffset) : "");
+  const [pdf, setPdf] = useState(String(firstNumbered(m)));
+  const [printed, setPrinted] = useState(m.pageOffset !== null ? String(firstNumbered(m) + m.pageOffset) : "");
   const [error, setError] = useState<string | null>(null);
   return (
     <form

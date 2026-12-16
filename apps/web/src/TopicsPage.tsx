@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { branchName, type Conversation, type RevisionItem } from "@study-tree/contracts";
+import { useEffect, useMemo, useState } from "react";
+import { branchName, type Conversation, type RevisionItem, type Subject } from "@study-tree/contracts";
+import { api } from "./api.ts";
 import { isDue } from "./RevisionPage.tsx";
 import { dollarsOf, dollarsText } from "./cost.ts";
 import { SaveMenu } from "./SaveMenu.tsx";
@@ -79,8 +80,19 @@ export function TopicsPage(props: {
   onSuggest: () => Promise<{ named: number; failed: number }>;
   onRevise: (topic: string) => void;
   onCards: (topic: string, items: RevisionItem[]) => void;
+  /** Phase 1a slice 2 (16 Dec): opens My books, where the syllabus topics are. */
+  onOpenBooks?: () => void;
 }) {
   const [sort, setSort] = useState<"recent" | "most" | "az">("recent");
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.library().then((r) => live && setSubjects(r.subjects), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const withTopics = subjects.filter((x) => x.topics.length > 0);
   const [dueOnly, setDueOnly] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -157,6 +169,24 @@ export function TopicsPage(props: {
         <h1>Topics</h1>
         <p>Everything you've studied, by topic. Opening this page makes no Claude calls.</p>
       </header>
+      {withTopics.length > 0 && (
+        <section className="t-syllabus" aria-label="From your syllabus">
+          <h2>From your syllabus</h2>
+          <ul>
+            {withTopics.map((x) => {
+              const notStarted = x.topics.filter((t) => t.status === "not_started").length;
+              return (
+                <li key={x.id}>
+                  <strong>{x.name}</strong>: {x.topics.length} {x.topics.length === 1 ? "topic" : "topics"}, {notStarted} not started
+                </li>
+              );
+            })}
+          </ul>
+          {props.onOpenBooks && (
+            <button type="button" className="t-chip" onClick={props.onOpenBooks}>Open My books</button>
+          )}
+        </section>
+      )}
       <div className="t-controls">
         <span className="t-seg" role="group" aria-label="Sort">
           <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>Last studied</button>

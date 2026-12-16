@@ -37,6 +37,10 @@ import {
   type Material,
   type PageNumbersBody,
   type SubjectBody,
+  SyllabusTextResponse,
+  type SyllabusBody,
+  type TopicPagesBody,
+  type TopicsBody,
 } from "@study-tree/contracts";
 
 /** Every call to the local server goes through here, checked against the shared contracts. */
@@ -133,6 +137,15 @@ export const api = {
   setPageNumbers: (id: string, body: PageNumbersBody) =>
     getJson(`/api/materials/${id}/page-numbers`, MaterialResponse, jsonBody("PUT", body)),
   removeMaterial: (id: string) => removeAt(`/api/materials/${id}`),
+  // Phase 1a slice 2 (16 Dec): syllabus to topics, and topics to pages.
+  syllabusText: (subjectId: string) => getJson(`/api/subjects/${subjectId}/syllabus`, SyllabusTextResponse),
+  /** A syllabus PDF read into text, for you to check before topics are made. */
+  syllabusFromPdf: (file: File) =>
+    getJson("/api/syllabus/read-pdf", SyllabusTextResponse, { method: "POST", headers: { "content-type": "application/pdf" }, body: file }),
+  makeTopics: (subjectId: string, body: SyllabusBody) => getJson(`/api/subjects/${subjectId}/syllabus`, SubjectResponse, jsonBody("POST", body)),
+  saveTopics: (subjectId: string, body: TopicsBody) => getJson(`/api/subjects/${subjectId}/topics`, SubjectResponse, jsonBody("PUT", body)),
+  linkTopics: (subjectId: string) => getJson(`/api/subjects/${subjectId}/link`, SubjectResponse, { method: "POST" }),
+  setTopicPages: (topicId: string, body: TopicPagesBody) => getJson(`/api/topics/${topicId}/pages`, SubjectResponse, jsonBody("PUT", body)),
   deletePersona: async (id: string) => {
     const res = await fetch(`/api/personas/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);

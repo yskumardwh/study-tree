@@ -160,7 +160,39 @@ export interface ChatProvider {
   /** One short call per chat, after its first real answer (UI pass 2, 4a). */
   /** ownName: the name you gave the chat, a hint for the topic (13 Dec). */
   nameChat(question: string, answer: string, topics?: string[], ownName?: string): Promise<ChatName>;
+  /** Phase 1a slice 2 (16 Dec): a syllabus turned into units and topics (one Sonnet call). */
+  syllabusTopics(input: SyllabusInput): Promise<SyllabusResult>;
+  /** Phase 1a slice 2 (16 Dec): which pages teach each topic (Haiku, one call per batch of pages). */
+  linkTopics(input: LinkInput): Promise<LinkResult>;
 }
+
+/** Phase 1a slice 2 (16 Dec). */
+export interface SyllabusInput {
+  subject: string;
+  text: string;
+}
+export interface SyllabusResult {
+  topics: { unit: string | null; title: string }[];
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+}
+/** Topics by number; pages by a number the library gives each page, with a short summary (headings, first lines). */
+export interface LinkInput {
+  topics: { n: number; unit: string | null; title: string }[];
+  pages: { n: number; label: string; digest: string }[];
+}
+export interface LinkResult {
+  links: { topic: number; pages: number[] }[];
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** The most topics kept from one syllabus. */
+export const MAX_TOPICS = 300;
+/** Heading lines that start a unit in a syllabus, for the fake provider. */
+const UNIT_LINE = /^(unit|chapter|module|part|section|block)\b/i;
 
 /** Fixed answers: free, instant and the same every run. Used by tests and when PROVIDER=fake. */
 export class FakeProvider implements ChatProvider {
@@ -245,6 +277,39 @@ export class FakeProvider implements ChatProvider {
     const reused = topics.find((t) => about.includes(t.toLowerCase()));
     const first = (ownName ? ownName.trim().split(/\s+/)[0] : words[0]) || "Study";
     return { title: words.slice(0, 6).join(" "), emoji: "🌱", topic: hook ?? reused ?? first.charAt(0).toUpperCase() + first.slice(1) };
+  }
+
+  /**
+   * Phase 1a slice 2: each line of the syllabus is a topic, and a line starting "Unit", "Chapter" or "Module" starts
+   * a unit. Test hook: "[syllabus-fails]" behaves like a call that went wrong.
+   */
+  async syllabusTopics(input: SyllabusInput): Promise<SyllabusResult> {
+    if (input.text.includes("[syllabus-fails]")) throw new ShownError("Couldn't make topics from this syllabus just now. Try again.");
+    const topics: SyllabusResult["topics"] = [];
+    let unit: string | null = null;
+    for (const raw of input.text.split(/\r?\n/)) {
+      const line = raw.replace(/\s+/g, " ").trim();
+      if (!line) continue;
+      if (UNIT_LINE.test(line)) {
+        unit = line.slice(0, 120);
+        continue;
+      }
+      const title = line.replace(/^[\d.)•*\-\s]+/, "").trim().slice(0, 160);
+      if (title) topics.push({ unit, title });
+    }
+    if (topics.length === 0) throw new ShownError("No topics were found in this syllabus. Check the text and try again.");
+    return { topics: topics.slice(0, MAX_TOPICS), model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
+  /** Phase 1a slice 2: a page teaches a topic when its summary has one of the topic's longer words (up to 5 pages). */
+  async linkTopics(input: LinkInput): Promise<LinkResult> {
+    if (input.topics.some((t) => t.title.includes("[link-fails]"))) throw new ShownError("Couldn't link topics to pages just now. Try again.");
+    const links = input.topics.map((t) => {
+      const words = t.title.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 5);
+      const pages = input.pages.filter((p) => words.some((w) => p.digest.toLowerCase().includes(w))).map((p) => p.n).slice(0, 5);
+      return { topic: t.n, pages };
+    });
+    return { links, model: null, inputTokens: 0, outputTokens: 0 };
   }
 
   async keyPoints(input: KeyPointsInput): Promise<KeyPointsResult> {
@@ -433,6 +498,8 @@ export async function createProvider(env: NodeJS.ProcessEnv): Promise<ChatProvid
     return new ClaudeProvider({
       model: env.CLAUDE_MODEL ?? "claude-sonnet-5-5",
       effort: parseEffort(env.CLAUDE_EFFORT),
+      // Phase 1a (16 Dec): the cheaper model for simple jobs such as linking topics to pages.
+      fastModel: env.CLAUDE_FAST_MODEL ?? "claude-haiku-5-5",
     });
   }
   throw new Error(`Unknown PROVIDER "${name}". Use "fake" or "claude".`);

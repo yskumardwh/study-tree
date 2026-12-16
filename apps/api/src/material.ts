@@ -127,5 +127,5 @@ export function isPracticePage(text: string): boolean {
 export function looksScanned(pages: ReadPage[]): boolean {
   if (pages.length === 0) return true;
   const chars = pages.reduce((n, p) => n + p.text.replace(/\s/g, "").length, 0);
-  return chars / pages.length < 40;
+  return chars / pages.length < 20;
 }

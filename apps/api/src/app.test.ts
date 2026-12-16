@@ -127,6 +127,8 @@ describe("POST /api/threads/:id/messages", () => {
       quiz: async () => [],
       checkQuiz: async () => [],
       bringBackDraft: async () => "",
+      syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -153,6 +155,8 @@ describe("POST /api/threads/:id/messages", () => {
       quiz: async () => [],
       checkQuiz: async () => [],
       bringBackDraft: async () => "",
+      syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -196,7 +200,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(13); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings; 11: running notes; 12: web search switch; 13: subjects, books and pages
+    expect(res.rows[0]?.n).toBe(14); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings; 11: running notes; 12: web search switch; 13: subjects, books and pages; 14: syllabus topics and their pages
   });
 
   it("titles long questions to 60 characters", () => {
@@ -486,6 +490,8 @@ describe("try again (fix 5)", () => {
       quiz: async () => [],
       checkQuiz: async () => [],
       bringBackDraft: async () => "",
+      syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();

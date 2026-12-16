@@ -24,6 +24,11 @@ import {
   type QuizCheckItem,
   type QuizInput,
   type QuizVerdict,
+  type LinkInput,
+  type LinkResult,
+  type SyllabusInput,
+  type SyllabusResult,
+  MAX_TOPICS,
 } from "./provider.ts";
 
 /**
@@ -34,11 +39,14 @@ export class ClaudeProvider implements ChatProvider {
   readonly name = "claude" as const;
   readonly model: string;
   private readonly effort: Effort;
+  /** Phase 1a (16 Dec): the cheaper model for simple jobs (Haiku). */
+  readonly fastModel: string;
   private readonly client = new Anthropic();
 
-  constructor(opts: { model: string; effort: Effort }) {
+  constructor(opts: { model: string; effort: Effort; fastModel?: string }) {
     this.model = opts.model;
     this.effort = opts.effort;
+    this.fastModel = opts.fastModel ?? "claude-haiku-5-5";
   }
 
   async *streamAnswer(context: ChatContext, signal: AbortSignal): AsyncGenerator<string | LookingBack | Searching, AnswerResult> {
@@ -308,18 +316,68 @@ export class ClaudeProvider implements ChatProvider {
     return items.map((_, i) => out.results[i] ?? { verdict: "wrong" as const, note: "No mark came back for this one." });
   }
 
+  /**
+   * Phase 1a slice 2 (16 Dec): the syllabus as units and topics, in its own order and words. One call, on the main
+   * model (Sonnet): a wrong topic list costs the student more than the cent this call costs.
+   */
+  async syllabusTopics(input: SyllabusInput): Promise<SyllabusResult> {
+    const { out, usage } = await this.parseWith(this.model, 8000, SyllabusSchema, [
+      `You turn a student's syllabus for "${input.subject.slice(0, 80)}" into the list of topics they must study, in the syllabus's own order.`,
+      "Group topics under their units (unit, chapter, module or paper headings). Use an empty unit name when the syllabus has none.",
+      "Each topic is one thing that can be taught in one sitting: 2 to 10 words, in the syllabus's own words. Keep its technical terms exactly.",
+      "When one line lists several separate topics, split them. Never invent topics that are not in the syllabus.",
+      "Leave out everything that is not a topic: marks, hours, teaching methods, exam pattern, book lists, competency codes.",
+    ].join(" "), input.text.slice(0, 30_000), "Couldn't make topics from this syllabus just now. Try again.");
+    const clean = (t: string) => t.replace(/\s+/g, " ").trim();
+    const topics = out.units
+      .flatMap((u) => u.topics.map((t) => ({ unit: clean(u.unit).slice(0, 120) || null, title: clean(t).slice(0, 160) })))
+      .filter((t) => t.title)
+      .slice(0, MAX_TOPICS);
+    if (topics.length === 0) throw new ShownError("No topics were found in this syllabus. Check the text and try again.");
+    return { topics, ...usage };
+  }
+
+  /**
+   * Phase 1a slice 2 (16 Dec): which pages teach each topic, from short page summaries. A simple job, so the fast
+   * model (Haiku). The library sends pages in batches, so each call stays small.
+   */
+  async linkTopics(input: LinkInput): Promise<LinkResult> {
+    const topics = input.topics.map((t) => `T${t.n}. ${t.unit ? `${t.unit}: ` : ""}${t.title}`).join("\n");
+    const pages = input.pages.map((p) => `P${p.n} (${p.label}): ${p.digest}`).join("\n");
+    const { out, usage } = await this.parseWith(this.fastModel, 4000, LinkSchema, [
+      "You link a student's syllabus topics to the textbook pages that teach them.",
+      "You get numbered topics (T1, T2...) and numbered pages (P1, P2...), each page as its headings and first lines.",
+      "For each topic, list the numbers of the pages that teach it, best first, at most 8. A page can teach several topics.",
+      "Give an empty list when no page teaches the topic. Only link a page when its headings or text are about the topic.",
+      "Use the bare numbers: topic 3, pages [12, 13].",
+    ].join(" "), `Topics:\n${topics}\n\nPages:\n${pages}`, "Couldn't link topics to pages just now. Try again.");
+    const known = new Set(input.pages.map((p) => p.n));
+    const links = out.links.map((l) => ({ topic: l.topic, pages: [...new Set(l.pages)].filter((n) => known.has(n)).slice(0, 8) }));
+    return { links, ...usage };
+  }
+
   private async parseSmall<T extends z.ZodTypeAny>(schema: T, system: string, content: string, failure: string): Promise<z.infer<T>> {
+    return (await this.parseWith(this.model, 1500, schema, system, content, failure)).out;
+  }
+
+  /** A small structured call on a chosen model, with its token use. */
+  private async parseWith<T extends z.ZodTypeAny>(
+    model: string, maxTokens: number, schema: T, system: string, content: string, failure: string,
+  ): Promise<{ out: z.infer<T>; usage: { model: string; inputTokens: number; outputTokens: number } }> {
     try {
       const res = await this.client.messages.parse({
-        model: this.model,
-        max_tokens: 1500,
+        model,
+        max_tokens: maxTokens,
         output_config: { effort: "low", format: zodOutputFormat(schema) },
         system,
         messages: [{ role: "user", content }],
       });
       if (res.stop_reason === "refusal") throw new AnswerRefusedError("Claude declined this one.");
       if (!res.parsed_output) throw new ShownError(failure);
-      return res.parsed_output as z.infer<T>;
+      return {
+        out: res.parsed_output as z.infer<T>,
+        usage: { model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens },
+      };
     } catch (err) {
       if (err instanceof ShownError) throw err;
       if (isAuthProblem(err)) {
@@ -331,6 +389,10 @@ export class ClaudeProvider implements ChatProvider {
     }
   }
 }
+
+/** Phase 1a slice 2 (16 Dec). */
+const SyllabusSchema = z.object({ units: z.array(z.object({ unit: z.string(), topics: z.array(z.string()) })) });
+const LinkSchema = z.object({ links: z.array(z.object({ topic: z.number().int(), pages: z.array(z.number().int()) })) });
 
 const LookupInput = z.object({ question: z.number().int().min(1) });
 const FoldSchema = z.object({ gist: z.string(), points: z.array(z.string()), exact: z.array(z.string()), open: z.array(z.string()) });

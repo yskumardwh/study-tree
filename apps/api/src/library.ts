@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { Material, MaterialPage, PageNumbersBody, Subject, SubjectBody } from "@study-tree/contracts";
+import type { CallUsage, Material, MaterialPage, PageNumbersBody, Subject, SubjectBody, SyllabusTopic, TopicPage, TopicPagesBody, TopicsBody } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPage, readPdf } from "./material.ts";
+import type { LinkInput, LinkResult, SyllabusResult } from "./provider.ts";
 
 /**
  * Phase 1a slice 1 (16 Dec): subjects, the books added to them, and their pages.
@@ -22,7 +23,15 @@ export function materialDirFrom(env: NodeJS.ProcessEnv, dataDir: string): string
 
 interface SubjectRow {
   id: string; name: string; exam_kind: "university" | "competitive"; exam_name: string | null; numericals: boolean; created_at: Date;
+  has_syllabus: boolean; syllabus_usage: CallUsage | null; link_usage: CallUsage | null;
 }
+interface TopicRow {
+  id: string; subject_id: string; unit: string | null; title: string; source: "ai" | "you"; status: SyllabusTopic["status"];
+}
+interface TopicPageRow { topic_id: string; material_id: string; pdf_page: number; source: "ai" | "you"; page_offset: number | null }
+
+/** Pages sent to Haiku in one linking call. */
+export const LINK_BATCH = 150;
 interface MaterialRow {
   id: string; subject_id: string; name: string; file_name: string; bytes: string | number;
   page_from: number | null; page_to: number | null; status: Material["status"]; error: string | null;
@@ -72,12 +81,207 @@ export class Library {
   }
 
   async subjects(): Promise<Subject[]> {
-    const subjects = await this.db.query<SubjectRow>("SELECT * FROM subjects ORDER BY created_at, name");
+    const subjects = await this.db.query<SubjectRow>(
+      `SELECT id, name, exam_kind, exam_name, numericals, created_at, syllabus_text IS NOT NULL AS has_syllabus,
+              syllabus_usage, link_usage
+       FROM subjects ORDER BY created_at, name`,
+    );
     const materials = (await this.db.query<MaterialRow>(`${MATERIAL_SELECT} ORDER BY m.created_at, m.name`)).rows.map(toMaterial);
+    const topics = (await this.db.query<TopicRow>("SELECT * FROM syllabus_topics ORDER BY subject_id, position")).rows;
+    const links = (
+      await this.db.query<TopicPageRow>(
+        `SELECT tp.topic_id, tp.material_id, tp.pdf_page, tp.source, m.page_offset
+         FROM topic_pages tp JOIN materials m ON m.id = tp.material_id ORDER BY tp.topic_id, tp.position, tp.pdf_page`,
+      )
+    ).rows;
+    const pagesOf = new Map<string, TopicPage[]>();
+    for (const l of links) {
+      const list = pagesOf.get(l.topic_id) ?? [];
+      list.push({ materialId: l.material_id, pdfPage: l.pdf_page, printedPage: printedPage(l.pdf_page, l.page_offset), source: l.source });
+      pagesOf.set(l.topic_id, list);
+    }
     return subjects.rows.map((s) => ({
       id: s.id, name: s.name, examKind: s.exam_kind, examName: s.exam_name, numericals: s.numericals,
       createdAt: s.created_at.toISOString(), materials: materials.filter((m) => m.subjectId === s.id),
+      hasSyllabus: s.has_syllabus,
+      topics: topics
+        .filter((t) => t.subject_id === s.id)
+        .map((t) => ({ id: t.id, unit: t.unit, title: t.title, source: t.source, status: t.status, pages: pagesOf.get(t.id) ?? [] })),
+      syllabusUsage: s.syllabus_usage,
+      linkUsage: s.link_usage,
     }));
+  }
+
+  // ---------- Phase 1a slice 2 (16 Dec): syllabus topics and their pages ----------
+
+  /** A temporary file for a PDF that is read once and removed (a syllabus). */
+  tempFile(): string {
+    const dir = join(this.dir, "tmp");
+    mkdirSync(dir, { recursive: true });
+    return join(dir, `${randomUUID()}.pdf`);
+  }
+
+  /** The text of a short PDF such as a syllabus: its first 60 pages, one after another. */
+  async textOfPdf(file: string): Promise<{ text: string; scanned: boolean }> {
+    const pages = await readPdf(this.pdftotext, file, 1, 60);
+    return { text: pages.map((p) => p.text).filter(Boolean).join("\n\n"), scanned: looksScanned(pages) };
+  }
+
+  async syllabusText(subjectId: string): Promise<string | null> {
+    const res = await this.db.query<{ syllabus_text: string | null }>("SELECT syllabus_text FROM subjects WHERE id = $1", [subjectId]);
+    return res.rows[0] ? (res.rows[0].syllabus_text ?? "") : null;
+  }
+
+  /** A new topic list from the syllabus replaces the old one (and its links). */
+  async saveSyllabus(subjectId: string, text: string, result: SyllabusResult): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.query("UPDATE subjects SET syllabus_text = $2, syllabus_usage = $3 WHERE id = $1", [subjectId, text, usageOf(result)]);
+      await tx.query("DELETE FROM syllabus_topics WHERE subject_id = $1", [subjectId]);
+      let i = 0;
+      for (const t of result.topics) {
+        await tx.query("INSERT INTO syllabus_topics (id, subject_id, position, unit, title, source) VALUES ($1, $2, $3, $4, $5, 'ai')", [
+          randomUUID(), subjectId, i++, t.unit, t.title,
+        ]);
+      }
+    });
+  }
+
+  /**
+   * Your edited list, in order (see TopicsBody). A changed title or unit becomes yours. Merged or split topics take
+   * the pages of the topics named in `from`. Topics left out are removed, with their links.
+   */
+  async saveTopics(subjectId: string, items: TopicsBody["topics"]): Promise<boolean> {
+    if (!(await this.subject(subjectId))) return false;
+    await this.db.transaction(async (tx) => {
+      const old = new Map(
+        (await tx.query<TopicRow>("SELECT * FROM syllabus_topics WHERE subject_id = $1", [subjectId])).rows.map((t) => [t.id, t]),
+      );
+      const kept = new Set<string>();
+      let i = 0;
+      for (const item of items) {
+        const unit = item.unit?.trim() || null;
+        const before = item.id ? old.get(item.id) : undefined;
+        let id: string;
+        if (before && !kept.has(before.id)) {
+          id = before.id;
+          const changed = before.title !== item.title || before.unit !== unit;
+          await tx.query("UPDATE syllabus_topics SET position = $2, unit = $3, title = $4, source = $5 WHERE id = $1", [
+            id, i++, unit, item.title, changed ? "you" : before.source,
+          ]);
+        } else {
+          id = randomUUID();
+          await tx.query("INSERT INTO syllabus_topics (id, subject_id, position, unit, title, source) VALUES ($1, $2, $3, $4, $5, 'you')", [
+            id, subjectId, i++, unit, item.title,
+          ]);
+        }
+        kept.add(id);
+        for (const from of item.from ?? []) {
+          if (from === id || !old.has(from)) continue;
+          await tx.query(
+            `INSERT INTO topic_pages (topic_id, material_id, pdf_page, position, source)
+             SELECT $1, material_id, pdf_page, position + 1000, source FROM topic_pages WHERE topic_id = $2
+             ON CONFLICT DO NOTHING`,
+            [id, from],
+          );
+        }
+      }
+      for (const id of old.keys()) if (!kept.has(id)) await tx.query("DELETE FROM syllabus_topics WHERE id = $1", [id]);
+    });
+    return true;
+  }
+
+  /**
+   * What Haiku needs to link topics to pages: the topics, and each teaching page of the subject's ready books as a
+   * short summary (its headings and first lines), numbered. Practice pages are left out. Split into batches.
+   */
+  async linkInput(subjectId: string): Promise<{ batches: LinkInput[]; topicIds: string[]; pageOf: Map<number, { materialId: string; pdfPage: number }> } | null> {
+    const subject = await this.subject(subjectId);
+    if (!subject || subject.topics.length === 0) return null;
+    const ready = subject.materials.filter((m) => m.status === "ready");
+    if (ready.length === 0) return null;
+    const topics = subject.topics.map((t, i) => ({ n: i + 1, unit: t.unit, title: t.title }));
+    const pageOf = new Map<number, { materialId: string; pdfPage: number }>();
+    const pages: LinkInput["pages"] = [];
+    for (const m of ready) {
+      const rows = await this.db.query<{ pdf_page: number; text: string }>(
+        "SELECT pdf_page, text FROM material_pages WHERE material_id = $1 AND NOT practice ORDER BY pdf_page",
+        [m.id],
+      );
+      for (const r of rows.rows) {
+        if (!r.text.trim()) continue;
+        const n = pages.length + 1;
+        pageOf.set(n, { materialId: m.id, pdfPage: r.pdf_page });
+        const printed = printedPage(r.pdf_page, m.pageOffset);
+        pages.push({ n, label: `${m.name}, ${printed === null ? `PDF page ${r.pdf_page}` : `page ${printed}`}`, digest: pageDigest(r.text) });
+      }
+    }
+    if (pages.length === 0) return null;
+    const batches: LinkInput[] = [];
+    for (let i = 0; i < pages.length; i += LINK_BATCH) batches.push({ topics, pages: pages.slice(i, i + LINK_BATCH) });
+    return { batches, topicIds: subject.topics.map((t) => t.id), pageOf };
+  }
+
+  /**
+   * Replaces Claude's links (yours stay). Topic numbers are positions in topicIds, as sent; a topic removed in the
+   * meantime is skipped.
+   */
+  async saveLinks(
+    subjectId: string, results: LinkResult[], topicIds: string[], pageOf: Map<number, { materialId: string; pdfPage: number }>,
+  ): Promise<void> {
+    if (!(await this.subject(subjectId))) return;
+    const total = results.reduce(
+      (u, r) => ({ model: r.model ?? u.model, inputTokens: u.inputTokens + r.inputTokens, outputTokens: u.outputTokens + r.outputTokens }),
+      { model: null as string | null, inputTokens: 0, outputTokens: 0 },
+    );
+    await this.db.transaction(async (tx) => {
+      await tx.query(
+        "DELETE FROM topic_pages WHERE source = 'ai' AND topic_id IN (SELECT id FROM syllabus_topics WHERE subject_id = $1)",
+        [subjectId],
+      );
+      for (const r of results) {
+        for (const link of r.links) {
+          const topicId = topicIds[link.topic - 1];
+          if (!topicId) continue;
+          const still = await tx.query("SELECT 1 FROM syllabus_topics WHERE id = $1", [topicId]);
+          if (still.rows.length === 0) continue;
+          let i = 0;
+          for (const n of link.pages) {
+            const page = pageOf.get(n);
+            if (!page) continue;
+            await tx.query(
+              `INSERT INTO topic_pages (topic_id, material_id, pdf_page, position, source) VALUES ($1, $2, $3, $4, 'ai')
+               ON CONFLICT DO NOTHING`,
+              [topicId, page.materialId, page.pdfPage, 100 + i++],
+            );
+          }
+        }
+      }
+      await tx.query("UPDATE subjects SET link_usage = $2 WHERE id = $1", [subjectId, { ...total, at: new Date().toISOString() }]);
+    });
+  }
+
+  /** The pages you chose for a topic, in order; they replace its links. Returns the topic's subject, or null. */
+  async setTopicPages(topicId: string, pages: TopicPagesBody["pages"]): Promise<string | null> {
+    const topic = await this.db.query<{ subject_id: string }>("SELECT subject_id FROM syllabus_topics WHERE id = $1", [topicId]);
+    const subjectId = topic.rows[0]?.subject_id;
+    if (!subjectId) return null;
+    await this.db.transaction(async (tx) => {
+      await tx.query("DELETE FROM topic_pages WHERE topic_id = $1", [topicId]);
+      let i = 0;
+      for (const p of pages) {
+        // Only pages of this subject's own books.
+        const ok = await tx.query(
+          "SELECT 1 FROM material_pages mp JOIN materials m ON m.id = mp.material_id WHERE mp.material_id = $1 AND mp.pdf_page = $2 AND m.subject_id = $3",
+          [p.materialId, p.pdfPage, subjectId],
+        );
+        if (ok.rows.length === 0) throw new PageNotFoundError(p.pdfPage);
+        await tx.query(
+          "INSERT INTO topic_pages (topic_id, material_id, pdf_page, position, source) VALUES ($1, $2, $3, $4, 'you') ON CONFLICT DO NOTHING",
+          [topicId, p.materialId, p.pdfPage, i++],
+        );
+      }
+    });
+    return subjectId;
   }
 
   async subject(id: string): Promise<Subject | null> {
@@ -224,4 +428,28 @@ export class Library {
 function preview(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > 90 ? `${flat.slice(0, 88).trimEnd()}…` : flat;
+}
+
+/** A page you chose for a topic is not one of the subject's pages. */
+export class PageNotFoundError extends Error {
+  constructor(readonly pdfPage: number) {
+    super(`PDF page ${pdfPage} is not in this subject's books.`);
+  }
+}
+
+const usageOf = (r: { model: string | null; inputTokens: number; outputTokens: number }): CallUsage => ({
+  model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, at: new Date().toISOString(),
+});
+
+/**
+ * A page in a few words, for linking: the lines that look like headings (short, no full stop), then the start of
+ * the text. About 100 tokens a page, so a whole book costs Haiku about a cent.
+ */
+export function pageDigest(text: string): string {
+  const lines = text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const heads = lines
+    .filter((l) => l.length >= 4 && l.length <= 70 && /[A-Za-z]{3}/.test(l) && !/[.,;:]$/.test(l) && !/^\d+$/.test(l))
+    .slice(0, 6);
+  const start = lines.join(" ").slice(0, 260);
+  return `${heads.join(" | ")} || ${start}`.slice(0, 480);
 }

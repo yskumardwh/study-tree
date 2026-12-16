@@ -773,7 +773,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   });
 
   // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
-  if (library) void app.register(libraryRoutes, { library });
+  if (library) void app.register(libraryRoutes, { library, provider });
 
   return app;
 }

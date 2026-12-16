@@ -1478,6 +1478,7 @@ export function App() {
                 window.setTimeout(() => document.querySelector(`section.rev-group[aria-label="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" }), 150);
               }}
               onCards={(name, items) => setCards({ kind: "topic", name, items })}
+              onOpenBooks={() => setPage("books")}
             />
           </>
         ) : page === "revision" ? (

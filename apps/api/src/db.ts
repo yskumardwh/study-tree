@@ -234,6 +234,37 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Phase 1a slice 2 (16 Dec): a subject's syllabus as topics, and the pages that teach each topic.
+    // source: ai (from Claude) or you (set or changed by you; a new linking run never touches your links).
+    // status is for topic progress (slice 5); every topic starts not started. *_usage: what the last call cost.
+    id: 14,
+    sql: `
+      ALTER TABLE subjects ADD COLUMN syllabus_text TEXT;
+      ALTER TABLE subjects ADD COLUMN syllabus_usage JSONB;
+      ALTER TABLE subjects ADD COLUMN link_usage JSONB;
+      CREATE TABLE syllabus_topics (
+        id          TEXT PRIMARY KEY,
+        subject_id  TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        unit        TEXT,
+        title       TEXT NOT NULL,
+        source      TEXT NOT NULL CHECK (source IN ('ai', 'you')),
+        status      TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'taught', 'checked', 'revised')),
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX syllabus_topics_subject ON syllabus_topics (subject_id, position);
+      CREATE TABLE topic_pages (
+        topic_id     TEXT NOT NULL REFERENCES syllabus_topics(id) ON DELETE CASCADE,
+        material_id  TEXT NOT NULL,
+        pdf_page     INTEGER NOT NULL,
+        position     INTEGER NOT NULL DEFAULT 0,
+        source       TEXT NOT NULL CHECK (source IN ('ai', 'you')),
+        PRIMARY KEY (topic_id, material_id, pdf_page),
+        FOREIGN KEY (material_id, pdf_page) REFERENCES material_pages (material_id, pdf_page) ON DELETE CASCADE
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

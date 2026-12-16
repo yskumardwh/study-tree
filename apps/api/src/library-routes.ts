@@ -1,4 +1,4 @@
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, rmSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import {
@@ -9,8 +9,13 @@ import {
   PageNumbersBody,
   SubjectBody,
   SubjectResponse,
+  SyllabusBody,
+  SyllabusTextResponse,
+  TopicPagesBody,
+  TopicsBody,
 } from "@study-tree/contracts";
-import type { Library } from "./library.ts";
+import { PageNotFoundError, type Library } from "./library.ts";
+import { ShownError, type ChatProvider, type LinkResult } from "./provider.ts";
 
 /** The biggest PDF accepted. The OpenStax Anatomy and Physiology book is about 476 MB. */
 export const MAX_BOOK_BYTES = 1024 * 1024 * 1024;
@@ -20,12 +25,46 @@ const NOT_PDF = "This file is not a PDF. Choose a PDF of the book.";
 
 class UploadError extends Error {}
 
+/** A syllabus PDF is small; 20 MB is plenty. */
+const MAX_SYLLABUS_BYTES = 20 * 1024 * 1024;
+const SYLLABUS_TOO_BIG = "This syllabus PDF is over 20 MB. Paste its text instead.";
+
+/**
+ * Saves an uploaded PDF chunk by chunk, so a wrong file is stopped at its first bytes. Leaving the loop early (throw)
+ * ends the upload without waiting for the rest of it. Returns the size. Throws UploadError for a non-PDF or too big.
+ */
+async function receivePdf(body: AsyncIterable<Buffer>, path: string, limit: number, tooBig: string): Promise<number> {
+  let bytes = 0;
+  let head = Buffer.alloc(0);
+  const out = await open(path, "w");
+  try {
+    for await (const chunk of body) {
+      bytes += chunk.length;
+      if (head.length < 5) head = Buffer.concat([head, chunk]).subarray(0, 5);
+      if (head.length >= 5 && head.toString("latin1") !== "%PDF-") throw new UploadError(NOT_PDF);
+      if (bytes > limit) throw new UploadError(tooBig);
+      await out.write(chunk);
+    }
+  } finally {
+    await out.close();
+  }
+  if (head.toString("latin1") !== "%PDF-") throw new UploadError(NOT_PDF);
+  return bytes;
+}
+
 /**
  * Phase 1a slice 1 (16 Dec): subjects and books. Registered in their own scope, so the PDF upload's raw body
  * handling applies to these routes only.
  */
-export async function libraryRoutes(app: FastifyInstance, opts: { library: Library }): Promise<void> {
-  const { library } = opts;
+export async function libraryRoutes(app: FastifyInstance, opts: { library: Library; provider: ChatProvider }): Promise<void> {
+  const { library, provider } = opts;
+  const gone = { error: "This subject is not there any more." };
+  /** Claude problems the student can act on come back as their message; anything else is a real error. */
+  const shown = (reply: { code(n: number): { send(b: unknown): unknown } }, err: unknown) => {
+    if (err instanceof ShownError) return reply.code(502).send({ error: err.message });
+    throw err;
+  };
+  const subjectReply = async (id: string) => SubjectResponse.parse({ subject: await library.subject(id) });
 
   // A PDF arrives as the raw request body and is streamed straight to disk, never held in memory.
   app.addContentTypeParser("application/pdf", (_req, payload, done) => done(null, payload));
@@ -68,24 +107,9 @@ export async function libraryRoutes(app: FastifyInstance, opts: { library: Libra
       const { file, from, to } = query.data;
       const name = query.data.name ?? file.replace(/\.pdf$/i, "");
       const material = await library.startMaterial(req.params.id, name, file, from, to);
-      let bytes = 0;
-      let head = Buffer.alloc(0);
+      let bytes: number;
       try {
-        // Chunk by chunk, so a wrong file is stopped at its first bytes. Leaving the loop early (throw) ends the upload
-        // without waiting for the rest of it.
-        const out = await open(library.fileOf(material.id), "w");
-        try {
-          for await (const chunk of req.body as AsyncIterable<Buffer>) {
-            bytes += chunk.length;
-            if (head.length < 5) head = Buffer.concat([head, chunk]).subarray(0, 5);
-            if (head.length >= 5 && head.toString("latin1") !== "%PDF-") throw new UploadError(NOT_PDF);
-            if (bytes > MAX_BOOK_BYTES) throw new UploadError(TOO_BIG);
-            await out.write(chunk);
-          }
-        } finally {
-          await out.close();
-        }
-        if (head.toString("latin1") !== "%PDF-") throw new UploadError(NOT_PDF);
+        bytes = await receivePdf(req.body as AsyncIterable<Buffer>, library.fileOf(material.id), MAX_BOOK_BYTES, TOO_BIG);
       } catch (err) {
         await library.discard(material.id);
         if (err instanceof UploadError) return reply.code(err.message === TOO_BIG ? 413 : 400).send({ error: err.message });
@@ -148,5 +172,81 @@ export async function libraryRoutes(app: FastifyInstance, opts: { library: Libra
     }
     reply.header("Content-Length", size);
     return reply.send(createReadStream(path));
+  });
+
+  // ---------- Phase 1a slice 2 (16 Dec): syllabus to topics, and topics to pages ----------
+
+  app.get<{ Params: { id: string } }>("/api/subjects/:id/syllabus", async (req, reply) => {
+    const text = await library.syllabusText(req.params.id);
+    if (text === null) return reply.code(404).send(gone);
+    return SyllabusTextResponse.parse({ text });
+  });
+
+  /** A syllabus PDF: its text comes back for you to check before topics are made. The file is not kept. */
+  app.post("/api/syllabus/read-pdf", { bodyLimit: MAX_SYLLABUS_BYTES }, async (req, reply) => {
+    if (!req.headers["content-type"]?.startsWith("application/pdf")) return reply.code(415).send({ error: NOT_PDF });
+    if (Number(req.headers["content-length"] ?? 0) > MAX_SYLLABUS_BYTES) return reply.code(413).send({ error: SYLLABUS_TOO_BIG });
+    const path = library.tempFile();
+    try {
+      await receivePdf(req.body as AsyncIterable<Buffer>, path, MAX_SYLLABUS_BYTES, SYLLABUS_TOO_BIG);
+      const { text, scanned } = await library.textOfPdf(path);
+      if (scanned) return reply.code(400).send({ error: "This PDF has no text to read: it looks like a scan. Type or paste the syllabus instead." });
+      return SyllabusTextResponse.parse({ text: text.slice(0, 30_000) });
+    } catch (err) {
+      if (err instanceof UploadError) return reply.code(err.message === SYLLABUS_TOO_BIG ? 413 : 400).send({ error: err.message });
+      return reply.code(400).send({ error: "This PDF could not be read. Paste the syllabus text instead." });
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
+
+  /** The syllabus as topics: one Sonnet call (billed). Replaces the topic list and its links. */
+  app.post<{ Params: { id: string } }>("/api/subjects/:id/syllabus", async (req, reply) => {
+    const parsed = SyllabusBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Paste the syllabus first (up to 30,000 characters)." });
+    const subject = await library.subject(req.params.id);
+    if (!subject) return reply.code(404).send(gone);
+    try {
+      const result = await provider.syllabusTopics({ subject: subject.name, text: parsed.data.text });
+      await library.saveSyllabus(subject.id, parsed.data.text, result);
+    } catch (err) {
+      return shown(reply, err);
+    }
+    return subjectReply(subject.id);
+  });
+
+  app.put<{ Params: { id: string } }>("/api/subjects/:id/topics", async (req, reply) => {
+    const parsed = TopicsBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Every topic needs a name (up to 160 characters)." });
+    if (!(await library.saveTopics(req.params.id, parsed.data.topics))) return reply.code(404).send(gone);
+    return subjectReply(req.params.id);
+  });
+
+  /** Topics to pages: Haiku, one call per batch of pages (billed). Your own links stay. */
+  app.post<{ Params: { id: string } }>("/api/subjects/:id/link", async (req, reply) => {
+    if (!(await library.subject(req.params.id))) return reply.code(404).send(gone);
+    const input = await library.linkInput(req.params.id);
+    if (!input) return reply.code(400).send({ error: "Add the syllabus topics and at least one book that has been read, then link them." });
+    const results: LinkResult[] = [];
+    try {
+      for (const batch of input.batches) results.push(await provider.linkTopics(batch));
+    } catch (err) {
+      return shown(reply, err);
+    }
+    await library.saveLinks(req.params.id, results, input.topicIds, input.pageOf);
+    return subjectReply(req.params.id);
+  });
+
+  app.put<{ Params: { id: string } }>("/api/topics/:id/pages", async (req, reply) => {
+    const parsed = TopicPagesBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Choose up to 40 pages." });
+    try {
+      const subjectId = await library.setTopicPages(req.params.id, parsed.data.pages);
+      if (!subjectId) return reply.code(404).send({ error: "This topic is not there any more." });
+      return subjectReply(subjectId);
+    } catch (err) {
+      if (err instanceof PageNotFoundError) return reply.code(400).send({ error: err.message });
+      throw err;
+    }
   });
 }
