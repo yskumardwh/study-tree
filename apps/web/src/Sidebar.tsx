@@ -16,6 +16,14 @@ export const TopicsIcon = () => (
   </svg>
 );
 
+/** Phase 1a slice 1 (16 Dec): My books, an open book. */
+export const BooksIcon = () => (
+  <svg className="rev-ic" viewBox="0 0 18 18" aria-hidden="true">
+    <path d="M9 4.6c-1.4-1-3.3-1.5-6.3-1.5v10.3c3 0 4.9.5 6.3 1.5 1.4-1 3.3-1.5 6.3-1.5V3.1c-3 0-4.9.5-6.3 1.5z" />
+    <path className="rev-leaf" d="M9 4.6v10.3" />
+  </svg>
+);
+
 /**
  * The sidebar as "your study tree" (UI pass 2, item 8): pick up where you left off (8a), search (8b),
  * chats with an emoji, grouped and pinnable (8c), the open chat as a trunk (8d),
@@ -57,6 +65,9 @@ export interface SidebarProps {
   topics: { on: boolean; names: string[] };
   onTopics: () => void;
   onSetTopic: (c: Conversation, topic: string) => void;
+  /** Phase 1a slice 1 (16 Dec): the My books page. */
+  booksOn: boolean;
+  onBooks: () => void;
   /** Personas (11 Dec): About you and your own personas. */
   onAbout: () => void;
 }
@@ -208,6 +219,16 @@ export function Sidebar(p: SidebarProps) {
         <TopicsIcon />
         Topics
         <span className="rev-count">{p.topics.names.length}</span>
+      </button>
+
+      <button
+        type="button"
+        className={p.booksOn ? "topics-btn on" : "topics-btn"}
+        aria-current={p.booksOn ? "page" : undefined}
+        onClick={p.onBooks}
+      >
+        <BooksIcon />
+        My books
       </button>
 
       <button
@@ -391,6 +412,8 @@ export function Rail(p: {
   revisionOn: boolean;
   onTopics: () => void;
   topicsOn: boolean;
+  onBooks: () => void;
+  booksOn: boolean;
 }) {
   const shown = [...p.conversations.filter((c) => c.pinned), ...p.conversations.filter((c) => !c.pinned)].slice(0, 12);
   return (
@@ -404,6 +427,9 @@ export function Rail(p: {
       </button>
       <button type="button" className={p.topicsOn ? "r-btn on" : "r-btn"} aria-label="Topics" title="Topics" onClick={p.onTopics}>
         <TopicsIcon />
+      </button>
+      <button type="button" className={p.booksOn ? "r-btn on" : "r-btn"} aria-label="My books" title="My books" onClick={p.onBooks}>
+        <BooksIcon />
       </button>
       <button
         type="button"

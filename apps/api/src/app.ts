@@ -51,6 +51,8 @@ import { AnswerRefusedError, ProviderSetupError, ShownError, deeperText, type Ch
 import { checkExact } from "./notecheck.ts";
 import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
+import type { Library } from "./library.ts";
+import { libraryRoutes } from "./library-routes.ts";
 
 /** Web search (13 Dec): at most this many searches per answer (proposal Q2). */
 const MAX_SEARCHES = 3;
@@ -63,8 +65,8 @@ const HOW_LINES: Record<RedoHow, string> = {
 };
 const withHow = (question: string, how: RedoHow | undefined) => (how ? `${question}\n\n(${HOW_LINES[how]})` : question);
 
-export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups }): FastifyInstance {
-  const { provider, store, backups } = deps;
+export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups; library?: Library }): FastifyInstance {
+  const { provider, store, backups, library } = deps;
   const app = Fastify({ logger: false });
 
   /**
@@ -769,6 +771,9 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       res.end();
     }
   });
+
+  // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
+  if (library) void app.register(libraryRoutes, { library });
 
   return app;
 }

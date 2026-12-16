@@ -11,6 +11,7 @@ import { lineYOf, marginFits, useMarginBranch } from "./marginBranch.ts";
 import { readPlaces, savePlace, type Place } from "./places.ts";
 import { isDue, RevisionPage } from "./RevisionPage.tsx";
 import { TopicsPage } from "./TopicsPage.tsx";
+import { LibraryPage } from "./LibraryPage.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { StudyCards, type CardsSource } from "./StudyCards.tsx";
 import { Rail, Sidebar, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from "./Sidebar.tsx";
@@ -137,7 +138,7 @@ export function App() {
   const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
   const [sideW, setSideW] = useState(() => savedSideWidth());
   // Step 5 (F6): the revision page replaces the chat while it is open.
-  const [page, setPage] = useState<"chat" | "revision" | "topics">("chat");
+  const [page, setPage] = useState<"chat" | "revision" | "topics" | "books">("chat");
   // Long chats 1a: bumped whenever what is unfolded changes (it is kept in localStorage per chat).
   const [foldVer, setFoldVer] = useState(0);
   // Long chats 1b: the question whose answer you are reading, once the question itself has scrolled away.
@@ -1390,6 +1391,11 @@ export function App() {
             refreshRevision();
           }}
           onSetTopic={(c, topic) => void setChatTopic(c, topic)}
+          booksOn={page === "books"}
+          onBooks={() => {
+            setDrawer(false);
+            setPage("books");
+          }}
           onAbout={() => void openAbout()}
           onResume={() => void resumeReading()}
           onJump={jumpTo}
@@ -1429,11 +1435,24 @@ export function App() {
             setPage("topics");
             refreshRevision();
           }}
+          booksOn={page === "books"}
+          onBooks={() => setPage("books")}
         />
       )}
 
       <main className="main" style={margin ? ({ "--col-x": `${margin.colX}px` } as CSSProperties) : undefined}>
-        {page === "topics" ? (
+        {page === "books" ? (
+          <>
+            {phone && (
+              <header className="head">
+                <button type="button" className="icon menu" aria-label="Show sidebar" title="Chats" onClick={() => setDrawer(true)}>
+                  <Icon name="menu" />
+                </button>
+              </header>
+            )}
+            <LibraryPage />
+          </>
+        ) : page === "topics" ? (
           <>
             {phone && (
               <header className="head">

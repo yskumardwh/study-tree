@@ -504,3 +504,84 @@ export function branchName(t: Pick<Thread, "title" | "titleSource" | "anchor">):
   const short = quote.length > 32 ? `${quote.slice(0, 30).trimEnd()}…` : quote;
   return `${short}: ${t.title}`;
 }
+
+/**
+ * Phase 1a slice 1 (16 Dec): your subjects and the books you add to them.
+ * A book is read once into pages; the PDF itself stays on the computer running the app.
+ */
+export const ExamKind = z.enum(["university", "competitive"]);
+export type ExamKind = z.infer<typeof ExamKind>;
+export const MaterialStatus = z.enum(["uploading", "reading", "ready", "scanned", "failed"]);
+export type MaterialStatus = z.infer<typeof MaterialStatus>;
+export const Material = z.object({
+  id: z.string(),
+  subjectId: z.string(),
+  name: z.string(),
+  fileName: z.string(),
+  bytes: z.number().int(),
+  /** The PDF pages you chose to read; null means from the start, or to the end. */
+  pageFrom: z.number().int().nullable(),
+  pageTo: z.number().int().nullable(),
+  status: MaterialStatus,
+  error: z.string().nullable(),
+  /** Pages read, and how many of them are practice pages (review questions, key terms, exercises). */
+  pageCount: z.number().int(),
+  practicePages: z.number().int(),
+  firstPdfPage: z.number().int().nullable(),
+  lastPdfPage: z.number().int().nullable(),
+  /** printed page = PDF page + offset. found: the app found the book's own numbers; you: you set them. */
+  pageOffset: z.number().int().nullable(),
+  offsetSource: z.enum(["found", "you"]).nullable(),
+  createdAt: z.string(),
+});
+export type Material = z.infer<typeof Material>;
+export const Subject = z.object({
+  id: z.string(),
+  name: z.string(),
+  examKind: ExamKind,
+  /** Your exam's own name, such as "First MBBS, NTRUHS" or "GATE". */
+  examName: z.string().nullable(),
+  /** Worked numerical problems matter in this subject (engineering, physics, chemistry). */
+  numericals: z.boolean(),
+  createdAt: z.string(),
+  materials: z.array(Material),
+});
+export type Subject = z.infer<typeof Subject>;
+export const LibraryResponse = z.object({ subjects: z.array(Subject) });
+export type LibraryResponse = z.infer<typeof LibraryResponse>;
+export const SubjectBody = z.object({
+  name: z.string().trim().min(1).max(80),
+  examKind: ExamKind,
+  examName: z.string().trim().max(80).nullable().optional(),
+  numericals: z.boolean().optional(),
+});
+export type SubjectBody = z.infer<typeof SubjectBody>;
+export const SubjectResponse = z.object({ subject: Subject });
+export const MaterialResponse = z.object({ material: Material });
+export type MaterialResponse = z.infer<typeof MaterialResponse>;
+/** Adding a book: the PDF is the request body; these come in the address. Pages are PDF page numbers. */
+export const AddMaterialQuery = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    file: z.string().trim().min(1).max(200),
+    from: z.coerce.number().int().min(1).max(100000).optional(),
+    to: z.coerce.number().int().min(1).max(100000).optional(),
+  })
+  .refine((q) => !q.from || !q.to || q.to >= q.from, { message: "The last page comes before the first." });
+export type AddMaterialQuery = z.infer<typeof AddMaterialQuery>;
+export const MaterialPage = z.object({
+  pdfPage: z.number().int(),
+  printedPage: z.number().int().nullable(),
+  practice: z.boolean(),
+  /** The page's first words, to recognise it. */
+  preview: z.string(),
+});
+export type MaterialPage = z.infer<typeof MaterialPage>;
+export const MaterialPagesResponse = z.object({ material: Material, pages: z.array(MaterialPage) });
+export type MaterialPagesResponse = z.infer<typeof MaterialPagesResponse>;
+/** Fixing page numbers: "PDF page 17 is the book's page 1". */
+export const PageNumbersBody = z.object({
+  pdfPage: z.number().int().min(1).max(100000),
+  printedPage: z.number().int().min(1).max(100000),
+});
+export type PageNumbersBody = z.infer<typeof PageNumbersBody>;

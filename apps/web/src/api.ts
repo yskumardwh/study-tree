@@ -30,6 +30,13 @@ import {
   type CreateConversationBody,
   type PersonaBody,
   type SendMessageBody,
+  LibraryResponse,
+  MaterialPagesResponse,
+  MaterialResponse,
+  SubjectResponse,
+  type Material,
+  type PageNumbersBody,
+  type SubjectBody,
 } from "@study-tree/contracts";
 
 /** Every call to the local server goes through here, checked against the shared contracts. */
@@ -117,6 +124,15 @@ export const api = {
   },
   addPersona: (body: PersonaBody) => getJson("/api/personas", PersonaResponse, jsonBody("POST", body)),
   editPersona: (id: string, body: PersonaBody) => getJson(`/api/personas/${id}`, PersonaResponse, jsonBody("PATCH", body)),
+  // Phase 1a slice 1 (16 Dec): subjects and books.
+  library: () => getJson("/api/library", LibraryResponse),
+  createSubject: (body: SubjectBody) => getJson("/api/subjects", SubjectResponse, jsonBody("POST", body)),
+  updateSubject: (id: string, body: SubjectBody) => getJson(`/api/subjects/${id}`, SubjectResponse, jsonBody("PUT", body)),
+  removeSubject: (id: string) => removeAt(`/api/subjects/${id}`),
+  materialPages: (id: string) => getJson(`/api/materials/${id}/pages`, MaterialPagesResponse),
+  setPageNumbers: (id: string, body: PageNumbersBody) =>
+    getJson(`/api/materials/${id}/page-numbers`, MaterialResponse, jsonBody("PUT", body)),
+  removeMaterial: (id: string) => removeAt(`/api/materials/${id}`),
   deletePersona: async (id: string) => {
     const res = await fetch(`/api/personas/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
@@ -166,4 +182,50 @@ export async function sendMessage(
       cut = buffer.indexOf("\n\n");
     }
   }
+}
+
+/** Removes a subject or a book on the server. Already gone (404) counts as done. */
+async function removeAt(url: string): Promise<void> {
+  const res = await fetch(url, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) {
+    const reason = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(reason?.error ?? `HTTP ${res.status}`);
+  }
+}
+
+/** The address that opens a book in the browser's own PDF viewer at a PDF page. */
+export const bookPageUrl = (materialId: string, pdfPage: number) => `/api/materials/${materialId}/file#page=${pdfPage}`;
+
+/**
+ * Phase 1a slice 1 (16 Dec): adds a book. The PDF goes as the request body, streamed by the browser;
+ * XMLHttpRequest rather than fetch, because only it reports upload progress (a textbook can be hundreds of MB).
+ */
+export function uploadBook(
+  subjectId: string,
+  file: File,
+  opts: { name?: string | undefined; from?: number | undefined; to?: number | undefined },
+  onProgress: (fraction: number) => void,
+): Promise<Material> {
+  const q = new URLSearchParams({ file: file.name });
+  if (opts.name) q.set("name", opts.name);
+  if (opts.from) q.set("from", String(opts.from));
+  if (opts.to) q.set("to", String(opts.to));
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/subjects/${subjectId}/materials?${q}`);
+    xhr.setRequestHeader("content-type", "application/pdf");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // not JSON: reported below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(MaterialResponse.parse(body).material);
+      reject(new Error((body as { error?: string } | null)?.error ?? `The book could not be added (HTTP ${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error("The upload stopped. Check that the app is still running, then try again."));
+    xhr.send(file);
+  });
 }

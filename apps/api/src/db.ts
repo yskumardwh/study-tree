@@ -196,6 +196,44 @@ const MIGRATIONS: { id: number; sql: string }[] = [
     id: 12,
     sql: `ALTER TABLE conversations ADD COLUMN web_search BOOLEAN NOT NULL DEFAULT false;`,
   },
+  {
+    // Phase 1a slice 1 (16 Dec): your subjects, the books you add to each, and the text of each page read.
+    // A book's PDF stays on disk (MATERIAL_DIR); only its page text is in the database.
+    // page_offset: printed page = PDF page + offset (found by the app, or set by you). Practice pages are skipped by search.
+    id: 13,
+    sql: `
+      CREATE TABLE subjects (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        exam_kind   TEXT NOT NULL CHECK (exam_kind IN ('university', 'competitive')),
+        exam_name   TEXT,
+        numericals  BOOLEAN NOT NULL DEFAULT false,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE materials (
+        id             TEXT PRIMARY KEY,
+        subject_id     TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        name           TEXT NOT NULL,
+        file_name      TEXT NOT NULL,
+        bytes          BIGINT NOT NULL DEFAULT 0,
+        page_from      INTEGER,
+        page_to        INTEGER,
+        status         TEXT NOT NULL CHECK (status IN ('uploading', 'reading', 'ready', 'scanned', 'failed')),
+        error          TEXT,
+        page_offset    INTEGER,
+        offset_source  TEXT CHECK (offset_source IN ('found', 'you')),
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX materials_subject ON materials (subject_id);
+      CREATE TABLE material_pages (
+        material_id  TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+        pdf_page     INTEGER NOT NULL,
+        text         TEXT NOT NULL,
+        practice     BOOLEAN NOT NULL DEFAULT false,
+        PRIMARY KEY (material_id, pdf_page)
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;
