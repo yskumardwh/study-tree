@@ -19,7 +19,7 @@ type Pt = [number, number];
 const LV: Pt[] = [[0, 4], [60, 6], [100, 9], [150, 6], [190, 7], [205, 12], [230, 50], [250, 80], [300, 112], [350, 121], [420, 117], [480, 104], [520, 95], [545, 60], [570, 25], [595, 8], [610, 3], [660, 2], [740, 3], [800, 4]];
 const AORTA: Pt[] = [[0, 88], [120, 84], [200, 81], [250, 80], [300, 110], [350, 120], [420, 117], [480, 106], [520, 97], [532, 92], [548, 99], [600, 96], [700, 91], [800, 88]];
 const ATRIUM: Pt[] = [[0, 4], [40, 7], [75, 9], [120, 5], [170, 4], [215, 7], [260, 2], [350, 4], [450, 7], [560, 9], [600, 10], [625, 6], [660, 3], [740, 3], [800, 4]];
-const VOLUME: Pt[] = [[0, 112], [60, 118], [130, 130], [200, 130], [250, 130], [320, 92], [420, 66], [520, 58], [600, 58], [640, 82], [690, 100], [740, 108], [800, 112]];
+const VOLUME: Pt[] = [[0, 104], [60, 110], [130, 120], [200, 120], [250, 120], [320, 85], [420, 58], [520, 50], [600, 50], [640, 74], [690, 92], [740, 100], [800, 104]];
 
 /** ECG and heart sounds come from formulas, sampled every few ms. */
 function ecg(): Pt[] {
@@ -61,7 +61,7 @@ export function wiggersText(source: string): string {
     "Mitral valve closes at about 205 ms (first heart sound). Aortic valve opens at 250 ms, when ventricular pressure passes aortic pressure (about 80 mmHg).",
     "Ventricular and aortic pressures peak at about 120 mmHg. The aortic valve closes at about 520 ms (second heart sound); the dicrotic notch follows.",
     "The mitral valve opens at about 600 ms, when ventricular pressure falls below atrial pressure (about 10 mmHg).",
-    "Ventricular volume: about 130 mL at the end of diastole, about 58 mL at the end of systole, so a stroke volume of about 72 mL.",
+    "Ventricular volume: about 120 mL at the end of diastole, about 50 mL at the end of systole, so a stroke volume of about 70 mL.",
     "ECG: P wave before atrial systole, QRS just before the mitral valve closes, T wave during late ejection.",
   ].filter(Boolean).join("\n");
 }
@@ -119,9 +119,9 @@ export function wiggersSpec(source: string, width: number, c: Colours): Record<s
       ] },
       { width, height: 78, layer: [
         shade,
-        { ...curve(VOLUME, "#5b6fb5"), encoding: { x: time, y: y("Volume (mL)", [40, 145], [60, 100, 140]) } },
-        text([{ t: 225, v: 140, text: "EDV ≈ 130" }], "#5b6fb5", { fontSize: 10 }),
-        text([{ t: 560, v: 48, text: "ESV ≈ 58" }], "#5b6fb5", { fontSize: 10 }),
+        { ...curve(VOLUME, "#5b6fb5"), encoding: { x: time, y: y("Volume (mL)", [30, 135], [40, 80, 120]) } },
+        text([{ t: 225, v: 130, text: "EDV ≈ 120" }], "#5b6fb5", { fontSize: 10 }),
+        text([{ t: 560, v: 40, text: "ESV ≈ 50" }], "#5b6fb5", { fontSize: 10 }),
       ] },
       { width, height: 54, layer: [
         shade,

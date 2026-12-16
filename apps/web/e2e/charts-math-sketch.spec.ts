@@ -76,11 +76,11 @@ test("Wiggers diagram (16 Dec): the app draws the heartbeat diagram from its own
   const main = await ask(page, "[wiggers]");
   const chart = main.getByRole("img", { name: "Wiggers diagram of the cardiac cycle" });
   await expect(chart.locator("svg")).toBeVisible({ timeout: 20_000 });
-  for (const label of ["Pressure (mmHg)", "Left ventricle", "Aorta", "Left atrium", "Mitral closes", "Aortic opens", "Dicrotic notch", "EDV ≈ 130", "S1 (lub)", "QRS", "Ejection"]) {
+  for (const label of ["Pressure (mmHg)", "Left ventricle", "Aorta", "Left atrium", "Mitral closes", "Aortic opens", "Dicrotic notch", "EDV ≈ 120", "S1 (lub)", "QRS", "Ejection"]) {
     await expect(chart).toContainText(label);
   }
   await chart.screenshot({ path: "test-results/wiggers.png" });
   await main.getByRole("button", { name: "Show as text" }).click();
   await expect(main.locator("figure.chart .diagram-text")).toContainText("Highlighted phase: ejection.");
-  await expect(main.locator("figure.chart .diagram-text")).toContainText("stroke volume of about 72 mL");
+  await expect(main.locator("figure.chart .diagram-text")).toContainText("stroke volume of about 70 mL");
 });
