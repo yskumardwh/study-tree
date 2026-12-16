@@ -648,3 +648,35 @@ export const TopicPagesBody = z.object({
   pages: z.array(z.object({ materialId: z.string(), pdfPage: z.number().int().min(1) })).max(40),
 });
 export type TopicPagesBody = z.infer<typeof TopicPagesBody>;
+
+// ---------- Phase 1a slice 3 (16 Dec): search ----------
+
+export const BookSearchBody = z.object({
+  query: z.string().trim().min(1).max(500),
+  /** Also search the textbook terms Claude Haiku finds for the question (billed, about 0.007 cents). */
+  terms: z.boolean().optional(),
+});
+export type BookSearchBody = z.infer<typeof BookSearchBody>;
+
+export const BookSearchHit = z.object({
+  materialId: z.string(),
+  bookName: z.string(),
+  pdfPage: z.number().int(),
+  printedPage: z.number().int().nullable(),
+  score: z.number(),
+  /** A short piece of the page; the parts with hit true match the search. */
+  snippet: z.array(z.object({ text: z.string(), hit: z.boolean() })),
+});
+export type BookSearchHit = z.infer<typeof BookSearchHit>;
+
+export const BookSearchResponse = z.object({
+  hits: z.array(BookSearchHit),
+  /** Pages searched: the subject's read books, without review and key-term pages. */
+  searched: z.number().int(),
+  /** Claude Haiku's textbook terms, when asked for. */
+  terms: z.array(z.string()).nullable(),
+  /** Set when the terms could not be found and only the student's words were searched. */
+  termsError: z.string().nullable(),
+  usage: CallUsage.nullable(),
+});
+export type BookSearchResponse = z.infer<typeof BookSearchResponse>;

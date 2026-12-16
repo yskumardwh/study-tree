@@ -26,6 +26,8 @@ import {
   type QuizVerdict,
   type LinkInput,
   type LinkResult,
+  type TermsInput,
+  type TermsResult,
   type SyllabusInput,
   type SyllabusResult,
   MAX_TOPICS,
@@ -356,6 +358,17 @@ export class ClaudeProvider implements ChatProvider {
     return { links, ...usage };
   }
 
+  /** Phase 1a slice 3: the textbook terms for a question, in any language, on the fast model. */
+  async searchTerms(input: TermsInput): Promise<TermsResult> {
+    const { out, usage } = await this.parseWith(this.fastModel, 2000, TermsSchema, [
+      `A student studying ${input.subject.slice(0, 120)} from an English textbook asked a question.`,
+      "The question may use everyday words, an Indian language, or a mix, in any script.",
+      "List the English textbook terms a word search should look for: the exact technical names, common abbreviations",
+      "with their full forms, and closely related terms. At most 12.",
+    ].join(" "), input.question.slice(0, 2000), "Couldn't find textbook terms just now. Searched your words only.");
+    return { terms: out.terms.map((t) => t.trim()).filter(Boolean).slice(0, 12), ...usage };
+  }
+
   private async parseSmall<T extends z.ZodTypeAny>(schema: T, system: string, content: string, failure: string): Promise<z.infer<T>> {
     return (await this.parseWith(this.model, 1500, schema, system, content, failure)).out;
   }
@@ -393,6 +406,7 @@ export class ClaudeProvider implements ChatProvider {
 /** Phase 1a slice 2 (16 Dec). */
 const SyllabusSchema = z.object({ units: z.array(z.object({ unit: z.string(), topics: z.array(z.string()) })) });
 const LinkSchema = z.object({ links: z.array(z.object({ topic: z.number().int(), pages: z.array(z.number().int()) })) });
+const TermsSchema = z.object({ terms: z.array(z.string()) });
 
 const LookupInput = z.object({ question: z.number().int().min(1) });
 const FoldSchema = z.object({ gist: z.string(), points: z.array(z.string()), exact: z.array(z.string()), open: z.array(z.string()) });

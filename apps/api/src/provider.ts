@@ -164,6 +164,8 @@ export interface ChatProvider {
   syllabusTopics(input: SyllabusInput): Promise<SyllabusResult>;
   /** Phase 1a slice 2 (16 Dec): which pages teach each topic (Haiku, one call per batch of pages). */
   linkTopics(input: LinkInput): Promise<LinkResult>;
+  /** Phase 1a slice 3 (16 Dec): a question in the textbook's terms, to help word search. Haiku; about 0.007 cents. */
+  searchTerms(input: TermsInput): Promise<TermsResult>;
 }
 
 /** Phase 1a slice 2 (16 Dec). */
@@ -178,6 +180,26 @@ export interface SyllabusResult {
   outputTokens: number;
 }
 /** Topics by number; pages by a number the library gives each page, with a short summary (headings, first lines). */
+export interface TermsInput {
+  subject: string;
+  question: string;
+}
+
+export interface TermsResult {
+  terms: string[];
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** Fake textbook terms for everyday words, so tests can show the rewrite helping. */
+const FAKE_TERMS: [RegExp, string[]][] = [
+  [/lub|dub|heart sound/i, ["heart sounds", "valve closure", "S1", "S2"]],
+  [/start on its own|pacemaker|beat by itself/i, ["sinoatrial node", "pacemaker cells", "autorhythmicity"]],
+  [/push out|pumps? out|one beat/i, ["stroke volume", "cardiac output"]],
+  [/stop bleeding|cut/i, ["hemostasis", "platelet plug", "coagulation"]],
+];
+
 export interface LinkInput {
   topics: { n: number; unit: string | null; title: string }[];
   pages: { n: number; label: string; digest: string }[];
@@ -302,6 +324,12 @@ export class FakeProvider implements ChatProvider {
   }
 
   /** Phase 1a slice 2: a page teaches a topic when its summary has one of the topic's longer words (up to 5 pages). */
+  async searchTerms(input: TermsInput): Promise<TermsResult> {
+    if (input.question.includes("[terms-fails]")) throw new ShownError("Couldn't find textbook terms just now. Searched your words only.");
+    const terms = FAKE_TERMS.find(([re]) => re.test(input.question))?.[1] ?? [];
+    return { terms, model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
   async linkTopics(input: LinkInput): Promise<LinkResult> {
     if (input.topics.some((t) => t.title.includes("[link-fails]"))) throw new ShownError("Couldn't link topics to pages just now. Try again.");
     const links = input.topics.map((t) => {

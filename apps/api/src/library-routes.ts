@@ -9,12 +9,16 @@ import {
   PageNumbersBody,
   SubjectBody,
   SubjectResponse,
+  BookSearchBody,
+  BookSearchResponse,
   SyllabusBody,
   SyllabusTextResponse,
   TopicPagesBody,
   TopicsBody,
 } from "@study-tree/contracts";
 import { PageNotFoundError, type Library } from "./library.ts";
+import { printedPage } from "./material.ts";
+import { snippet } from "./search.ts";
 import { ShownError, type ChatProvider, type LinkResult } from "./provider.ts";
 
 /** The biggest PDF accepted. The OpenStax Anatomy and Physiology book is about 476 MB. */
@@ -248,5 +252,46 @@ export async function libraryRoutes(app: FastifyInstance, opts: { library: Libra
       if (err instanceof PageNotFoundError) return reply.code(400).send({ error: err.message });
       throw err;
     }
+  });
+
+  // ---------- Phase 1a slice 3 (16 Dec): search ----------
+
+  /**
+   * The best pages in a subject's books for some words. Free; with terms, Claude Haiku first adds the textbook terms
+   * for the question (billed, a tiny amount). If that call fails, the student's own words are still searched.
+   */
+  app.post<{ Params: { id: string } }>("/api/subjects/:id/search", async (req, reply) => {
+    const parsed = BookSearchBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Type some words to search for (up to 500 characters)." });
+    const found = await library.searchIndex(req.params.id);
+    if (!found) return reply.code(404).send(gone);
+    const { query } = parsed.data;
+    let terms: string[] | null = null;
+    let termsError: string | null = null;
+    let usage: { model: string | null; inputTokens: number; outputTokens: number; at: string } | null = null;
+    if (parsed.data.terms && found.index.pages.length > 0) {
+      const subject = await library.subject(req.params.id);
+      try {
+        const r = await provider.searchTerms({ subject: subject?.name ?? "", question: query });
+        terms = r.terms;
+        usage = { model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, at: new Date().toISOString() };
+      } catch (err) {
+        if (!(err instanceof ShownError)) throw err;
+        termsError = err.message;
+      }
+    }
+    const extra = (terms ?? []).join(", ");
+    const hits = found.index.search(query, extra, 8).map(({ page, score }) => {
+      const book = found.books.get(page.materialId)!;
+      return {
+        materialId: page.materialId,
+        bookName: book.name,
+        pdfPage: page.pdfPage,
+        printedPage: printedPage(page.pdfPage, book.pageOffset),
+        score: Math.round(score * 100) / 100,
+        snippet: snippet(page.text, query, extra),
+      };
+    });
+    return BookSearchResponse.parse({ hits, searched: found.index.pages.length, terms, termsError, usage });
   });
 }

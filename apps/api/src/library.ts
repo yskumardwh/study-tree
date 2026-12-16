@@ -6,6 +6,7 @@ import type { CallUsage, Material, MaterialPage, PageNumbersBody, Subject, Subje
 import type { Db } from "./db.ts";
 import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPage, readPdf } from "./material.ts";
 import type { LinkInput, LinkResult, SyllabusResult } from "./provider.ts";
+import { PageIndex } from "./search.ts";
 
 /**
  * Phase 1a slice 1 (16 Dec): subjects, the books added to them, and their pages.
@@ -125,6 +126,35 @@ export class Library {
   async textOfPdf(file: string): Promise<{ text: string; scanned: boolean }> {
     const pages = await readPdf(this.pdftotext, file, 1, 60);
     return { text: pages.map((p) => p.text).filter(Boolean).join("\n\n"), scanned: looksScanned(pages) };
+  }
+
+  // ---------- Phase 1a slice 3 (16 Dec): search ----------
+
+  /** Each subject's word index, kept until its set of read books changes. A book's pages never change once read. */
+  private readonly indexes = new Map<string, { key: string; index: PageIndex; books: Map<string, Material> }>();
+
+  /**
+   * The word index for a subject's read books, without review and key-term pages, and the books by id (for names and
+   * page numbers). Null when the subject is not there.
+   */
+  async searchIndex(subjectId: string): Promise<{ index: PageIndex; books: Map<string, Material> } | null> {
+    if (!(await this.subject(subjectId))) return null;
+    const ready = (await this.db.query<MaterialRow>(`${MATERIAL_SELECT} WHERE m.subject_id = $1 AND m.status = 'ready' ORDER BY m.created_at, m.id`, [subjectId])).rows.map(toMaterial);
+    const books = new Map(ready.map((m) => [m.id, m]));
+    const key = ready.map((m) => m.id).join(",");
+    const cached = this.indexes.get(subjectId);
+    if (cached && cached.key === key) return { index: cached.index, books };
+    const pages = ready.length
+      ? (
+          await this.db.query<{ material_id: string; pdf_page: number; text: string }>(
+            `SELECT material_id, pdf_page, text FROM material_pages WHERE material_id = ANY($1::text[]) AND NOT practice ORDER BY material_id, pdf_page`,
+            [ready.map((m) => m.id)],
+          )
+        ).rows.map((r) => ({ materialId: r.material_id, pdfPage: r.pdf_page, text: r.text }))
+      : [];
+    const index = new PageIndex(pages);
+    this.indexes.set(subjectId, { key, index, books });
+    return { index, books };
   }
 
   async syllabusText(subjectId: string): Promise<string | null> {

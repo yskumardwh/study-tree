@@ -13,11 +13,14 @@ export function makePdf(pages: string[][]): Buffer {
   const pagesObj = add("");
   const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
   const kids: number[] = [];
-  for (const lines of pages) {
+  for (const page of pages) {
+    // Long lines wrap, as in a real book; otherwise text past the page edge would be lost.
+    const lines = page.flatMap((line, i) => (i === 0 ? [line] : wrap(line, 95)));
     const ops = lines
       .map((line, i) => {
         const safe = line.replace(/[\\()]/g, (c) => `\\${c}`);
-        return `BT /F1 11 Tf 56 ${760 - i * 16} Td (${safe}) Tj ET`;
+        // The first line stands apart, like a heading in a real book, so pdftotext keeps it on its own line.
+        return `BT /F1 11 Tf 56 ${760 - i * 16 - (i > 0 ? 14 : 0)} Td (${safe}) Tj ET`;
       })
       .join("\n");
     const content = add(`<< /Length ${Buffer.byteLength(ops, "latin1")} >>\nstream\n${ops}\nendstream`);
@@ -63,4 +66,17 @@ export function sampleBook(): Buffer {
   });
   pages.push(["6", "1 - The Heart", "Review Questions", "1. What does the sinoatrial node do?"]);
   return makePdf(pages);
+}
+
+/** A line split at spaces into lines of at most `width` characters. */
+function wrap(line: string, width: number): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (const word of line.split(" ")) {
+    if (current && current.length + 1 + word.length > width) {
+      out.push(current);
+      current = word;
+    } else current = current ? `${current} ${word}` : word;
+  }
+  return [...out, current];
 }

@@ -38,6 +38,8 @@ import {
   type PageNumbersBody,
   type SubjectBody,
   SyllabusTextResponse,
+  BookSearchResponse,
+  type BookSearchBody,
   type SyllabusBody,
   type TopicPagesBody,
   type TopicsBody,
@@ -146,6 +148,9 @@ export const api = {
   saveTopics: (subjectId: string, body: TopicsBody) => getJson(`/api/subjects/${subjectId}/topics`, SubjectResponse, jsonBody("PUT", body)),
   linkTopics: (subjectId: string) => getJson(`/api/subjects/${subjectId}/link`, SubjectResponse, { method: "POST" }),
   setTopicPages: (topicId: string, body: TopicPagesBody) => getJson(`/api/topics/${topicId}/pages`, SubjectResponse, jsonBody("PUT", body)),
+  // Phase 1a slice 3 (16 Dec): search a subject's books.
+  searchBooks: (subjectId: string, body: BookSearchBody) =>
+    getJson(`/api/subjects/${subjectId}/search`, BookSearchResponse, jsonBody("POST", body)),
   deletePersona: async (id: string) => {
     const res = await fetch(`/api/personas/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);

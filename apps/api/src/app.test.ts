@@ -129,6 +129,7 @@ describe("POST /api/threads/:id/messages", () => {
       bringBackDraft: async () => "",
       syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -157,6 +158,7 @@ describe("POST /api/threads/:id/messages", () => {
       bringBackDraft: async () => "",
       syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -492,6 +494,7 @@ describe("try again (fix 5)", () => {
       bringBackDraft: async () => "",
       syllabusTopics: async () => ({ topics: [], model: null, inputTokens: 0, outputTokens: 0 }),
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExamKind, Material, MaterialPage, Subject } from "@study-tree/contracts";
 import { api, bookPageUrl, uploadBook } from "./api.ts";
+import { FindInBooks } from "./FindInBooks.tsx";
 import { SyllabusPanel } from "./SyllabusPanel.tsx";
 
 /**
@@ -207,6 +208,7 @@ function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void> }
       </header>
       {error && <p className="lib-error" role="alert">{error}</p>}
       <SyllabusPanel subject={s} onChanged={props.onChanged} />
+      {s.materials.some((m) => m.status === "ready") && <FindInBooks subject={s} />}
       <h3 className="lib-books-head">Books</h3>
       {s.materials.length === 0 && !addingBook && <p className="t-empty">No books yet.</p>}
       <ul className="lib-books">
