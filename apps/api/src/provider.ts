@@ -362,6 +362,10 @@ function fakeExtras(question: string): string {
     // 12 Dec: a chart comparing numbers.
     parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { values: [{ tool: "Unit", seconds: 2 }, { tool: "API", seconds: 9 }, { tool: "UI", seconds: 40 }] }, encoding: { x: { field: "tool", type: "nominal", title: "Test kind" }, y: { field: "seconds", type: "quantitative", title: "Seconds" } } }, null, 2), FENCE].join("\n"));
   }
+  if (question.includes("[wiggers]")) {
+    // 16 Dec: the app's own Wiggers diagram, with the ejection phase highlighted.
+    parts.push(["The diagram shows one heartbeat; the shaded part is ejection.", `${FENCE}wiggers`, "highlight: ejection", FENCE].join("\n"));
+  }
   if (question.includes("[url-chart]")) {
     // 12 Dec: a chart that asks to load data from a web address; the app must not draw or fetch it.
     parts.push([`${FENCE}vega-lite`, JSON.stringify({ mark: "bar", data: { url: "http://127.0.0.1:4399/should-not-load.json" }, encoding: { x: { field: "a", type: "nominal" }, y: { field: "b", type: "quantitative" } } }), FENCE].join("\n"));

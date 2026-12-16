@@ -21,6 +21,9 @@ export const DIAGRAM_RULES = [
   "When an answer compares numbers (costs, speeds, counts, sizes, a trend), you may add one chart as a ```vega-lite code block:",
   "valid Vega-Lite JSON, a bar, line or arc chart, at most 12 values, the values written inside the block under data.values, never a data url.",
   "Put one sentence before the chart that says what it shows. No chart when there are fewer than 3 numbers.",
+  // Wiggers diagram (16 Dec): the app draws it from built-in values, so Claude never writes the curves.
+  "When you explain the cardiac cycle, heart sounds or valve timing, you may add the app's Wiggers diagram as a ```wiggers code block holding one line,",
+  "highlight: <phase>, where phase is atrial systole, late diastole, isovolumic contraction, ejection, isovolumic relaxation or filling (or no line at all). Never draw it yourself.",
   "Write maths only between $$ and $$ (KaTeX), for example $$p = \\frac{1}{6}$$; a single $ is a price, never maths.",
 ].join(" ");
 

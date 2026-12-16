@@ -98,6 +98,21 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
           </Suspense>
         );
       }
+      // Wiggers diagram (16 Dec): the app draws the standard heartbeat diagram; the block only names a phase to highlight.
+      if (lang === "wiggers") {
+        if (!drawDiagrams) {
+          return (
+            <CodeBlock lang="Wiggers diagram (drawn when the answer is complete)" code={source}>
+              {children}
+            </CodeBlock>
+          );
+        }
+        return (
+          <Suspense fallback={<p className="diagram-wait" data-no-anchor="">Drawing the diagram…</p>}>
+            <Chart source={source} kind="wiggers" />
+          </Suspense>
+        );
+      }
       if (lang === "mermaid") {
         if (!drawDiagrams) {
           return (
