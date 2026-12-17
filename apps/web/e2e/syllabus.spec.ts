@@ -42,7 +42,7 @@ test("syllabus to topics, linked to the book's pages; fix a topic's pages; edit 
   await expect(syllabus.getByRole("region", { name: "Unit 1 The heart" }).getByRole("listitem")).toHaveCount(3);
   await expect(syllabus.getByRole("region", { name: "Unit 2 Blood vessels" }).getByText("Capillary exchange")).toBeVisible();
   await expect(syllabus.getByText("Not started", { exact: true })).toHaveCount(4);
-  await expect(syllabus.getByText("4 topics, 4 not started.")).toBeVisible();
+  await expect(syllabus.getByText("Still to do before the exam: teach 4, check 4, revise 4.")).toBeVisible();
 
   // Link topics to pages: it asks first, with an estimate.
   await syllabus.getByRole("button", { name: "Link topics to pages" }).click();

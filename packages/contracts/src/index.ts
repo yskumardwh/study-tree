@@ -191,11 +191,12 @@ export const ContextInfo = z.object({
   /**
    * Phase 1a slice 4 (16 Dec): the book pages sent with this answer, each with the label the answer cites it by.
    * how: "topic" = the topic's linked pages (Sonnet); "search" = the best pages for the question (Haiku);
-   * "better" = Explain better, the same pages again on Sonnet. tier: the fast (Haiku) or main (Sonnet) model.
+   * "better" = Explain better, the same pages again on Sonnet; "exam" = exam practice (slice 5), on Sonnet.
+   * tier: the fast (Haiku) or main (Sonnet) model.
    */
   book: z.object({
     subjectId: z.string(),
-    how: z.enum(["topic", "search", "better"]),
+    how: z.enum(["topic", "search", "better", "exam"]),
     tier: z.enum(["fast", "main"]),
     pages: z.array(z.object({
       label: z.string(),
@@ -356,7 +357,11 @@ export const SendMessageBody = z.union([
     /** Phase 1a slice 4 (16 Dec): Explain better: the same book pages, answered by the main model (Sonnet). */
     better: z.boolean().optional(),
   }),
-  z.object({ content: z.string().trim().min(1).max(20_000) }),
+  z.object({
+    content: z.string().trim().min(1).max(20_000),
+    /** Phase 1a slice 5 (16 Dec): exam practice in a book chat, shaped by the subject's exam type, on Sonnet. */
+    exam: z.boolean().optional(),
+  }),
   z.object({ retryMessageId: z.string().min(1) }),
 ]);
 export type SendMessageBody = z.infer<typeof SendMessageBody>;
@@ -582,6 +587,8 @@ export const SyllabusTopic = z.object({
   source: z.enum(["ai", "you"]),
   status: TopicStatus,
   pages: z.array(TopicPage),
+  /** Phase 1a slice 5: right Check yourself answers in this topic's chats (CHECKS_TO_PASS marks it checked). */
+  checksRight: z.number().int(),
 });
 export type SyllabusTopic = z.infer<typeof SyllabusTopic>;
 /** What a Claude call cost: the model and its tokens. model is null for fake answers. */
@@ -715,3 +722,13 @@ export type BookSearchResponse = z.infer<typeof BookSearchResponse>;
 /** Teach me this topic: the new chat, and the first question to ask in it. */
 export const TeachResponse = CreatedConversation.extend({ question: z.string() });
 export type TeachResponse = z.infer<typeof TeachResponse>;
+
+// ---------- Phase 1a slice 5 (16 Dec): exam practice and progress ----------
+
+/** A Check yourself answer in a topic's chat: right or not. Enough right answers mark the topic checked. */
+export const TopicCheckBody = z.object({ right: z.boolean() });
+export type TopicCheckBody = z.infer<typeof TopicCheckBody>;
+export const TopicCheckResponse = z.object({ status: TopicStatus, checksRight: z.number().int() });
+export type TopicCheckResponse = z.infer<typeof TopicCheckResponse>;
+/** Right Check yourself answers needed before a topic counts as checked. */
+export const CHECKS_TO_PASS = 3;

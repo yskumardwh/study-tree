@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { CHECKS_TO_PASS } from "@study-tree/contracts";
 import type { BookPageRef, CallUsage, Material, MaterialPage, PageNumbersBody, Subject, SubjectBody, SyllabusTopic, TopicPage, TopicPagesBody, TopicsBody } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPage, readPdf } from "./material.ts";
@@ -28,7 +29,7 @@ interface SubjectRow {
   has_syllabus: boolean; syllabus_usage: CallUsage | null; link_usage: CallUsage | null;
 }
 interface TopicRow {
-  id: string; subject_id: string; unit: string | null; title: string; source: "ai" | "you"; status: SyllabusTopic["status"];
+  id: string; subject_id: string; unit: string | null; title: string; source: "ai" | "you"; status: SyllabusTopic["status"]; checks_right?: number;
 }
 interface TopicPageRow { topic_id: string; material_id: string; pdf_page: number; source: "ai" | "you"; page_offset: number | null }
 
@@ -108,7 +109,7 @@ export class Library {
       hasSyllabus: s.has_syllabus,
       topics: topics
         .filter((t) => t.subject_id === s.id)
-        .map((t) => ({ id: t.id, unit: t.unit, title: t.title, source: t.source, status: t.status, pages: pagesOf.get(t.id) ?? [] })),
+        .map((t) => ({ id: t.id, unit: t.unit, title: t.title, source: t.source, status: t.status, pages: pagesOf.get(t.id) ?? [], checksRight: t.checks_right ?? 0 })),
       syllabusUsage: s.syllabus_usage,
       linkUsage: s.link_usage,
     }));
@@ -214,9 +215,40 @@ export class Library {
     return out;
   }
 
-  /** A topic that has been taught (slice 5 adds checked and revised). Never moves a topic back. */
+  /** A topic that has been taught. Never moves a topic back. */
   async markTaught(topicId: string): Promise<void> {
-    await this.db.query("UPDATE syllabus_topics SET status = 'taught' WHERE id = $1 AND status = 'not_started'", [topicId]);
+    await this.advance(topicId, "taught");
+  }
+
+  /**
+   * Phase 1a slice 5 (16 Dec): progress only moves forward: not started, taught, checked, revised.
+   * A topic checked before it was taught (a quiz first) still counts as checked.
+   */
+  async advance(topicId: string, status: SyllabusTopic["status"]): Promise<SyllabusTopic["status"] | null> {
+    const rank = TOPIC_RANK.indexOf(status);
+    const res = await this.db.query<{ status: SyllabusTopic["status"] }>(
+      `UPDATE syllabus_topics SET status = CASE WHEN array_position($3::text[], status) < $2 + 1 THEN $4 ELSE status END
+        WHERE id = $1 RETURNING status`,
+      [topicId, rank, TOPIC_RANK, status],
+    );
+    return res.rows[0]?.status ?? null;
+  }
+
+  /** A Check yourself answer in one of the topic's chats. Enough right answers mark it checked. */
+  async recordCheck(topicId: string, right: boolean): Promise<{ status: SyllabusTopic["status"]; checksRight: number } | null> {
+    const res = await this.db.query<{ checks_right: number }>(
+      "UPDATE syllabus_topics SET checks_right = checks_right + $2 WHERE id = $1 RETURNING checks_right",
+      [topicId, right ? 1 : 0],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    const status = row.checks_right >= CHECKS_TO_PASS ? await this.advance(topicId, "checked") : await this.statusOf(topicId);
+    return { status: status!, checksRight: row.checks_right };
+  }
+
+  private async statusOf(topicId: string): Promise<SyllabusTopic["status"] | null> {
+    const res = await this.db.query<{ status: SyllabusTopic["status"] }>("SELECT status FROM syllabus_topics WHERE id = $1", [topicId]);
+    return res.rows[0]?.status ?? null;
   }
 
   async syllabusText(subjectId: string): Promise<string | null> {
@@ -556,3 +588,6 @@ function labelled(pages: Omit<BookPage, "label">[]): BookPage[] {
     return { ...p, label };
   });
 }
+
+/** Topic progress, in order. */
+const TOPIC_RANK: SyllabusTopic["status"][] = ["not_started", "taught", "checked", "revised"];

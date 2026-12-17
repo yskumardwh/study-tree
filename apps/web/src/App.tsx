@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RunningNote, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BookChatTag } from "./BookChatTag.tsx";
+import { TopicCheck } from "./TeachingBlocks.tsx";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
@@ -891,6 +892,13 @@ export function App() {
   }
 
   /** given: a chat that was just made here (Teach me this topic), which `open` doesn't hold yet. */
+  // Phase 1a slice 5: in a topic's chat, Check yourself answers count towards the topic being checked.
+  const checkTopicId = open?.conversation.topicId ?? null;
+  const checkTopic = useMemo(
+    () => (checkTopicId ? (right: boolean) => void api.checkTopic(checkTopicId, right).catch(() => undefined) : null),
+    [checkTopicId],
+  );
+
   async function sendMain(body: SendMessageBody, given?: Open) {
     let target = given ?? (creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup)));
     if (target.messages.length === 0 && "content" in body) target = await applySetup(target);
@@ -1468,6 +1476,7 @@ export function App() {
         />
       )}
 
+      <TopicCheck.Provider value={checkTopic}>
       <main className="main" style={margin ? ({ "--col-x": `${margin.colX}px` } as CSSProperties) : undefined}>
         {page === "books" ? (
           <>
@@ -1579,7 +1588,12 @@ export function App() {
                   );
                 })()}
                 {open && open.conversation.subjectId && (
-                  <BookChatTag subjectId={open.conversation.subjectId} topicId={open.conversation.topicId} />
+                  <BookChatTag
+                    subjectId={open.conversation.subjectId}
+                    topicId={open.conversation.topicId}
+                    busy={mainStreaming !== null}
+                    onExam={(title) => void sendMain({ content: `Exam practice: ${title}`, exam: true })}
+                  />
                 )}
                 {open && !open.conversation.subjectId && (
                   <button
@@ -1863,6 +1877,7 @@ export function App() {
         </>
         )}
       </main>
+      </TopicCheck.Provider>
 
       {aboutOpen && profile && (
         <AboutYou

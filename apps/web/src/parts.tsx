@@ -700,7 +700,7 @@ export function Composer(props: {
 function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }) {
   const { book } = props;
   const model = book.tier === "fast" ? "Claude Haiku" : "Claude Sonnet";
-  const why = book.how === "topic" ? "the pages linked to this topic" : book.how === "better" ? "the same pages, explained again" : "the best pages for this question";
+  const why = { topic: "the pages linked to this topic", better: "the same pages, explained again", exam: "exam practice from these pages", search: "the best pages for this question" }[book.how];
   return (
     <div className="book-pages">
       <p className="sources-title" id={`book-${props.id}`}>

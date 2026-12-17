@@ -49,3 +49,42 @@ export function withBook(system: string, input: { subject: string; topic?: strin
 
 /** The first question in a "Teach me this topic" chat. */
 export const teachQuestion = (title: string) => `Teach me: ${title}`;
+
+// ---------- Phase 1a slice 5 (16 Dec): exam practice ----------
+
+export interface ExamShape {
+  kind: "university" | "competitive";
+  name: string | null;
+  numericals: boolean;
+}
+
+/** Exam practice rules, shaped by the subject's exam. Always answered by the main model (Sonnet). */
+export function examRules(exam: ExamShape): string {
+  const named = exam.name ? ` (${exam.name})` : "";
+  const rules = exam.kind === "university"
+    ? [
+        `This is exam practice for a university written exam${named}.`,
+        "Write a model 10-mark answer and then a model 5-mark answer on this topic, under the headings \"10-mark answer\" and \"5-mark answer\".",
+        "Write them as an examiner expects: a one-line definition or introduction, headings and numbered points, and the labelled diagram the learner should draw (as a picture or mermaid block, with its labels listed).",
+        "After each answer, list in a few words the points that earn the marks.",
+        "End with three likely exam questions on this topic, as a numbered list.",
+      ]
+    : [
+        `This is exam practice for a competitive multiple-choice exam${named}.`,
+        "Write 5 multiple-choice questions from these pages, from easy to hard, each as a check block.",
+        "In each Why line, give the reason in one sentence and cite the page label it comes from.",
+        "Make the wrong options ones a learner might really pick, not silly ones.",
+        "The limit of three blocks an answer does not apply to exam practice.",
+      ];
+  if (exam.numericals) {
+    rules.push(
+      "Then, under the heading \"Worked problems\", work 2 numerical problems from these pages step by step: the given values with units, the formula, each step, and the answer with its unit.",
+      "Then give one problem for the learner to try, as a check block whose options are numbers with units.",
+    );
+  }
+  rules.push("Use only these pages; mark anything else \"Not in your material\".");
+  return rules.join(" ");
+}
+
+/** The question sent for exam practice. */
+export const examQuestion = (title: string) => `Exam practice: ${title}`;

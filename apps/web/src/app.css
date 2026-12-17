@@ -8939,3 +8939,81 @@ button.better {
   border-color: var(--teal);
   color: var(--teal-ink);
 }
+
+/* ---------- Exam practice and progress (phase 1a slice 5, 16 Dec) ---------- */
+/* Progress steps get darker as a topic moves on: taught (pale), checked (mid), revised (full teal). */
+.syl-status.checked {
+  background: #b9dcd7;
+}
+
+.syl-status.revised {
+  background: var(--teal);
+  color: #fff;
+}
+
+.syl-checks {
+  font: 400 11px var(--font-ui);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.syl-progress {
+  margin: 6px 0 2px;
+}
+
+.syl-bar {
+  display: flex;
+  height: 8px;
+  max-width: 360px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--line);
+}
+
+.syl-bar .seg.revised {
+  background: var(--teal);
+}
+
+.syl-bar .seg.checked {
+  background: #6fb3ab;
+}
+
+.syl-bar .seg.taught {
+  background: #b9dcd7;
+}
+
+.syl-bar .seg.not_started {
+  background: var(--line);
+}
+
+.syl-left {
+  margin: 4px 0 0;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.syl-said {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+button.head-exam {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  border: 1px solid var(--teal);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  padding: 2px 10px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal-ink);
+  cursor: pointer;
+}
+
+button.head-exam:hover:not(:disabled) {
+  background: var(--teal-soft);
+}
+
+button.head-exam:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

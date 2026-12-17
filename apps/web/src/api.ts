@@ -40,6 +40,7 @@ import {
   SyllabusTextResponse,
   BookSearchResponse,
   TeachResponse,
+  TopicCheckResponse,
   type BookSearchBody,
   type SyllabusBody,
   type TopicPagesBody,
@@ -150,6 +151,9 @@ export const api = {
   linkTopics: (subjectId: string) => getJson(`/api/subjects/${subjectId}/link`, SubjectResponse, { method: "POST" }),
   setTopicPages: (topicId: string, body: TopicPagesBody) => getJson(`/api/topics/${topicId}/pages`, SubjectResponse, jsonBody("PUT", body)),
   // Phase 1a slice 4 (16 Dec): Teach me this topic: a new chat for it, and its first question.
+  /** Phase 1a slice 5: a Check yourself answer in a topic's chat. */
+  checkTopic: (topicId: string, right: boolean) =>
+    getJson(`/api/topics/${topicId}/check`, TopicCheckResponse, jsonBody("POST", { right })),
   teachTopic: (topicId: string) => getJson(`/api/topics/${topicId}/teach`, TeachResponse, { method: "POST" }),
   // Phase 1a slice 3 (16 Dec): search a subject's books.
   searchBooks: (subjectId: string, body: BookSearchBody) =>

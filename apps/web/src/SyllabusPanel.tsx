@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SYLLABUS_MAX, type CallUsage, type Material, type Subject, type SyllabusTopic, type TopicPage } from "@study-tree/contracts";
+import { CHECKS_TO_PASS, SYLLABUS_MAX, type CallUsage, type Material, type Subject, type SyllabusTopic, type TopicPage } from "@study-tree/contracts";
 import { api, bookPageUrl } from "./api.ts";
 import { dollarsOf, dollarsText, priceOf } from "./cost.ts";
 
@@ -88,11 +88,14 @@ export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promis
       <div className="syl-head">
         <h3>Syllabus</h3>
         {s.topics.length > 0 ? (
-          <p className="t-sub">
-            {plural(s.topics.length, "topic")}, {plural(s.topics.filter((t) => t.status === "not_started").length, "not started", "not started")}.
-            {made ? ` Topics ${made}.` : ""}
-            {linkedCost ? ` Pages ${linkedCost.replace("made", "linked")}.` : ""}
-          </p>
+          <>
+            <p className="t-sub">
+              {plural(s.topics.length, "topic")}.
+              {made ? ` Topics ${made}.` : ""}
+              {linkedCost ? ` Pages ${linkedCost.replace("made", "linked")}.` : ""}
+            </p>
+            <Progress topics={s.topics} />
+          </>
         ) : (
           <p className="t-sub">Add the syllabus, and study tree lists its topics in order, ready to link to your books.</p>
         )}
@@ -147,6 +150,38 @@ function groupByUnit(topics: SyllabusTopic[]): [string | null, SyllabusTopic[]][
   return groups;
 }
 
+/**
+ * Phase 1a slice 5 (16 Dec): how far the subject has come, and what is left before the exam.
+ * A topic is taught after its lesson, checked after enough right answers or a passed test, revised after revision.
+ */
+function Progress(props: { topics: SyllabusTopic[] }) {
+  const count = (st: SyllabusTopic["status"]) => props.topics.filter((t) => t.status === st).length;
+  const done = { revised: count("revised"), checked: count("checked"), taught: count("taught"), not_started: count("not_started") };
+  const total = props.topics.length;
+  const toTeach = done.not_started;
+  const toCheck = toTeach + done.taught;
+  const toRevise = total - done.revised;
+  const said = (["revised", "checked", "taught", "not_started"] as const)
+    .filter((st) => done[st] > 0)
+    .map((st) => `${done[st]} ${STATUS_WORDS[st].toLowerCase()}`)
+    .join(", ");
+  const left = [toTeach && `teach ${toTeach}`, toCheck && `check ${toCheck}`, toRevise && `revise ${toRevise}`].filter(Boolean).join(", ");
+  return (
+    <div className="syl-progress">
+      <div className="syl-bar" role="img" aria-label={`Progress: ${said}`}>
+        {(["revised", "checked", "taught"] as const).map((st) =>
+          done[st] > 0 ? <span key={st} className={`seg ${st}`} style={{ flexGrow: done[st] }} /> : null,
+        )}
+        {done.not_started > 0 && <span className="seg not_started" style={{ flexGrow: done.not_started }} />}
+      </div>
+      <p className="syl-left">
+        {left ? <>Still to do before the exam: {left}.</> : <>Every topic is revised.</>}
+        <span className="syl-said"> ({said})</span>
+      </p>
+    </div>
+  );
+}
+
 const STATUS_WORDS: Record<SyllabusTopic["status"], string> = {
   not_started: "Not started",
   taught: "Taught",
@@ -170,6 +205,11 @@ function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: ()
       <div className="syl-topic-line">
         <span className="syl-title">{t.title}</span>
         <span className={`syl-status ${t.status}`}>{STATUS_WORDS[t.status]}</span>
+        {t.checksRight > 0 && (t.status === "not_started" || t.status === "taught") && (
+          <span className="syl-checks" data-tip={`Answer ${CHECKS_TO_PASS} Check yourself questions right in this topic's chats, or pass a Test me, and it counts as checked.`}>
+            {t.checksRight} of {CHECKS_TO_PASS} right
+          </span>
+        )}
         {props.onTeach && (
           <button
             type="button"

@@ -21,6 +21,8 @@ export interface ChatContext {
   tier?: "fast" | "main";
   /** Phase 1a slice 4: the labels of the book pages in the system prompt, which the answer cites. */
   bookLabels?: string[];
+  /** Phase 1a slice 5: exam practice, shaped by the subject's exam (the rules are in the system prompt). */
+  exam?: { kind: "university" | "competitive"; numericals: boolean };
 }
 
 /** Web search: a signal in the answer stream: Claude is searching ("" while the search words are still coming). */
@@ -281,6 +283,8 @@ export class FakeProvider implements ChatProvider {
       this.failedOnce.add(last);
       throw new ShownError("Fake failure (fail-once). Try again.");
     }
+    // Phase 1a slice 5: exam practice in the shape of the subject's exam.
+    if (context.exam) cited += fakeExam(context.exam, context.bookLabels?.[0] ?? "no page");
     // Phase 1a slice 4: a book answer cites its pages by label, or says nothing was found in the material.
     if (context.bookLabels) {
       cited += context.bookLabels.length
@@ -551,4 +555,14 @@ function parseEffort(value: string | undefined): Effort {
   if (value === undefined || value === "") return "low";
   if ((allowed as string[]).includes(value)) return value as Effort;
   throw new Error(`CLAUDE_EFFORT must be one of ${allowed.join(", ")}`);
+}
+
+/** Phase 1a slice 5: fake exam practice with the shape each exam type asks for, citing the first page. */
+function fakeExam(exam: { kind: "university" | "competitive"; numericals: boolean }, page: string): string {
+  const parts = exam.kind === "university"
+    ? ["", "", "## 10-mark answer", "", `1. Fake point [${page}].`, "", "## 5-mark answer", "", `1. Fake short point [${page}].`]
+    : ["", "", "```check", "Fake question one?", "A) One", "B) Two", "C) Three", "D) Four", "Answer: B", `Why: Fake reason [${page}].`, "```",
+        "", "```check", "Fake question two?", "A) One", "B) Two", "C) Three", "D) Four", "Answer: C", `Why: Fake reason [${page}].`, "```"];
+  if (exam.numericals) parts.push("", "## Worked problems", "", `Step 1: fake given values [${page}].`);
+  return `${parts.join("\n")}\n\n`;
 }

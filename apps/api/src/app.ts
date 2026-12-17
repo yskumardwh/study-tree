@@ -23,6 +23,8 @@ import {
   NoteResponse,
   CreatedConversation,
   TeachResponse,
+  TopicCheckBody,
+  TopicCheckResponse,
   CreateConversationBody,
   BackgroundBody,
   BACKGROUND_MAX,
@@ -54,7 +56,10 @@ import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 import type { Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
-import { teachQuestion, withBook, type BookPage } from "./book.ts";
+import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
+
+/** Phase 1a slice 5: a side-chat quiz counts as passed with at least this share of answers right. */
+const QUIZ_PASS = 0.6;
 
 /** Web search (13 Dec): at most this many searches per answer (proposal Q2). */
 const MAX_SEARCHES = 3;
@@ -476,7 +481,11 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const input = await quizInput(req.params.threadId);
     if (!input) return reply.code(400).send({ error: "Make key points for this branch first: the test is made from them." });
     try {
-      return CheckQuizResponse.parse({ results: await provider.checkQuiz(input, body.data.items) });
+      const results = await provider.checkQuiz(input, body.data.items);
+      // Phase 1a slice 5: a quiz passed in a topic's chat (most answers right) marks the topic checked.
+      const right = results.filter((r) => r.verdict === "right").length;
+      if (results.length > 0 && right >= Math.ceil(results.length * QUIZ_PASS)) await advanceTopicOf(req.params.threadId, "checked");
+      return CheckQuizResponse.parse({ results });
     } catch (err) {
       return shown(reply, err);
     }
@@ -486,6 +495,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/revised", async (req, reply) => {
     const thread = await store.markRevised(req.params.threadId);
     if (!thread) return reply.code(404).send({ error: "Thread not found" });
+    // Phase 1a slice 5: revising a side chat of a topic's chat marks the topic revised.
+    await advanceTopicOf(thread.id, "revised");
     return ThreadResponse.parse({ thread });
   });
 
@@ -682,6 +693,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     //   Any other question: the best pages from search (with Haiku's textbook terms), on the fast model (Haiku).
     const subject = library && chat?.subjectId ? await library.subject(chat.subjectId) : null;
     let book: ContextInfo["book"] | undefined;
+    let exam: { kind: "university" | "competitive"; numericals: boolean } | undefined;
     let teaching: string | null = null;
     if (library && subject) {
       const topic = chat?.topicId ? await library.topicInfo(chat.topicId) : null;
@@ -689,7 +701,15 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       let pages: BookPage[];
       let bookHow: NonNullable<ContextInfo["book"]>["how"];
       let terms: string[] | undefined;
-      if (better && replaced?.contextInfo?.book) {
+      // Phase 1a slice 5: exam practice (asked for, or Answer again on exam practice): the topic's pages, or the best
+      // pages for the question outside a topic, on the main model, shaped by the subject's exam.
+      const examAsked = ("exam" in parsed.data && parsed.data.exam === true) || replaced?.contextInfo?.book?.how === "exam";
+      if (examAsked) {
+        bookHow = "exam";
+        pages = topic ? await library.topicPages(topic.id) : await library.searchPages(subject.id, question);
+        if (topic && pages.length === 0) pages = await library.searchPages(subject.id, topic.title);
+        exam = { kind: subject.examKind, numericals: subject.numericals };
+      } else if (better && replaced?.contextInfo?.book) {
         bookHow = "better";
         pages = await library.pagesOf(replaced.contextInfo.book.pages);
       } else if (firstOfTopic) {
@@ -710,6 +730,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       }
       const tier = bookHow === "search" && !better ? "fast" : "main";
       system = withBook(system, { subject: subject.name, topic: topic?.title ?? null, pages });
+      if (exam) system = `${system}\n\n${examRules({ ...exam, name: subject.examName })}`;
       book = {
         subjectId: subject.id, how: bookHow, tier,
         pages: pages.map(({ label, materialId, pdfPage, printedPage, bookName }) => ({ label, materialId, pdfPage, printedPage, bookName })),
@@ -748,7 +769,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     }
     if (lookup) context = { ...context, lookup };
     if (webSearch) context = { ...context, webSearch: { max: MAX_SEARCHES } };
-    if (book) context = { ...context, tier: book.tier, bookLabels: book.pages.map((p) => p.label) };
+    if (book) context = { ...context, tier: book.tier, bookLabels: book.pages.map((p) => p.label), ...(exam ? { exam } : {}) };
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
@@ -826,6 +847,26 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
 
   // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
   if (library) void app.register(libraryRoutes, { library, provider });
+
+  /**
+   * Phase 1a slice 5 (16 Dec): the syllabus topic a thread's chat teaches moves forward (never back).
+   * Nothing happens for a chat that is not about a topic.
+   */
+  async function advanceTopicOf(threadId: string, status: "checked" | "revised"): Promise<void> {
+    if (!library) return;
+    const thread = await store.getThread(threadId);
+    const chat = thread ? await store.conversation(thread.conversationId) : null;
+    if (chat?.topicId) await library.advance(chat.topicId, status);
+  }
+
+  /** Phase 1a slice 5: a Check yourself answer in a topic's chat. Enough right answers mark the topic checked. */
+  app.post<{ Params: { id: string } }>("/api/topics/:id/check", async (req, reply) => {
+    const parsed = TopicCheckBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Say whether the answer was right." });
+    const done = library ? await library.recordCheck(req.params.id, parsed.data.right) : null;
+    if (!done) return reply.code(404).send({ error: "This topic is not there any more." });
+    return TopicCheckResponse.parse(done);
+  });
 
   /**
    * Phase 1a slice 4 (16 Dec): Teach me this topic. A new chat linked to the topic and its subject, titled after the

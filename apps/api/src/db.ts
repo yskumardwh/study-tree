@@ -274,6 +274,11 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE conversations ADD COLUMN topic_id TEXT REFERENCES syllabus_topics(id) ON DELETE SET NULL;
     `,
   },
+  {
+    // Phase 1a slice 5 (16 Dec): right Check yourself answers in a topic's chats; enough of them mark it checked.
+    id: 16,
+    sql: `ALTER TABLE syllabus_topics ADD COLUMN checks_right INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 export type Db = PGlite;

@@ -24,6 +24,11 @@ const LABEL: Record<Exclude<BlockKind, "check" | "steps" | "picture">, string> =
  * choice made in a Check yourself card before then would be lost (15 Dec bug). Cards wait until the answer is saved.
  */
 export const LiveAnswer = createContext(false);
+/**
+ * Phase 1a slice 5 (16 Dec): in a chat about a syllabus topic, each Check yourself card reports its first answer
+ * (right or not), so the topic can count as checked. Elsewhere this is null and nothing is sent.
+ */
+export const TopicCheck = createContext<((right: boolean) => void) | null>(null);
 
 function Inner(props: { text: string }) {
   return <Markdown remarkPlugins={[remarkGfm]}>{props.text}</Markdown>;
@@ -83,6 +88,9 @@ export function parseCheck(source: string): Check | null {
 function CheckCard({ check }: { check: Check }) {
   const [picked, setPicked] = useState<string | null>(null);
   const live = useContext(LiveAnswer);
+  const report = useContext(TopicCheck);
+  // Only the first answer counts towards the topic: Try again is for learning, not for adding up right answers.
+  const reported = useRef(false);
   const [canAsk, setCanAsk] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const questionRef = useRef<HTMLParagraphElement | null>(null);
@@ -115,7 +123,13 @@ function CheckCard({ check }: { check: Check }) {
               className={`tb-opt${state}`}
               aria-pressed={picked === o.letter}
               disabled={picked !== null || live}
-              onClick={() => setPicked(o.letter)}
+              onClick={() => {
+                setPicked(o.letter);
+                if (report && !reported.current) {
+                  reported.current = true;
+                  report(o.letter === check.answer);
+                }
+              }}
             >
               <b data-no-anchor="">{o.letter}</b>
               <span>{o.text}</span>
