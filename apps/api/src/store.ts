@@ -9,6 +9,7 @@ interface ConversationRow {
   question_count: number; branch_at: number[] | null; persona_id: string; goal: string | null; use_background: boolean; web_search?: boolean;
   created_at: Date; updated_at: Date;
   topic: string | null; topic_source: "ai" | "user" | null;
+  subject_id?: string | null; topic_id?: string | null;
 }
 interface PersonaRow { id: string; name: string; emoji: string; role: string; how: string; created_at: Date }
 const toPersona = (r: PersonaRow): Persona => ({
@@ -46,6 +47,7 @@ const toConversation = (r: ConversationRow): Conversation => ({
   personaId: r.persona_id, goal: r.goal, useBackground: r.use_background, webSearch: r.web_search ?? false,
   createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
   topic: r.topic ?? null, topicSource: r.topic_source ?? null,
+  subjectId: r.subject_id ?? null, topicId: r.topic_id ?? null,
 });
 
 /** A conversation with the counts the sidebar's sprig drawing needs (8c). */
@@ -125,7 +127,13 @@ export class Store {
 
   /** Personas: a new chat starts with the persona you used last, unless you picked one. */
   async createConversation(
-    setup: { personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined } = {},
+    setup: {
+      personaId?: string | undefined; goal?: string | undefined; useBackground?: boolean | undefined;
+      /** Phase 1a slice 4: a chat that studies from a subject's books, maybe one of its syllabus topics, titled after it. */
+      subjectId?: string | undefined; topicId?: string | undefined; title?: string | undefined;
+      /** The chat's dashboard topic, set as if by you (Claude leaves it alone). */
+      topic?: string | undefined;
+    } = {},
   ): Promise<{ conversation: Conversation; mainThread: Thread }> {
     const conversationId = randomUUID();
     const threadId = randomUUID();
@@ -133,8 +141,9 @@ export class Store {
     if (setup.personaId !== undefined) await this.setSetting("last_persona", setup.personaId);
     return this.db.transaction(async (tx) => {
       await tx.query(
-        "INSERT INTO conversations (id, title, persona_id, goal, use_background) VALUES ($1, $2, $3, $4, $5)",
-        [conversationId, NEW_CHAT_TITLE, personaId, setup.goal || null, setup.useBackground ?? true],
+        "INSERT INTO conversations (id, title, persona_id, goal, use_background, subject_id, topic_id, title_source, topic, topic_source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        [conversationId, setup.title ?? NEW_CHAT_TITLE, personaId, setup.goal || null, setup.useBackground ?? true,
+          setup.subjectId ?? null, setup.topicId ?? null, setup.title ? "user" : "auto", setup.topic ?? null, setup.topic ? "user" : null],
       );
       const c = await tx.query<ConversationRow>(`${CONVERSATION_SELECT} WHERE c.id = $1`, [conversationId]);
       const t = await tx.query<ThreadRow>(

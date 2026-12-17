@@ -102,18 +102,20 @@ export class ClaudeProvider implements ChatProvider {
     let billedSearches = 0;
     const found: Source[] = [];
     // Lookups, plus a few resumes when the API pauses a long turn of searching ("pause_turn").
+    // Phase 1a slice 4: book follow-ups go to the fast model (Haiku); everything else to the main model.
+    const fast = context.tier === "fast";
     for (let round = 0; round <= (lookup?.max ?? 0) + 4; round++) {
       const stream = this.client.beta.messages.stream(
         {
-          model: this.model,
+          model: fast ? this.fastModel : this.model,
           max_tokens: 16000,
           system: context.system,
           messages,
           output_config: { effort: this.effort },
           ...(tools.length ? { tools: web ? withSearchesLeft(tools, searchesLeft) : tools } : {}),
           // If a safety check declines the request, the API retries it on a fallback model chosen by category.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
+          // Haiku has no server-side fallback, so the fast model goes without.
+          ...(fast ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
         },
         { signal },
       );

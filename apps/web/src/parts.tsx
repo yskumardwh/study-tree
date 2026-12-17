@@ -1,9 +1,10 @@
 import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
+import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type ContextInfo, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
 import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
 import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
+import { bookPageUrl } from "./api.ts";
 import { LiveAnswer } from "./TeachingBlocks.tsx";
 
 /** Web search: "example.com" from a page address. */
@@ -149,7 +150,8 @@ export function MessageList(props: {
   /** Part 1 (11 Dec, evening): fold any question by hand. */
   onFold?: (questionId: string) => void;
   /** Main page A and D: ask the last question again (changed first, for an edit). 13 Dec: the old answer is kept as a version. */
-  onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
+  /** better (slice 4): Explain better: the same book pages, answered by the main model. */
+  onRedo?: (question: Message, content?: string, how?: RedoHow, better?: boolean) => void;
   /** Answer again (13 Dec): show another version of an answer. */
   onShowVersion?: (answer: Message, n: number) => void;
   /** 13 Dec: delete one version (asked in place first). */
@@ -210,6 +212,17 @@ export function MessageList(props: {
       </span>
     );
   };
+  /** Phase 1a slice 4: a quick answer from the books (Haiku) can be explained again by Sonnet, from the same pages. */
+  const betterButton = (m: Message, question: Message) => m.contextInfo?.book?.tier === "fast" ? (
+    <button
+      type="button"
+      className="better"
+      data-tip="Claude Sonnet explains it again from the same pages (about 2 cents); this answer is kept as a version"
+      onClick={() => props.onRedo?.(question, undefined, undefined, true)}
+    >
+      Explain better
+    </button>
+  ) : null;
   const sawButton = (m: Message, className?: string) => props.saw ? (
     <button
       type="button"
@@ -435,6 +448,7 @@ export function MessageList(props: {
                       </ol>
                     </div>
                   )}
+                  {m.contextInfo?.book && <BookPages book={m.contextInfo.book} id={m.id} />}
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
                   {m.role === "assistant" && m.version && props.onShowVersion && (() => {
                     // 13 Dec: numbers don't shift when a version is deleted, so step through the ones that exist.
@@ -552,6 +566,7 @@ export function MessageList(props: {
                           </button>
                         </>
                       )}
+                      {canRedo && prev?.role === "user" && betterButton(m, prev)}
                       {canRedo && prev?.role === "user" && againGroup(m, prev)}
                       {cost && <span className="a-cost" data-tip={cost.title} data-tip-end=""><Icon name="coins" />{cost.text}</span>}
                     </div>
@@ -559,6 +574,7 @@ export function MessageList(props: {
                   {!main && m.role === "assistant" && m.status !== "failed" && !m.id.startsWith("local-") && (props.saw || (canRedo && prev?.role === "user")) && (
                     <div className="saw-row">
                       {props.saw && sawButton(m, "saw-link")}
+                      {canRedo && prev?.role === "user" && betterButton(m, prev)}
                       {canRedo && prev?.role === "user" && againGroup(m, prev)}
                     </div>
                   )}
@@ -674,5 +690,33 @@ export function Composer(props: {
       </div>
       {props.hint && <p className="hint">Enter to send, Shift+Enter for a new line</p>}
     </form>
+  );
+}
+
+/**
+ * Phase 1a slice 4 (16 Dec): the book pages an answer was given, each opening the book at that page. The answer cites
+ * them by the same labels, in square brackets.
+ */
+function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }) {
+  const { book } = props;
+  const model = book.tier === "fast" ? "Claude Haiku" : "Claude Sonnet";
+  const why = book.how === "topic" ? "the pages linked to this topic" : book.how === "better" ? "the same pages, explained again" : "the best pages for this question";
+  return (
+    <div className="book-pages">
+      <p className="sources-title" id={`book-${props.id}`}>
+        From your books <span className="book-why">{why}, answered by {model}</span>
+      </p>
+      {book.pages.length === 0 ? (
+        <p className="book-none">No page in your books matched, so this answer is not from your material.</p>
+      ) : (
+        <ul aria-labelledby={`book-${props.id}`}>
+          {book.pages.map((p) => (
+            <li key={`${p.materialId}:${p.pdfPage}`}>
+              <a className="syl-page" href={bookPageUrl(p.materialId, p.pdfPage)} target="_blank" rel="noopener">{p.label}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

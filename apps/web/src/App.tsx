@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RunningNote, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
+import { BookChatTag } from "./BookChatTag.tsx";
 import { BranchPanel, savedBranchWidth } from "./BranchPanel.tsx";
 import { ChatMap } from "./ChatMap.tsx";
 import { applyMarks, clearMarks, flashRange, markAt, type Mark } from "./marks.ts";
@@ -849,6 +850,32 @@ export function App() {
   }
 
   /**
+   * Phase 1a slice 4 (16 Dec): Teach me this topic. A new chat linked to the topic opens, and its first question is
+   * asked straight away; the answer comes from the topic's pages.
+   */
+  async function teachTopic(topicId: string) {
+    const seq = ++navSeq.current;
+    setLoadError(null);
+    closeBranch();
+    setPending(null);
+    setRenaming(null);
+    setDrawer(false);
+    try {
+      const created = await api.teachTopic(topicId);
+      if (seq !== navSeq.current) return;
+      const fresh: Open = { conversation: created.conversation, mainThread: created.mainThread, messages: [], branches: [], usage: [], notes: [] };
+      setOpen(fresh);
+      localStorage.setItem(LAST_CHAT, created.conversation.id);
+      setView("chat");
+      setPage("chat");
+      await refreshList();
+      await sendMain({ content: created.question }, fresh);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
    * Long chats (13 Dec): after an answer, the running note may be updated in the background. Ask for it, and
    * again every 2 seconds while the server is still updating it (up to about half a minute).
    */
@@ -863,8 +890,9 @@ export function App() {
     setBranch((b) => (b && b.thread.id === tid ? { ...b, runningNote } : b));
   }
 
-  async function sendMain(body: SendMessageBody) {
-    let target = creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup));
+  /** given: a chat that was just made here (Teach me this topic), which `open` doesn't hold yet. */
+  async function sendMain(body: SendMessageBody, given?: Open) {
+    let target = given ?? (creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup)));
     if (target.messages.length === 0 && "content" in body) target = await applySetup(target);
     const tid = target.mainThread.id;
     const mine = (o: Open | null) => o !== null && o.mainThread.id === tid;
@@ -1055,23 +1083,23 @@ export function App() {
   }
 
   /** Answer again in a side chat (13 Dec). */
-  async function redoBranch(question: Message, content?: string, how?: RedoHow) {
+  async function redoBranch(question: Message, content?: string, how?: RedoHow, better?: boolean) {
     if (!branch) return;
     const tid = branch.thread.id;
     const at = branch.messages.findIndex((m) => m.id === question.id);
     if (at < 0) return;
     setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: b.messages.slice(0, at + 1) } : b));
-    await sendBranchTo(tid, { redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}) });
+    await sendBranchTo(tid, { redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}), ...(better ? { better } : {}) });
     await reloadBranch(tid);
   }
 
-  async function redoMain(question: Message, content?: string, how?: RedoHow) {
+  async function redoMain(question: Message, content?: string, how?: RedoHow, better?: boolean) {
     if (!open) return;
     const chatId = open.conversation.id;
     const at = open.messages.findIndex((m) => m.id === question.id);
     if (at < 0) return;
     setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: o.messages.slice(0, at + 1) } : o));
-    await sendMain({ redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}) });
+    await sendMain({ redoMessageId: question.id, ...(content !== undefined && content !== question.content ? { content } : {}), ...(how ? { how } : {}), ...(better ? { better } : {}) });
     // If the server said no (say a branch was just made on it), the old answer comes back from here.
     const detail = await api.getConversation(chatId).catch(() => null);
     if (detail) setOpen((o) => (o && o.conversation.id === chatId ? { ...o, messages: detail.messages, usage: detail.usage, notes: detail.notes } : o));
@@ -1450,7 +1478,7 @@ export function App() {
                 </button>
               </header>
             )}
-            <LibraryPage />
+            <LibraryPage onTeach={(topicId) => void teachTopic(topicId)} />
           </>
         ) : page === "topics" ? (
           <>
@@ -1550,7 +1578,10 @@ export function App() {
                     </button>
                   );
                 })()}
-                {open && (
+                {open && open.conversation.subjectId && (
+                  <BookChatTag subjectId={open.conversation.subjectId} topicId={open.conversation.topicId} />
+                )}
+                {open && !open.conversation.subjectId && (
                   <button
                     type="button"
                     className={`head-search${open.conversation.webSearch ? " on" : ""}`}
@@ -1760,7 +1791,7 @@ export function App() {
                   onOpenBranch={(t) => void openBranch(t)}
                   onRetry={(m) => void sendMain({ retryMessageId: m.id })}
                   onReply={(request) => void sendMain({ content: request })}
-                  onRedo={(q, content, how) => void redoMain(q, content, how)}
+                  onRedo={(q, content, how, better) => void redoMain(q, content, how, better)}
                   onShowVersion={(m, n) => void showVersion(m, n)}
                   onDeleteVersion={(m, n) => void deleteVersion(m, n)}
                   kept={kept}
@@ -1893,7 +1924,7 @@ export function App() {
           }}
           onSend={(text) => void sendBranch({ content: text })}
           onRetry={(m) => void sendBranch({ retryMessageId: m.id })}
-          onRedo={(q, content, how) => void redoBranch(q, content, how)}
+          onRedo={(q, content, how, better) => void redoBranch(q, content, how, better)}
           onShowVersion={(m, n) => void showVersion(m, n)}
           onDeleteVersion={(m, n) => void deleteVersion(m, n)}
           source={branch.source ?? null}

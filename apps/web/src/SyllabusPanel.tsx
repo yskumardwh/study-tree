@@ -28,7 +28,7 @@ export function linkEstimate(subject: Subject): number {
   return (input * p.input + output * p.output) / 1_000_000;
 }
 
-export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promise<void> }) {
+export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promise<void>; onTeach?: (topicId: string) => void }) {
   const s = props.subject;
   const [mode, setMode] = useState<"view" | "syllabus" | "edit">("view");
   const [asking, setAsking] = useState(false);
@@ -127,7 +127,7 @@ export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promis
           {/* Numbered straight through the syllabus, as in Edit topics. */}
           <ol className="syl-topics" start={units.slice(0, g).reduce((n, [, ts]) => n + ts.length, 0) + 1}>
             {topics.map((t) => (
-              <TopicRow key={t.id} topic={t} subject={s} onChanged={props.onChanged} />
+              <TopicRow key={t.id} topic={t} subject={s} onChanged={props.onChanged} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
             ))}
           </ol>
         </section>
@@ -162,7 +162,7 @@ function pageChip(p: TopicPage, books: Material[]): string {
   return book ? `${book.name}, ${page}` : page;
 }
 
-function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: () => Promise<void> }) {
+function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: () => Promise<void>; onTeach?: (topicId: string) => void }) {
   const t = props.topic;
   const [editing, setEditing] = useState(false);
   return (
@@ -170,6 +170,17 @@ function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: ()
       <div className="syl-topic-line">
         <span className="syl-title">{t.title}</span>
         <span className={`syl-status ${t.status}`}>{STATUS_WORDS[t.status]}</span>
+        {props.onTeach && (
+          <button
+            type="button"
+            className="syl-teach"
+            aria-label={`Teach me ${t.title}`}
+            data-tip={t.pages.length ? "A new chat that teaches this topic from its pages (Claude Sonnet, about 2 cents)" : "No pages linked yet: Claude teaches from the best pages it finds"}
+            onClick={() => props.onTeach?.(t.id)}
+          >
+            Teach me
+          </button>
+        )}
       </div>
       <div className="syl-pages">
         {t.pages.length === 0 ? (

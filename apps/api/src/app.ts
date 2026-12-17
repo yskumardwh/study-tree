@@ -22,6 +22,7 @@ import {
   EditNoteBody,
   NoteResponse,
   CreatedConversation,
+  TeachResponse,
   CreateConversationBody,
   BackgroundBody,
   BACKGROUND_MAX,
@@ -53,6 +54,7 @@ import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 import type { Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
+import { teachQuestion, withBook, type BookPage } from "./book.ts";
 
 /** Web search (13 Dec): at most this many searches per answer (proposal Q2). */
 const MAX_SEARCHES = 3;
@@ -589,6 +591,9 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     let replaceId: string | null = null;
     let oldQuestion: string | null = null;
     let how: RedoHow | undefined;
+    // Phase 1a slice 4: the answer being replaced, and whether this is Explain better (same pages, main model).
+    let replaced: Message | null = null;
+    let better = false;
     if ("redoMessageId" in parsed.data) {
       // Main page A and D: the last question asked again (changed first, for an edit); its answer is replaced.
       const redoId = parsed.data.redoMessageId;
@@ -600,6 +605,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       }
       // The old answer is kept as a version, so side chats and notes on it stay (no longer a reason to refuse).
       replaceId = after[0]?.id ?? null;
+      replaced = after[0] ?? null;
+      better = parsed.data.better === true;
       oldQuestion = asked.content;
       how = parsed.data.how;
       const content = parsed.data.content;
@@ -627,7 +634,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     const isBranch = thread.kind === "branch" && thread.anchor !== null && thread.parentThreadId !== null;
     // Web search (13 Dec): the chat's switch (side chats follow it). While it is on, About you is not sent, so
     // personal details can't end up in search words.
-    const webSearch = chat?.webSearch ?? false;
+    // Phase 1a slice 4: a chat that studies from your books answers from them, so it does not search the web.
+    const webSearch = (chat?.webSearch ?? false) && !chat?.subjectId;
     const background = chat?.useBackground && !webSearch ? await store.background() : null;
     // Bring back (12 Dec): what side chats taught, brought back into this thread, goes in too.
     const brought = await store.broughtInto(thread.id);
@@ -662,12 +670,52 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
           },
         }
       : undefined;
-    const system = withEarlier(withBroughtBack(buildSystemPrompt({
+    let system = withEarlier(withBroughtBack(buildSystemPrompt({
       persona,
       background,
       goal: chat?.goal,
       branch: isBranch,
     }), brought), saved?.note ?? null, index, lookup !== undefined);
+    // Phase 1a slice 4 (16 Dec): a chat linked to a subject answers from its books.
+    //   The first question of a "Teach me this topic" chat: the topic's linked pages, on the main model (Sonnet).
+    //   Explain better: the same pages as the answer it replaces, on the main model.
+    //   Any other question: the best pages from search (with Haiku's textbook terms), on the fast model (Haiku).
+    const subject = library && chat?.subjectId ? await library.subject(chat.subjectId) : null;
+    let book: ContextInfo["book"] | undefined;
+    let teaching: string | null = null;
+    if (library && subject) {
+      const topic = chat?.topicId ? await library.topicInfo(chat.topicId) : null;
+      const firstOfTopic = topic !== null && thread.kind === "main" && !history.some((m) => m.role === "user");
+      let pages: BookPage[];
+      let bookHow: NonNullable<ContextInfo["book"]>["how"];
+      let terms: string[] | undefined;
+      if (better && replaced?.contextInfo?.book) {
+        bookHow = "better";
+        pages = await library.pagesOf(replaced.contextInfo.book.pages);
+      } else if (firstOfTopic) {
+        bookHow = "topic";
+        teaching = topic.id;
+        pages = await library.topicPages(topic.id);
+        // A topic not linked to any page yet: the best pages for its name instead.
+        if (pages.length === 0) pages = await library.searchPages(subject.id, topic.title);
+      } else {
+        bookHow = "search";
+        try {
+          terms = (await provider.searchTerms({ subject: subject.name, question })).terms;
+        } catch (err) {
+          if (!(err instanceof ShownError)) throw err;
+          terms = [];
+        }
+        pages = await library.searchPages(subject.id, question, terms);
+      }
+      const tier = bookHow === "search" && !better ? "fast" : "main";
+      system = withBook(system, { subject: subject.name, topic: topic?.title ?? null, pages });
+      book = {
+        subjectId: subject.id, how: bookHow, tier,
+        pages: pages.map(({ label, materialId, pdfPage, printedPage, bookName }) => ({ label, materialId, pdfPage, printedPage, bookName })),
+        ...(terms ? { terms } : {}),
+      };
+    }
     // What Claude saw (12 Dec): a short record kept with the answer.
     const contextInfo: ContextInfo = {
       personaId: persona.id, personaName: persona.name,
@@ -678,6 +726,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       indexed: index.map((x) => x.n),
       lookups,
       ...(webSearch ? { search: { queries: [], sources: [] } } : {}),
+      ...(book ? { book } : {}),
     };
     let context;
     if (isBranch && thread.anchor && thread.parentThreadId) {
@@ -699,6 +748,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     }
     if (lookup) context = { ...context, lookup };
     if (webSearch) context = { ...context, webSearch: { max: MAX_SEARCHES } };
+    if (book) context = { ...context, tier: book.tier, bookLabels: book.pages.map((p) => p.label) };
     const userMessage = retried ?? await store.addMessage({
       threadId: thread.id, role: "user", content: question, status: "complete",
     });
@@ -749,6 +799,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       const answer = replaceId
         ? await store.replaceAnswer(replaceId, oldQuestion, saved)
         : await store.addMessage({ threadId: thread.id, role: "assistant", ...saved });
+      // Phase 1a slice 4: a topic counts as taught once its teaching answer has finished.
+      if (teaching && library && status === "complete") await library.markTaught(teaching);
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
       maybeFold(thread.id);
@@ -774,6 +826,18 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
 
   // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
   if (library) void app.register(libraryRoutes, { library, provider });
+
+  /**
+   * Phase 1a slice 4 (16 Dec): Teach me this topic. A new chat linked to the topic and its subject, titled after the
+   * topic. The web then asks the first question (question below) in it, which is answered from the topic's pages.
+   */
+  app.post<{ Params: { id: string } }>("/api/topics/:id/teach", async (req, reply) => {
+    const topic = library ? await library.topicInfo(req.params.id) : null;
+    if (!topic) return reply.code(404).send({ error: "This topic is not there any more." });
+    // The subject is the chat's dashboard topic, so the Topics page groups book chats by subject.
+    const created = await store.createConversation({ subjectId: topic.subjectId, topicId: topic.id, title: topic.title, topic: topic.subjectName.slice(0, 40).trim() });
+    return reply.code(201).send(TeachResponse.parse({ ...created, question: teachQuestion(topic.title) }));
+  });
 
   return app;
 }

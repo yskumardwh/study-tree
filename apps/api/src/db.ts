@@ -265,6 +265,15 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Phase 1a slice 4 (16 Dec): a study chat can belong to a subject (answers come from its books) and to one
+    // syllabus topic ("Teach me this topic"). Removing the subject or topic keeps the chat, no longer linked.
+    id: 15,
+    sql: `
+      ALTER TABLE conversations ADD COLUMN subject_id TEXT REFERENCES subjects(id) ON DELETE SET NULL;
+      ALTER TABLE conversations ADD COLUMN topic_id TEXT REFERENCES syllabus_topics(id) ON DELETE SET NULL;
+    `,
+  },
 ];
 
 export type Db = PGlite;

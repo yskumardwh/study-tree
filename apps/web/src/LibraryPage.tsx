@@ -20,7 +20,8 @@ export function pageLabel(p: { pdfPage: number; printedPage: number | null }): s
   return p.printedPage === null ? `PDF page ${p.pdfPage}` : `Page ${p.printedPage} (PDF page ${p.pdfPage})`;
 }
 
-export function LibraryPage() {
+/** onTeach (slice 4): Teach me this topic, which opens a new chat for it. */
+export function LibraryPage(props: { onTeach?: (topicId: string) => void }) {
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -58,7 +59,7 @@ export function LibraryPage() {
             <p className="t-empty">No subjects yet. Add a subject, then add its textbook as a PDF.</p>
           )}
           {subjects.map((s) => (
-            <SubjectCard key={s.id} subject={s} onChanged={refresh} />
+            <SubjectCard key={s.id} subject={s} onChanged={refresh} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
           ))}
           {adding ? (
             <SubjectForm
@@ -149,7 +150,7 @@ function SubjectForm(props: {
   );
 }
 
-function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void> }) {
+function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void>; onTeach?: (topicId: string) => void }) {
   const s = props.subject;
   const [editing, setEditing] = useState(false);
   const [addingBook, setAddingBook] = useState(false);
@@ -207,7 +208,7 @@ function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void> }
         </div>
       </header>
       {error && <p className="lib-error" role="alert">{error}</p>}
-      <SyllabusPanel subject={s} onChanged={props.onChanged} />
+      <SyllabusPanel subject={s} onChanged={props.onChanged} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
       {s.materials.some((m) => m.status === "ready") && <FindInBooks subject={s} />}
       <h3 className="lib-books-head">Books</h3>
       {s.materials.length === 0 && !addingBook && <p className="t-empty">No books yet.</p>}

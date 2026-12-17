@@ -35,6 +35,9 @@ export const Conversation = z.object({
   topic: z.string().nullable(),
   /** "user" with no topic means you chose "No topic": Claude leaves it alone (13 Dec). */
   topicSource: z.enum(["ai", "user"]).nullable(),
+  /** Phase 1a slice 4 (16 Dec): the subject whose books answer this chat, and the syllabus topic it teaches. */
+  subjectId: z.string().nullable(),
+  topicId: z.string().nullable(),
 });
 export type Conversation = z.infer<typeof Conversation>;
 
@@ -185,8 +188,28 @@ export const ContextInfo = z.object({
     queries: z.array(z.string()),
     sources: z.array(z.object({ url: z.string(), title: z.string() })),
   }).optional(),
+  /**
+   * Phase 1a slice 4 (16 Dec): the book pages sent with this answer, each with the label the answer cites it by.
+   * how: "topic" = the topic's linked pages (Sonnet); "search" = the best pages for the question (Haiku);
+   * "better" = Explain better, the same pages again on Sonnet. tier: the fast (Haiku) or main (Sonnet) model.
+   */
+  book: z.object({
+    subjectId: z.string(),
+    how: z.enum(["topic", "search", "better"]),
+    tier: z.enum(["fast", "main"]),
+    pages: z.array(z.object({
+      label: z.string(),
+      materialId: z.string(),
+      pdfPage: z.number().int(),
+      printedPage: z.number().int().nullable(),
+      bookName: z.string(),
+    })),
+    /** Claude Haiku's textbook terms used to find the pages, when it searched. */
+    terms: z.array(z.string()).optional(),
+  }).optional(),
 });
 export type ContextInfo = z.infer<typeof ContextInfo>;
+export type BookPageRef = NonNullable<ContextInfo["book"]>["pages"][number];
 
 export const Message = z.object({
   id: z.string(),
@@ -326,7 +349,13 @@ export type ConversationDetail = z.infer<typeof ConversationDetail>;
  * Redo comes first: a plain object would match the others and drop redoMessageId.
  */
 export const SendMessageBody = z.union([
-  z.object({ redoMessageId: z.string().min(1), content: z.string().trim().min(1).max(20_000).optional(), how: z.enum(["simpler", "detail", "example"]).optional() }),
+  z.object({
+    redoMessageId: z.string().min(1),
+    content: z.string().trim().min(1).max(20_000).optional(),
+    how: z.enum(["simpler", "detail", "example"]).optional(),
+    /** Phase 1a slice 4 (16 Dec): Explain better: the same book pages, answered by the main model (Sonnet). */
+    better: z.boolean().optional(),
+  }),
   z.object({ content: z.string().trim().min(1).max(20_000) }),
   z.object({ retryMessageId: z.string().min(1) }),
 ]);
@@ -680,3 +709,9 @@ export const BookSearchResponse = z.object({
   usage: CallUsage.nullable(),
 });
 export type BookSearchResponse = z.infer<typeof BookSearchResponse>;
+
+// ---------- Phase 1a slice 4 (16 Dec): teaching from the books ----------
+
+/** Teach me this topic: the new chat, and the first question to ask in it. */
+export const TeachResponse = CreatedConversation.extend({ question: z.string() });
+export type TeachResponse = z.infer<typeof TeachResponse>;

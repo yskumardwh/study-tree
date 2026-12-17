@@ -43,7 +43,7 @@ export function BranchPanel(props: {
   onSend: (text: string) => void;
   onRetry: (message: Message) => void;
   /** Answer again (13 Dec), in a side chat too. */
-  onRedo?: (question: Message, content?: string, how?: RedoHow) => void;
+  onRedo?: (question: Message, content?: string, how?: RedoHow, better?: boolean) => void;
   onShowVersion?: (answer: Message, n: number) => void;
   onDeleteVersion?: (answer: Message, n: number) => void;
   /** 13 Dec: the side chat started on another version of its answer than the one shown. */

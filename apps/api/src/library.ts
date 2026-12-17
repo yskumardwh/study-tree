@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { CallUsage, Material, MaterialPage, PageNumbersBody, Subject, SubjectBody, SyllabusTopic, TopicPage, TopicPagesBody, TopicsBody } from "@study-tree/contracts";
+import type { BookPageRef, CallUsage, Material, MaterialPage, PageNumbersBody, Subject, SubjectBody, SyllabusTopic, TopicPage, TopicPagesBody, TopicsBody } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPage, readPdf } from "./material.ts";
 import type { LinkInput, LinkResult, SyllabusResult } from "./provider.ts";
 import { PageIndex } from "./search.ts";
+import { pageLabel, SEARCH_PAGES, SEARCH_SHARE, TOPIC_PAGES, type BookPage } from "./book.ts";
 
 /**
  * Phase 1a slice 1 (16 Dec): subjects, the books added to them, and their pages.
@@ -155,6 +156,67 @@ export class Library {
     const index = new PageIndex(pages);
     this.indexes.set(subjectId, { key, index, books });
     return { index, books };
+  }
+
+  // ---------- Phase 1a slice 4 (16 Dec): teaching from the books ----------
+
+  /** A syllabus topic with its subject, or null when it is not there. */
+  async topicInfo(topicId: string): Promise<{ id: string; title: string; unit: string | null; subjectId: string; subjectName: string } | null> {
+    const res = await this.db.query<{ id: string; title: string; unit: string | null; subject_id: string; name: string }>(
+      "SELECT t.id, t.title, t.unit, t.subject_id, s.name FROM syllabus_topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = $1",
+      [topicId],
+    );
+    const r = res.rows[0];
+    return r ? { id: r.id, title: r.title, unit: r.unit, subjectId: r.subject_id, subjectName: r.name } : null;
+  }
+
+  /** The topic's linked pages with their text, in the order shown (your own first), at most `limit`. */
+  async topicPages(topicId: string, limit = TOPIC_PAGES): Promise<BookPage[]> {
+    const res = await this.db.query<{ material_id: string; pdf_page: number; text: string; name: string; page_offset: number | null }>(
+      `SELECT tp.material_id, tp.pdf_page, mp.text, m.name, m.page_offset
+         FROM topic_pages tp
+         JOIN material_pages mp ON mp.material_id = tp.material_id AND mp.pdf_page = tp.pdf_page
+         JOIN materials m ON m.id = tp.material_id
+        WHERE tp.topic_id = $1 AND m.status = 'ready'
+        ORDER BY (tp.source = 'you') DESC, tp.position, tp.material_id, tp.pdf_page
+        LIMIT $2`,
+      [topicId, limit],
+    );
+    return labelled(res.rows.map((r) => ({ materialId: r.material_id, pdfPage: r.pdf_page, text: r.text, bookName: r.name, printedPage: printedPage(r.pdf_page, r.page_offset) })));
+  }
+
+  /** The best pages for a question (slice 3 search), with extra terms at a lower weight. Weak matches are left out. */
+  async searchPages(subjectId: string, question: string, terms: string[] = [], limit = SEARCH_PAGES): Promise<BookPage[]> {
+    const found = await this.searchIndex(subjectId);
+    if (!found) return [];
+    const hits = found.index.search(question, terms.join(", "), limit);
+    const best = hits[0]?.score ?? 0;
+    return labelled(
+      hits
+        .filter((h) => h.score >= best * SEARCH_SHARE)
+        .map(({ page }) => {
+          const book = found.books.get(page.materialId)!;
+          return { materialId: page.materialId, pdfPage: page.pdfPage, text: page.text, bookName: book.name, printedPage: printedPage(page.pdfPage, book.pageOffset) };
+        }),
+    );
+  }
+
+  /** The same pages again (Explain better), by their references, with their labels kept. Removed books drop out. */
+  async pagesOf(refs: BookPageRef[]): Promise<BookPage[]> {
+    const out: BookPage[] = [];
+    for (const ref of refs) {
+      const res = await this.db.query<{ text: string }>(
+        "SELECT mp.text FROM material_pages mp JOIN materials m ON m.id = mp.material_id WHERE mp.material_id = $1 AND mp.pdf_page = $2 AND m.status = 'ready'",
+        [ref.materialId, ref.pdfPage],
+      );
+      if (res.rows[0]) out.push({ ...ref, text: res.rows[0].text });
+    }
+    return out;
+  }
+
+  /** A topic that has been taught (slice 5 adds checked and revised). Never moves a topic back. */
+  async markTaught(topicId: string): Promise<void> {
+    await this.db.query("UPDATE syllabus_topics SET status = 'taught' WHERE id = $1 AND status = 'not_started'", [topicId]);
   }
 
   async syllabusText(subjectId: string): Promise<string | null> {
@@ -482,4 +544,15 @@ export function pageDigest(text: string): string {
     .slice(0, 6);
   const start = lines.join(" ").slice(0, 260);
   return `${heads.join(" | ")} || ${start}`.slice(0, 480);
+}
+
+/** Pages with their cite labels; two pages that would share a label get the PDF page added, so each is unique. */
+function labelled(pages: Omit<BookPage, "label">[]): BookPage[] {
+  const seen = new Set<string>();
+  return pages.map((p) => {
+    let label = pageLabel(p.bookName, p.pdfPage, p.printedPage);
+    if (seen.has(label)) label = `${label} (PDF ${p.pdfPage})`;
+    seen.add(label);
+    return { ...p, label };
+  });
 }

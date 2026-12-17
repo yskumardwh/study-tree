@@ -17,6 +17,10 @@ export interface ChatContext {
   lookup?: Lookup;
   /** Web search (13 Dec): Claude may search the web, at most max times in this answer. */
   webSearch?: { max: number };
+  /** Phase 1a slice 4 (16 Dec): "fast" answers on the fast model (Haiku); otherwise the main model (Sonnet). */
+  tier?: "fast" | "main";
+  /** Phase 1a slice 4: the labels of the book pages in the system prompt, which the answer cites. */
+  bookLabels?: string[];
 }
 
 /** Web search: a signal in the answer stream: Claude is searching ("" while the search words are still coming). */
@@ -277,6 +281,12 @@ export class FakeProvider implements ChatProvider {
       this.failedOnce.add(last);
       throw new ShownError("Fake failure (fail-once). Try again.");
     }
+    // Phase 1a slice 4: a book answer cites its pages by label, or says nothing was found in the material.
+    if (context.bookLabels) {
+      cited += context.bookLabels.length
+        ? ` From your books: ${context.bookLabels.map((l) => `[${l}]`).join(" ")}.`
+        : " Not in your material.";
+    }
     const words = `Fake answer to: ${last}${looked}${cited}${fakeExtras(last)}`.split(" ");
     for (const [i, word] of words.entries()) {
       if (signal.aborted) break;
@@ -285,7 +295,8 @@ export class FakeProvider implements ChatProvider {
     }
     // Made-up counts (model "fake", no price), so the cost meter has something to show in tests.
     const input = 50 + Math.ceil(context.turns.reduce((n, t) => n + t.content.length, 0) / 4);
-    return { model: "fake", inputTokens: input, outputTokens: words.length * 2, ...(search ? { search } : {}) };
+    // The fast tier reports its own fake model, so tests can see which model answered.
+    return { model: context.tier === "fast" ? "fake-fast" : "fake", inputTokens: input, outputTokens: words.length * 2, ...(search ? { search } : {}) };
   }
 
   async nameChat(question: string, _answer?: string, topics: string[] = [], ownName?: string): Promise<ChatName> {
