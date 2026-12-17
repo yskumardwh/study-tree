@@ -101,6 +101,7 @@ describe("Teach me this topic", () => {
     const sent = provider.sent.at(-1)!;
     expect(sent.tier).toBe("main");
     expect(sent.system).toContain(BOOK_RULES);
+    expect(sent.system).toContain("Earlier answers in this chat may cite pages that are not in the list below");
     expect(sent.system).toContain("Subject: Physiology. Syllabus topic: Stroke volume.");
     expect(sent.system).toContain("[Heart PDF p. 6]\nCardiac Output\nStroke volume is the volume of blood ejected");
     expect(await topicStatus("Stroke volume")).toBe("taught");

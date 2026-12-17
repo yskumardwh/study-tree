@@ -32,7 +32,10 @@ export const BOOK_RULES = [
   "The learner is studying from their own books. Pages from them are given below, each starting with its label in square brackets.",
   "Teach from these pages. Use the book's words for technical terms, so the learner recognises them in the book and in the exam.",
   "After each fact or explanation taken from a page, cite its label in square brackets, exactly as given, like [Heart p. 806].",
+  "Put one label in each pair of brackets; for two pages write [A p. 1] [A p. 2].",
   "Only cite labels from the list below. Page numbers you see inside the page text, figure numbers or numbers in pictures are not page labels.",
+  // Found in the real check (16 Dec): each answer is sent only its own pages, so Claude "corrected" an earlier, right citation.
+  "Earlier answers in this chat may cite pages that are not in the list below: they came from other pages of the same books and are right. Do not correct or question them.",
   "If the learner needs something these pages do not cover, you may add it, but mark that part clearly with the words \"Not in your material\".",
   "If the pages do not cover the question at all, say so first, then answer briefly and mark the answer \"Not in your material\".",
   "Answer in the language the learner writes in; keep the book's technical terms in English.",
