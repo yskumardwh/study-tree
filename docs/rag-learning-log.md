@@ -23,8 +23,28 @@
 - Biology 2e is CC BY-NC-SA, not CC BY as first assumed. That's fine for private tests, and it's why only questions and page numbers are committed, never the book text.
 - The not-in-the-book questions have near misses on purpose: "paracetamol dose" against a biology page that names acetaminophen, and "refrigerator" against an anatomy page with a fridge magnet.
 
-**Next:** the founder checks 15 random questions (`data/retrieval-set/v1-check-sheet.md`). Then the runner scores method A (plain word search) and B (today's app search).
+**Founder's check (18 Dec):** all 15 randomly picked questions marked correct. The set is frozen as v1.
 
-**Scores:** none yet.
+**The runner** (`run.ts`) scores each method per question kind: right page first, in the top 3, in the top 5, MRR, and **sent to Claude**. That last one copies the app's real rule: it sends up to 4 pages, each scoring at least 35% of the best (`SEARCH_PAGES`, `SEARCH_SHARE` in `book.ts`), not a fixed top 5. Each question searches its own book; a second pass searches both books together.
 
-**CV lines (draft):** Built a 61-question labelled retrieval test set over 2,822 textbook pages in two subjects, covering 8 question kinds including Telugu and Hinglish, with automated key validation.
+**Scores, 18 Dec (57 answerable questions, own book):**
+
+| Method | First | Top 3 | Top 5 | MRR | Sent to Claude | Places found | Both books: top 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A. Plain word search | 19 | 34 | 39 | 0.48 | 36 | 41/63 | 31 |
+| B0. Practice pages skipped | 22 | 36 | 40 | 0.52 | 37 | 43/63 | 34 |
+| B. Today's app (B0 + Haiku terms) | waiting for a yes to buy the Haiku terms once (under 1 cent) | | | | | | |
+
+**What the numbers say**
+- **The test is now hard enough.** The old 21-question set was 21/21 in the top 3; this one is 36/57 without Haiku. There's room to see gains.
+- **Word search is strong on textbook words, weak on everything else.** B0 by kind, top 3: textbook terms 12/13, figures and tables 5/5, short forms 5/7, but everyday words 6/14 and mixed language 3/10. Telugu-script questions find nothing at all, because no Telugu word is in an English book.
+- **Skipping practice pages helps a little** (34 → 36 top 3). In method A, the dicrotic notch question had two quiz pages above the teaching page.
+- **Searching both books together costs 2 questions** in the top 3 (36 → 34): the other book sometimes crowds the right pages out.
+- **The not-in-the-book questions can't be told apart by score yet.** Their best scores (8.4–11.6) sit inside the range of real questions (median 13.4). Word search has no reliable "nothing here" signal.
+
+**Known gaps in the v1 key (to fix in v2, not now)**
+- b17 (photosynthesis vs respiration): biology pages 227 and 250 compare the two directly but aren't in the key.
+- x02 (blood pressure regulation): anatomy page 1183 (renin–angiotensin) and biology page 1105 (ADH) also teach part of it.
+- Both were found *because* word search returned them, so adding them now would tilt the test toward word search. They count against every method equally, so comparisons stay fair.
+
+**CV lines (draft):** Built a 61-question labelled retrieval test set over 2,822 textbook pages in two subjects, covering 8 question kinds including Telugu and Hinglish, with automated key validation. Built a scoring runner that measures hit rate, MRR and the pages an app actually sends to the model; baseline word search found the right page in the top 3 for 36 of 57 questions.
