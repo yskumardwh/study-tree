@@ -7,7 +7,7 @@
 - Scripts: `apps/api/src/retrieval/` (run from `apps/api` with `npx tsx src/retrieval/<script>.ts`)
 - Books, page texts and the check sheet: `data/retrieval-set/` (git-ignored: the PDFs are large and the page texts are the books' own words)
 
-**The steps:** 0 test set · 1 meaning search (embeddings) · 2 reranking · 3 smarter chunks · 4 built-in citations · 5 answer check · 6 across languages · 7 agentic search.
+**The steps:** 0 test set · 1 meaning search (embeddings) · 1b Pinecone comparison (optional) · 2 reranking · 3 smarter chunks · 4 built-in citations · 5 answer check · 6 across languages · 7 agentic search.
 
 ## Step 0: retrieval test set (started 18 Dec 2026)
 
