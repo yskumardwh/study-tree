@@ -33,18 +33,25 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | A. Plain word search | 19 | 34 | 39 | 0.48 | 36 | 41/63 | 31 |
 | B0. Practice pages skipped | 22 | 36 | 40 | 0.52 | 37 | 43/63 | 34 |
-| B. Today's app (B0 + Haiku terms) | waiting for a yes to buy the Haiku terms once (under 1 cent) | | | | | | |
+| **B. Today's app (B0 + Haiku terms)** | **37** | **50** | **53** | **0.78** | **51** | **56/63** | **47** |
 
 **What the numbers say**
 - **The test is now hard enough.** The old 21-question set was 21/21 in the top 3; this one is 36/57 without Haiku. There's room to see gains.
 - **Word search is strong on textbook words, weak on everything else.** B0 by kind, top 3: textbook terms 12/13, figures and tables 5/5, short forms 5/7, but everyday words 6/14 and mixed language 3/10. Telugu-script questions find nothing at all, because no Telugu word is in an English book.
 - **Skipping practice pages helps a little** (34 → 36 top 3). In method A, the dicrotic notch question had two quiz pages above the teaching page.
 - **Searching both books together costs 2 questions** in the top 3 (36 → 34): the other book sometimes crowds the right pages out.
-- **The not-in-the-book questions can't be told apart by score yet.** Their best scores (8.4–11.6) sit inside the range of real questions (median 13.4). Word search has no reliable "nothing here" signal.
+- **The not-in-the-book questions can't be told apart by score without Haiku.** Their best scores (8.4–11.6) sit inside the range of real questions (median 13.4).
+
+**Method B, 18 Dec (Haiku terms bought once for $0.0047, saved in `data/retrieval-set/terms-v1.json`)**
+- **Haiku's rewrite is the biggest single gain: top 3 from 36 to 50 of 57**, MRR 0.52 → 0.78. By kind, top 3: textbook terms 13/13, everyday words 6 → 13/14, short forms 7/7, figures 5/5, mixed language 3 → 6/10 (9/10 in the top 5).
+- **The baseline embeddings must beat is B: 50/57 in the top 3, 51 sent to Claude.** That's a high bar, so Step 1 has to win on the weak spots, not the average.
+- **Weak spots left:** mixed language puts the right page first only 3/10 times (Haiku's terms pull in neighbouring pages); two-place questions find both places in the top 5 for 7 of 12 places; searching both books drops 3 (50 → 47).
+- **A "not in the book" cut-off starts to look possible with B.** Not-in-book best scores were 8.4–14.9; the lowest real question scored 13.1 and the median 31.0. A cut-off near 15 would catch all four, at the cost of one or two real questions. Step 5 sets it properly.
+- **Haiku answered the not-in-book questions with confident terms** ("maximum daily dose, 4 grams" for paracetamol). The terms are only used for search, so no harm here, but it's a reminder that the rewrite step doesn't know what's in the books.
 
 **Known gaps in the v1 key (to fix in v2, not now)**
 - b17 (photosynthesis vs respiration): biology pages 227 and 250 compare the two directly but aren't in the key.
 - x02 (blood pressure regulation): anatomy page 1183 (renin–angiotensin) and biology page 1105 (ADH) also teach part of it.
 - Both were found *because* word search returned them, so adding them now would tilt the test toward word search. They count against every method equally, so comparisons stay fair.
 
-**CV lines (draft):** Built a 61-question labelled retrieval test set over 2,822 textbook pages in two subjects, covering 8 question kinds including Telugu and Hinglish, with automated key validation. Built a scoring runner that measures hit rate, MRR and the pages an app actually sends to the model; baseline word search found the right page in the top 3 for 36 of 57 questions.
+**CV lines (draft):** Built a 61-question labelled retrieval test set over 2,822 textbook pages in two subjects, covering 8 question kinds including Telugu and Hinglish, with automated key validation. Built a scoring runner that measures hit rate, MRR and the pages an app actually sends to the model; word search alone found the right page in the top 3 for 36 of 57 questions; adding an LLM query rewrite raised it to 50 of 57.
