@@ -1,0 +1,87 @@
+{
+  "version": "v1",
+  "created": "2026-12-18",
+  "status": "draft: waiting for the founder's check of 15 random questions",
+  "about": "Study tree retrieval test set. Right pages are PDF page numbers (the app's pdfPage), written book:page. Each inner list is one place the answer is taught; any page in it counts. One-place questions have one list; two-place questions have two; not-in-book questions have none. Labelled from each book's own sections (data/retrieval-set/books/<book>/toc.txt) and by reading the pages, not from search results, so the key doesn't favour any search method.",
+  "books": {
+    "anatomy": { "title": "OpenStax Anatomy and Physiology 2e", "pages": 1347, "printed": "pdf - 16", "licence": "CC BY 4.0" },
+    "biology": { "title": "OpenStax Biology 2e", "pages": 1475, "printed": "pdf - 20", "licence": "CC BY-NC-SA 4.0" }
+  },
+  "scope": "book = search that book only (a subject with one textbook). both = search both books together (a subject with two books); used for the cross-book and not-in-book questions, and as an extra run for every question.",
+  "questions": [
+    { "id": "a01", "book": "anatomy", "kind": "Exact term", "q": "What is the dicrotic notch?", "groups": [["anatomy:823"]], "note": "Kept from the 16 Dec set." },
+    { "id": "a02", "book": "anatomy", "kind": "Exact term", "q": "Explain the sliding filament model of muscle contraction", "groups": [["anatomy:394", "anatomy:395"]] },
+    { "id": "a03", "book": "anatomy", "kind": "Exact term", "q": "What is saltatory conduction?", "groups": [["anatomy:507"]] },
+    { "id": "a04", "book": "anatomy", "kind": "Exact term", "q": "Describe the countercurrent multiplier system in the loop of Henle", "groups": [["anatomy:1179", "anatomy:1180"]] },
+    { "id": "a05", "book": "anatomy", "kind": "Exact term", "q": "What is pulmonary surfactant and why do alveoli need it?", "groups": [["anatomy:999", "anatomy:1006"]] },
+    { "id": "a06", "book": "anatomy", "kind": "Exact term", "q": "Explain the Bohr effect", "groups": [["anatomy:1020"]] },
+    { "id": "a07", "book": "anatomy", "kind": "Exact term", "q": "What is the function of the juxtaglomerular apparatus?", "groups": [["anatomy:1166", "anatomy:1167", "anatomy:1182"]] },
+    { "id": "a08", "book": "anatomy", "kind": "Exact term", "q": "Stages of fracture repair and callus formation", "groups": [["anatomy:235", "anatomy:236"]] },
+
+    { "id": "a09", "book": "anatomy", "kind": "Everyday words", "q": "Why do I get goosebumps when I'm cold?", "groups": [["anatomy:194"]] },
+    { "id": "a10", "book": "anatomy", "kind": "Everyday words", "q": "Why do I feel thirsty after eating salty food?", "groups": [["anatomy:1209", "anatomy:1210"]] },
+    { "id": "a11", "book": "anatomy", "kind": "Everyday words", "q": "Why do old people's bones break so easily?", "groups": [["anatomy:239", "anatomy:240"]] },
+    { "id": "a12", "book": "anatomy", "kind": "Everyday words", "q": "Why does my leg kick when the doctor taps my knee?", "groups": [["anatomy:610", "anatomy:679"]] },
+    { "id": "a13", "book": "anatomy", "kind": "Everyday words", "q": "Why do my muscles get tired and burn when I run hard?", "groups": [["anatomy:398", "anatomy:399"]] },
+    { "id": "a14", "book": "anatomy", "kind": "Everyday words", "q": "Why does my heart beat faster when I'm scared?", "groups": [["anatomy:630", "anatomy:828", "anatomy:829", "anatomy:833"]] },
+    { "id": "a15", "book": "anatomy", "kind": "Everyday words", "q": "How does a vaccine stop me from getting sick?", "groups": [["anatomy:965", "anatomy:968"]] },
+    { "id": "a16", "book": "anatomy", "kind": "Everyday words", "q": "Why do I feel dizzy after spinning around?", "groups": [["anatomy:582", "anatomy:583"]] },
+    { "id": "a17", "book": "anatomy", "kind": "Everyday words", "q": "Why doesn't my blood pressure drop when I stand up quickly?", "groups": [["anatomy:875", "anatomy:876"]], "note": "Kept from the 16 Dec set (printed 859-860)." },
+    { "id": "a18", "book": "anatomy", "kind": "Everyday words", "q": "How does a cut stop bleeding?", "groups": [["anatomy:769", "anatomy:770", "anatomy:771", "anatomy:772", "anatomy:773"]], "note": "Kept from the 16 Dec set (printed 753-757)." },
+
+    { "id": "a19", "book": "anatomy", "kind": "Mixed language", "q": "కిడ్నీలు రక్తాన్ని ఎలా శుభ్రం చేస్తాయి?", "meaning": "How do the kidneys clean the blood? (Telugu script)", "groups": [["anatomy:1165", "anatomy:1166", "anatomy:1169", "anatomy:1170", "anatomy:1171"]] },
+    { "id": "a20", "book": "anatomy", "kind": "Mixed language", "q": "ఊపిరితిత్తుల్లో ఆక్సిజన్ రక్తంలోకి ఎలా వెళ్తుంది?", "meaning": "How does oxygen get into the blood in the lungs? (Telugu script)", "groups": [["anatomy:1013", "anatomy:1014", "anatomy:1015"]] },
+    { "id": "a21", "book": "anatomy", "kind": "Mixed language", "q": "nerve lo signal ela travel avutundi?", "meaning": "How does a signal travel along a nerve? (romanised Telugu)", "groups": [["anatomy:504", "anatomy:505", "anatomy:506", "anatomy:507"]] },
+    { "id": "a22", "book": "anatomy", "kind": "Mixed language", "q": "insulin blood lo sugar ni ela taggistundi?", "meaning": "How does insulin lower blood sugar? (romanised Telugu)", "groups": [["anatomy:729", "anatomy:730"]] },
+    { "id": "a23", "book": "anatomy", "kind": "Mixed language", "q": "pet mein khana kaise digest hota hai, stomach kya karta hai?", "meaning": "How is food digested in the belly, what does the stomach do? (Hinglish)", "groups": [["anatomy:1061", "anatomy:1062", "anatomy:1066"]] },
+    { "id": "a24", "book": "anatomy", "kind": "Mixed language", "q": "thyroid hormone body mein kya kaam karta hai?", "meaning": "What does thyroid hormone do in the body? (Hinglish)", "groups": [["anatomy:717", "anatomy:718"]] },
+
+    { "id": "a25", "book": "anatomy", "kind": "Short form", "q": "What does ADH do?", "groups": [["anatomy:709", "anatomy:710", "anatomy:1183"]] },
+    { "id": "a26", "book": "anatomy", "kind": "Short form", "q": "Function of the SA node", "groups": [["anatomy:812", "anatomy:813", "anatomy:816"]] },
+    { "id": "a27", "book": "anatomy", "kind": "Short form", "q": "What is GFR and what affects it?", "groups": [["anatomy:1170", "anatomy:1171", "anatomy:1172"]] },
+    { "id": "a28", "book": "anatomy", "kind": "Short form", "q": "What is CSF and where is it made?", "groups": [["anatomy:548", "anatomy:549"]] },
+
+    { "id": "a29", "book": "anatomy", "kind": "Two places", "q": "Compare how cardiac muscle and skeletal muscle contract", "groups": [["anatomy:409", "anatomy:410", "anatomy:811", "anatomy:814", "anatomy:815"], ["anatomy:392", "anatomy:393", "anatomy:394", "anatomy:395"]] },
+    { "id": "a30", "book": "anatomy", "kind": "Two places", "q": "How do the hypothalamus, pituitary and adrenal glands work together in long-term stress?", "groups": [["anatomy:713"], ["anatomy:723", "anatomy:724"]] },
+    { "id": "a31", "book": "anatomy", "kind": "Two places", "q": "How do bones and the parathyroid glands control blood calcium?", "groups": [["anatomy:241", "anatomy:242"], ["anatomy:719", "anatomy:720", "anatomy:721"]] },
+
+    { "id": "a32", "book": "anatomy", "kind": "Figure or table", "q": "What does the oxygen-hemoglobin dissociation curve show?", "groups": [["anatomy:1018", "anatomy:1019", "anatomy:1020"]] },
+    { "id": "a33", "book": "anatomy", "kind": "Figure or table", "q": "Table of the hormones of the anterior and posterior pituitary and their effects", "groups": [["anatomy:708", "anatomy:709"]] },
+    { "id": "a34", "book": "anatomy", "kind": "Figure or table", "q": "Chart of ABO blood groups: antigens, antibodies and who can receive which blood", "groups": [["anatomy:776", "anatomy:779"]] },
+
+    { "id": "b01", "book": "biology", "kind": "Exact term", "q": "Explain the light-dependent reactions of photosynthesis", "groups": [["biology:244", "biology:245", "biology:246"]] },
+    { "id": "b02", "book": "biology", "kind": "Exact term", "q": "What is the Hardy-Weinberg principle?", "groups": [["biology:513", "biology:514"]] },
+    { "id": "b03", "book": "biology", "kind": "Exact term", "q": "Describe the lac operon", "groups": [["biology:440", "biology:441", "biology:442"]] },
+    { "id": "b04", "book": "biology", "kind": "Exact term", "q": "What happens during crossing over in meiosis?", "groups": [["biology:314", "biology:315"]] },
+    { "id": "b05", "book": "biology", "kind": "Exact term", "q": "How does chemiosmosis make ATP?", "groups": [["biology:220", "biology:221", "biology:245"]] },
+
+    { "id": "b06", "book": "biology", "kind": "Everyday words", "q": "Why do plants bend towards the window?", "groups": [["biology:909", "biology:911"]] },
+    { "id": "b07", "book": "biology", "kind": "Everyday words", "q": "Why do I shiver when I'm cold?", "groups": [["biology:991", "biology:992"]] },
+    { "id": "b08", "book": "biology", "kind": "Everyday words", "q": "How do bees help fruits form?", "groups": [["biology:950", "biology:951"]] },
+    { "id": "b09", "book": "biology", "kind": "Everyday words", "q": "Why are some bacteria in my gut good for me?", "groups": [["biology:606"]] },
+
+    { "id": "b10", "book": "biology", "kind": "Mixed language", "q": "మొక్కలు తమ ఆహారాన్ని ఎలా తయారు చేసుకుంటాయి?", "meaning": "How do plants make their own food? (Telugu script)", "groups": [["biology:237", "biology:238", "biology:239"]] },
+    { "id": "b11", "book": "biology", "kind": "Mixed language", "q": "cell divide ayye mundu DNA copy ela avutundi?", "meaning": "How is DNA copied before a cell divides? (romanised Telugu)", "groups": [["biology:391", "biology:392", "biology:393", "biology:394", "biology:395"]] },
+    { "id": "b12", "book": "biology", "kind": "Mixed language", "q": "natural selection se evolution kaise hota hai?", "meaning": "How does natural selection cause evolution? (Hinglish)", "groups": [["biology:489", "biology:490", "biology:521"]] },
+    { "id": "b13", "book": "biology", "kind": "Mixed language", "q": "virus apni copies kaise banata hai?", "meaning": "How does a virus make copies of itself? (Hinglish)", "groups": [["biology:560", "biology:561"]] },
+
+    { "id": "b14", "book": "biology", "kind": "Short form", "q": "What does PCR do?", "groups": [["biology:462", "biology:463"]] },
+    { "id": "b15", "book": "biology", "kind": "Short form", "q": "Roles of mRNA, tRNA and rRNA in making a protein", "groups": [["biology:423", "biology:424", "biology:425"]] },
+    { "id": "b16", "book": "biology", "kind": "Short form", "q": "How do cells use ATP?", "groups": [["biology:193", "biology:194"]] },
+
+    { "id": "b17", "book": "biology", "kind": "Two places", "q": "Compare photosynthesis and cellular respiration", "groups": [["biology:237", "biology:239"], ["biology:209", "biology:210", "biology:211"]] },
+    { "id": "b18", "book": "biology", "kind": "Two places", "q": "Compare mitosis and meiosis", "groups": [["biology:319", "biology:320"], ["biology:288", "biology:289", "biology:290", "biology:291"]] },
+    { "id": "b19", "book": "biology", "kind": "Two places", "q": "How do mutations in cell cycle genes and gene regulation lead to cancer?", "groups": [["biology:299", "biology:300", "biology:301"], ["biology:451", "biology:452"]] },
+
+    { "id": "b20", "book": "biology", "kind": "Figure or table", "q": "Punnett square for a dihybrid cross of pea plants", "groups": [["biology:348", "biology:349", "biology:353"]] },
+    { "id": "b21", "book": "biology", "kind": "Figure or table", "q": "Genetic code table: which codons code for which amino acids", "groups": [["biology:410", "biology:411"]] },
+
+    { "id": "x01", "book": "both", "kind": "Both books", "q": "How do neurons pass signals across a synapse?", "groups": [["biology:1040", "biology:1041", "biology:1042", "anatomy:510", "anatomy:511"]] },
+    { "id": "x02", "book": "both", "kind": "Both books", "q": "How does the body regulate blood pressure?", "groups": [["biology:1218", "anatomy:874", "anatomy:875", "anatomy:876"]] },
+
+    { "id": "n01", "book": "both", "kind": "Not in the book", "q": "What is the safe adult dose of paracetamol?", "groups": [], "note": "Near miss: biology page 198 names acetaminophen as an enzyme inhibitor, but gives no dose." },
+    { "id": "n02", "book": "both", "kind": "Not in the book", "q": "State Ohm's law with an example", "groups": [] },
+    { "id": "n03", "book": "both", "kind": "Not in the book", "q": "What were the main causes of the French Revolution?", "groups": [] },
+    { "id": "n04", "book": "both", "kind": "Not in the book", "q": "How does a refrigerator keep food cold?", "groups": [], "note": "Near miss: anatomy page 60 mentions a magnet on a refrigerator." }
+  ]
+}
