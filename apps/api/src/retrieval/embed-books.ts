@@ -14,6 +14,8 @@ const args = process.argv.slice(2);
 const fake = args.includes("--fake");
 const paid = args.includes("--yes");
 const BOOKS = ["anatomy", "biology"];
+/** Teaching pages with any text. Blank pages (the covers) are skipped: Voyage refuses empty input, and they hold nothing to find. */
+const teaching = (book: string) => readBookPages(book).pages.filter((p) => !p.practice && readPage(book, p.pdfPage).trim() !== "");
 /** Pages per request: about 60,000 tokens, well inside Voyage's limits. */
 const BATCH = 48;
 /** voyage-4: $0.06 per million tokens after the free 200 million (MongoDB docs, checked 18 Dec 2026). */
@@ -26,7 +28,7 @@ const dims = fake ? 256 : 1024;
 
 let tokens = 0;
 for (const book of BOOKS) {
-  const pages = readBookPages(book).pages.filter((p) => !p.practice);
+  const pages = teaching(book);
   const store = loadVectors(book, model, dims);
   const have = new Set(store.refs);
   const todo = pages.filter((p) => !have.has(`${book}:${p.pdfPage}`));
@@ -55,7 +57,7 @@ for (const book of BOOKS) {
 // Count check: every teaching page has exactly one vector, and nothing else does.
 let ok = true;
 for (const book of BOOKS) {
-  const want = new Set(readBookPages(book).pages.filter((p) => !p.practice).map((p) => `${book}:${p.pdfPage}`));
+  const want = new Set(teaching(book).map((p) => `${book}:${p.pdfPage}`));
   const { refs } = loadVectors(book, model, dims);
   const dupes = refs.length - new Set(refs).size;
   const extra = refs.filter((r) => !want.has(r)).length;

@@ -55,3 +55,29 @@
 - Both were found *because* word search returned them, so adding them now would tilt the test toward word search. They count against every method equally, so comparisons stay fair.
 
 **CV lines (draft):** Built a 61-question labelled retrieval test set over 2,822 textbook pages in two subjects, covering 8 question kinds including Telugu and Hinglish, with automated key validation. Built a scoring runner that measures hit rate, MRR and the pages an app actually sends to the model; word search alone found the right page in the top 3 for 36 of 57 questions; adding an LLM query rewrite raised it to 50 of 57.
+
+## Step 1: meaning search (embeddings), 18 Dec 2026
+
+**What was built:** `vectors.ts` (Voyage embedder through MongoDB Atlas, a fake embedder for free tests, dot product, top-k, reciprocal rank fusion), `vector-store.ts` (vectors in files named by model and size, so two models never mix) and `embed-books.ts` (embeds every teaching page once, saves after each batch, resumes without paying twice, checks the counts). The runner gained **C** (meaning search: question vector against every page vector) and **D** (B and C merged by reciprocal rank fusion, k = 60, each fetching 30 pages).
+
+**The run:** `voyage-4`, 1,024 numbers per page, 2,406 teaching pages (the four blank cover pages are skipped: Voyage refuses empty text). 1,424,378 tokens for the pages and 728 for the 61 questions: about $0.086 at list price, inside the 200 million free tokens. Searching all 2,406 vectors in plain TypeScript takes a few milliseconds, so no vector database is needed at this size.
+
+**Scores (57 answerable questions, own book):**
+
+| Method | First | Top 3 | Top 5 | MRR | Sent to Claude | Places found | Both books: top 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B. Today's app (words + Haiku terms) | 37 | 50 | 53 | 0.78 | 51 | 56/63 | 47 |
+| C. Meaning search only | 40 | 50 | 52 | 0.79 | 51 | 54/63 | 46 |
+| **D. B and C combined** | 39 | **52** | **54** | **0.81** | **53** | **58/63** | 47 |
+
+**What the numbers say**
+- **Meaning search alone ties today's app, with no Haiku call.** C uses only the student's words, and Voyage reads Telugu, Hinglish and everyday words straight away. Per question it costs one tiny embedding instead of a Haiku call.
+- **Combining is best, but only just:** D finds 2 more questions in the top 3 and sends Claude a right page 2 more times. Two of 57 is a small gain; the test set would need to grow to call it certain.
+- **Where C beats B:** two-place questions (first place 4 vs 2; "compare mitosis and meiosis" from 6th to 1st), mixed language first places (5 vs 3), and the both-books blood-pressure question (both books' pages in its top 2).
+- **Where C loses:** exact textbook terms (12/13 vs 13/13) and short questions. Word search still matters, which is why D keeps both.
+- **Still missed by every method:** b17 (photosynthesis vs respiration, a known key gap: pages 227 and 250, found by every method, aren't in the key) and a14 (heart beat when scared, 8th at best).
+- **"Not in the book" now has a usable signal.** C's best similarity for the four off-topic questions is 0.31–0.43; real questions sit at 0.47 and up, except two very short ones (a26 "Function of the SA node" 0.25, a01 "What is the dicrotic notch?" 0.27). Short questions score low because there's little meaning to match. A cut-off near 0.45 plus "or a strong word match" would catch all four and spare those two. Step 5 tests that properly.
+
+**Decision for the app:** none yet. D is the leader, but Step 2 (reranking) may change it. Keep the switches; measure again after Step 2.
+
+**CV lines (draft):** Added embedding search (voyage-4, 2,406 pages) and reciprocal rank fusion with BM25; fused retrieval raised top-3 hits from 50 to 52 of 57 and right-page-sent-to-model from 51 to 53, while embedding search alone matched an LLM query rewrite with no LLM call.

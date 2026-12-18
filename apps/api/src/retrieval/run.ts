@@ -205,8 +205,8 @@ for (const method of methods) {
   const tops = own.map((r) => r.top[0]?.score ?? 0).sort((a, b) => a - b);
   const none = notInBook.map((q) => ({ q, r: run(method, q, "both") }));
   out.push(
-    "**Not in the book:** best scores " + none.map(({ q, r }) => `${q.id} ${(r.top[0]?.score ?? 0).toFixed(1)}`).join(", ") +
-      `. Answerable questions' best scores: lowest ${tops[0]?.toFixed(1)}, median ${tops[Math.floor(tops.length / 2)]?.toFixed(1)}.`,
+    "**Not in the book:** best scores " + none.map(({ q, r }) => `${q.id} ${(r.top[0]?.score ?? 0).toFixed(method === "C" ? 3 : method === "D" ? 4 : 1)}`).join(", ") +
+      `. Answerable questions' best scores: lowest ${tops[0]?.toFixed(method === "C" ? 3 : 1)}, median ${tops[Math.floor(tops.length / 2)]?.toFixed(method === "C" ? 3 : 1)}.`,
     "",
     "| Question | Kind | First right at | Top 5 |",
     "| --- | --- | --- | --- |",
