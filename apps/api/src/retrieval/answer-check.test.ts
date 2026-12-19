@@ -26,6 +26,11 @@ describe("answer check, layer 1", () => {
     expect(r.issues.map((i) => i.rule)).toEqual(["number not on page", "page not sent"]);
   });
 
+  it("accepts a number the page writes in words", () => {
+    const words = [{ label: "Anatomy p. 1154", text: "Ninety-nine percent of this filtrate is returned to the circulation." }];
+    expect(layer1({ answer: "About 99 percent goes back [Anatomy p. 1154].", sent: words, weakMatch: false }).issues).toEqual([]);
+  });
+
   it("wants 'Not in your material' when search found only weak matches", () => {
     expect(layer1({ answer: "Paracetamol's limit is 4 g.", sent, weakMatch: true }).issues[0]?.rule).toBe("should say not in material");
     expect(layer1({ answer: "Not in your material: the limit is 4 g.", sent, weakMatch: true }).issues).toEqual([]);

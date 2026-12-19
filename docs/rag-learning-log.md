@@ -140,3 +140,37 @@
 **Lessons:** smaller isn't automatically better: chunk size should match how the book is written, and a test set shows when it isn't. Read the chunks before embedding them, not after: both cutter flaws were visible in a two-minute sample.
 
 **CV lines (draft):** Tested parent-child chunking (17,086 paragraph pieces with headings) against whole-page retrieval; whole pages won (top-3 53 vs 48 of 57) because the source pages were already short and focused, so chunking was not adopted.
+
+## Step 5: answer check, 19 Dec 2026
+
+**What was built:** `answer-check.ts` with two layers, plus planted mistakes to prove it can fail (8 unit tests).
+- **Layer 1, free rules:** every cited page was sent; every number of two or more digits in a cited sentence is on a cited page (digits or words, as books spell out "Ninety-nine percent"); when search found only weak matches (Step 1's signal: meaning similarity under 0.45 and no word score over 15) the answer must say "Not in your material".
+- **Layer 2, a Haiku check:** for each cited sentence, do its pages support it? yes, partly or no. Structured outputs at low effort, one retry. **Changed from the plan:** ICMR used temperature 0, but Haiku 5.5 rejects any non-default temperature; structured outputs now keep the reply in shape instead.
+- **Planted mistakes (mutation testing):** in each answer, a number changed, a citation moved to another page that was also sent, and an outside sentence added ("controlled mainly by vitamin C…").
+
+**The run:** 20 seeded test questions plus the 4 not-in-the-book ones, answered as the app does today (search B's pages, the book rules, Haiku), then checked. $0.091 in all; answers and checks are saved.
+
+**Planted mistakes caught:**
+
+| Mistake | Planted | Layer 1 | Haiku "no" | Haiku "no" or "partly" |
+| --- | --- | --- | --- | --- |
+| Wrong number | 8 | **8** | 2 | 8 |
+| Citation moved to another sent page | 23 | 1 | 6 | 19 |
+| Outside fact | 23 | 0 | **22** | 23 |
+
+**The real answers:**
+- **Not in the book:** all 4 were marked weak by search, and all 4 answers said "Not in your material". No answerable question was marked weak.
+- **Layer 1:** no issues once numbers in words were read (the one flag, "99 percent", was the page's "Ninety-nine percent").
+- **Haiku:** 93 of 124 cited sentences fully supported (75%), 30 "partly", 1 "no". The "partly"s are nearly all wording quibbles ("the page doesn't say *rises*", "the causal wording is stronger than the source"), not errors. The one "no" (b04, crossing over never involves sister chromatids) is a fair catch: the page implies it but doesn't say it.
+
+**What it means**
+- **The layers cover each other:** Layer 1 catches wrong numbers for free (8/8, where Haiku said a clear "no" only twice); Haiku catches outside facts (22/23), which Layer 1 can't see.
+- **"Partly" is too noisy to show students:** it would put a note on a quarter of all sentences. **"No" is the useful signal:** 1 note in 124 real sentences, against 22/23 planted outside facts.
+- **A moved citation is the hardest mistake:** the best rule catches about 7 of 23. Some moves may be harmless (neighbouring pages often both support a sentence), so this number overstates the misses; it needs a closer look before trusting it either way.
+- **Faithfulness for today's app on these questions: 75% fully supported, 99% not contradicted.**
+
+**Recommended rule for the app (not built yet):** show "check this in your book" on a sentence when Layer 1 flags it or Haiku says "no". On this run: wrong numbers 8/8, outside facts 22/23, real-answer false alarms 1 in 124.
+
+**Lessons:** test the checker, not just the answers: without planted mistakes, a checker that says "yes" to everything would look the same as a good one. Read the flags: the first Layer 1 flag was the checker's mistake, not Claude's.
+
+**CV lines (draft):** Built a two-layer answer checker for a RAG study app (free citation and number rules, then an LLM support check) and validated it with planted mistakes: it caught 8/8 wrong numbers and 22/23 outside facts with 1 false alarm in 124 real sentences, for about $0.002 per answer.

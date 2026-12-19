@@ -64,9 +64,20 @@ export function numbersIn(text: string): string[] {
   return [...plain.matchAll(/(?<![\w.])\d+(?:[.,]\d+)?(?![\w])/g)].map((m) => m[0].replace(",", "")).filter((n) => n.length >= 2 || n.includes("."));
 }
 
+const UNITS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+/** 10 to 99 as a book writes it in words ("ninety-nine"), or null. Books spell out numbers that start a sentence. */
+function inWords(n: number): string | null {
+  if (!Number.isInteger(n) || n < 10 || n > 99) return null;
+  if (n < 20) return UNITS[n]!;
+  return TENS[Math.floor(n / 10)]! + (n % 10 ? `[- ]${UNITS[n % 10]}` : "");
+}
+
 function numberOnPage(n: string, page: string): boolean {
   const flat = page.replace(/(\d),(\d{3})/g, "$1$2");
-  return new RegExp(`(?<![\\d.])${n.replace(".", "\\.")}(?![\\d])`).test(flat);
+  if (new RegExp(`(?<![\\d.])${n.replace(".", "\\.")}(?![\\d])`).test(flat)) return true;
+  const words = inWords(Number(n));
+  return words !== null && new RegExp(`\\b${words}\\b`, "i").test(flat);
 }
 
 export interface Layer1Input {
