@@ -109,3 +109,34 @@
 **Decision for the app:** E is the clear leader. Next is Step 3 (smarter chunks), measured against E.
 
 **CV lines (draft):** Added a two-stage retrieval pipeline (BM25 + embedding search fused by reciprocal rank fusion, then a cross-encoder reranker); right page first rose from 37 to 44 of 57 and right page sent to the model from 51 to 55, for about $0.0003 a question.
+
+## Step 3: smarter chunks (parent-child), 19 Dec 2026
+
+**What was built:** `pieces.ts` cuts each teaching page into pieces of whole paragraphs up to 600 characters (long paragraphs split at sentence ends with ~100 characters of overlap), never across a page, each carrying its section and subheading in front. 17,086 pieces, median ~430 characters. Search scores pieces; each page ranks by its best piece; Claude still gets whole pages. Methods: **P** word search on pieces, **F** word + meaning on pieces fused, **G** F's top 20 pieces reranked.
+
+**The run:** 17,086 pieces embedded with `voyage-4` (1,738,868 tokens, about $0.10 at list price, inside the free tokens); G reranked 118 searches (284,051 tokens, under 1 cent).
+
+**Scores (57 answerable questions, own book):**
+
+| Method | First | Top 3 | Top 5 | MRR | Sent to Claude | Both books: top 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| B. Today's app (pages) | 37 | 50 | 53 | 0.78 | 51 | 47 |
+| P. B on pieces | 31 | 44 | 52 | 0.68 | 49 | 41 |
+| D. Words + meaning (pages) | 39 | 52 | 54 | 0.81 | 53 | 47 |
+| F. D on pieces | 35 | 49 | 53 | 0.74 | 51 | 45 |
+| **E. D reranked (pages)** | **44** | **53** | **55** | **0.85** | **55** | **50** |
+| G. F reranked (pieces) | 36 | 48 | 54 | 0.75 | 51 | 42 |
+
+**Pieces lost at every stage.** Against E, G was lower on 15 questions and higher on 3, mostly by one or two places.
+
+**Why (two reasons, one about the books and one about my cutter):**
+- **OpenStax pages are already short and focused.** A page is about 2,700 characters, usually one section. The "one page, three ideas" problem that pieces solve belongs to dense books like Guyton. Here a whole page gives word search and the reranker more evidence, and a piece gives less. Twenty pieces cover only about 11 pages (6 to 17), so G's reranker also sees fewer pages than E's 20.
+- **Two flaws in the cutter, found by reading pieces after the run:**
+  - **Table cells became subheadings.** Short capitalised lines without a full stop are table cells as often as headings ("Stimulates androgen production by Glycoprotein"). Tables were chopped into tiny pieces under wrong headings: 705 of anatomy's 7,599 pieces are under 120 characters. The table question a33 fell from 1st to 5th.
+  - **Subheadings carried too far, and the left-page header wasn't removed.** "Bisphenol A and Endocrine Disruption" (a boxed feature) stayed the heading for the next page's hypothalamus text, and "17 • The Endocrine System" stayed in the text as a piece of its own.
+
+**Decision:** whole pages stay. E remains the leader. A fixed cutter could narrow the gap, but the first reason is likely to remain for books like these; pieces are worth retrying when a dense book (such as a student's own notes or Guyton) joins the test set.
+
+**Lessons:** smaller isn't automatically better: chunk size should match how the book is written, and a test set shows when it isn't. Read the chunks before embedding them, not after: both cutter flaws were visible in a two-minute sample.
+
+**CV lines (draft):** Tested parent-child chunking (17,086 paragraph pieces with headings) against whole-page retrieval; whole pages won (top-3 53 vs 48 of 57) because the source pages were already short and focused, so chunking was not adopted.
