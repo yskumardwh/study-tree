@@ -1,4 +1,5 @@
 import { readBookPages, readPage } from "./common.ts";
+import { bookPieces, searchText } from "./pieces.ts";
 import { FakeEmbedder, VoyageEmbedder, type Embedder } from "./vectors.ts";
 import { loadVectors, saveVectors } from "./vector-store.ts";
 
@@ -9,6 +10,7 @@ import { loadVectors, saveVectors } from "./vector-store.ts";
  *   tsx --env-file-if-exists=../../.env src/retrieval/embed-books.ts            estimate only, free
  *   tsx --env-file-if-exists=../../.env src/retrieval/embed-books.ts --yes      embed with voyage-4 (billed)
  *   tsx src/retrieval/embed-books.ts --fake                                      fake vectors, to test the plumbing
+ *   add --pieces to embed the Step 3 pieces (heading + paragraphs) instead of whole pages
  */
 const args = process.argv.slice(2);
 const fake = args.includes("--fake");
@@ -16,8 +18,16 @@ const paid = args.includes("--yes");
 const BOOKS = ["anatomy", "biology"];
 /** Teaching pages with any text. Blank pages (the covers) are skipped: Voyage refuses empty input, and they hold nothing to find. */
 const teaching = (book: string) => readBookPages(book).pages.filter((p) => !p.practice && readPage(book, p.pdfPage).trim() !== "");
-/** Pages per request: about 60,000 tokens, well inside Voyage's limits. */
-const BATCH = 48;
+const usePieces = args.includes("--pieces");
+interface Item { ref: string; text: () => string; chars: number }
+const itemsOf = (book: string): Item[] =>
+  usePieces
+    ? bookPieces(book).map((p) => ({ ref: p.id, text: () => searchText(p), chars: searchText(p).length }))
+    : teaching(book).map((p) => ({ ref: `${book}:${p.pdfPage}`, text: () => readPage(book, p.pdfPage), chars: p.chars }));
+const storeName = (book: string): string => (usePieces ? `${book}-pieces` : book);
+const what = usePieces ? "pieces" : "teaching pages";
+/** Items per request: about 60,000 tokens of pages (or 128 pieces, about 20,000), well inside Voyage's limits. */
+const BATCH = usePieces ? 128 : 48;
 /** voyage-4: $0.06 per million tokens after the free 200 million (MongoDB docs, checked 18 Dec 2026). */
 const PRICE_PER_M = 0.06;
 
@@ -28,12 +38,12 @@ const dims = fake ? 256 : 1024;
 
 let tokens = 0;
 for (const book of BOOKS) {
-  const pages = teaching(book);
-  const store = loadVectors(book, model, dims);
+  const items = itemsOf(book);
+  const store = loadVectors(storeName(book), model, dims);
   const have = new Set(store.refs);
-  const todo = pages.filter((p) => !have.has(`${book}:${p.pdfPage}`));
+  const todo = items.filter((p) => !have.has(p.ref));
   const chars = todo.reduce((n, p) => n + p.chars, 0);
-  console.log(`${book}: ${pages.length} teaching pages, ${store.refs.length} embedded, ${todo.length} to do (about ${Math.round(chars / 4).toLocaleString()} tokens)`);
+  console.log(`${book}: ${items.length} ${what}, ${store.refs.length} embedded, ${todo.length} to do (about ${Math.round(chars / 4).toLocaleString()} tokens)`);
   if (!todo.length) continue;
   if (!fake && !paid) {
     const est = chars / 4;
@@ -42,13 +52,13 @@ for (const book of BOOKS) {
   }
   for (let i = 0; i < todo.length; i += BATCH) {
     const batch = todo.slice(i, i + BATCH);
-    const r = await getEmbedder().embed(batch.map((p) => readPage(book, p.pdfPage)), "document");
+    const r = await getEmbedder().embed(batch.map((p) => p.text()), "document");
     batch.forEach((p, j) => {
-      store.refs.push(`${book}:${p.pdfPage}`);
+      store.refs.push(p.ref);
       store.vectors.push(r.vectors[j]!);
     });
     tokens += r.tokens;
-    saveVectors(book, store);
+    saveVectors(storeName(book), store);
     process.stdout.write(`  ${Math.min(i + BATCH, todo.length)}/${todo.length}\r`);
   }
   console.log("");
@@ -57,13 +67,14 @@ for (const book of BOOKS) {
 // Count check: every teaching page has exactly one vector, and nothing else does.
 let ok = true;
 for (const book of BOOKS) {
-  const want = new Set(teaching(book).map((p) => `${book}:${p.pdfPage}`));
-  const { refs } = loadVectors(book, model, dims);
+  const want = new Set(itemsOf(book).map((p) => p.ref));
+  const { refs } = loadVectors(storeName(book), model, dims);
   const dupes = refs.length - new Set(refs).size;
   const extra = refs.filter((r) => !want.has(r)).length;
-  const missing = [...want].filter((r) => !refs.includes(r)).length;
+  const got = new Set(refs);
+  const missing = [...want].filter((r) => !got.has(r)).length;
   if (refs.length && (dupes || extra || missing)) ok = false;
-  console.log(`check ${book}/${model}: ${refs.length} vectors, ${missing} missing, ${dupes} twice, ${extra} not teaching pages`);
+  console.log(`check ${book}/${model}: ${refs.length} vectors, ${missing} missing, ${dupes} twice, ${extra} unknown`);
 }
 if (tokens) console.log(`tokens used: ${tokens.toLocaleString()} (list price $${((tokens / 1e6) * PRICE_PER_M).toFixed(4)})`);
 if (!ok) process.exitCode = 1;
