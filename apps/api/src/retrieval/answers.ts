@@ -6,7 +6,7 @@ import { SYSTEM_PROMPT } from "../context.ts";
 import { createProvider } from "../provider.ts";
 import { EXTRA_WEIGHT, PageIndex } from "../search.ts";
 import { RETRIEVAL_DIR, readBookPages, readPage, readSet, type Question } from "./common.ts";
-import { layer1, layer2, mutate, type Issue, type Layer2Result, type SentPage } from "../answer-check.ts";
+import { CHECK_VERSION, layer1, layer2, mutate, type Issue, type Layer2Result, type SentPage } from "../answer-check.ts";
 import { loadVectors } from "./vector-store.ts";
 import { topK } from "./vectors.ts";
 
@@ -25,7 +25,8 @@ const args = process.argv.slice(2);
 const paid = args.includes("--yes");
 const set = readSet();
 const ANSWERS_FILE = `${RETRIEVAL_DIR}/answers-v1.json`;
-const CHECKS_FILE = `${RETRIEVAL_DIR}/answer-checks-v1.json`;
+/** One file per version of the check's prompt and schema, so a changed check is bought afresh and the old results stay. */
+const CHECKS_FILE = `${RETRIEVAL_DIR}/answer-checks-${CHECK_VERSION}.json`;
 /** Step 1's "not in the book" signal: weak if meaning similarity is low and no page is a strong word match. */
 const WEAK_SIMILARITY = 0.45;
 const WEAK_WORDS = 15;

@@ -31,7 +31,9 @@ export function pageLabel(bookName: string, pdfPage: number, printedPage: number
 export const BOOK_RULES = [
   "The learner is studying from their own books. Pages from them are given below, each starting with its label in square brackets.",
   "Teach from these pages. Use the book's words for technical terms, so the learner recognises them in the book and in the exam.",
-  "After each fact or explanation taken from a page, cite its label in square brackets, exactly as given, like [Heart p. 806].",
+  // A fixed example label got copied (real check, 19 Dec): on the cardiac cycle, the pages the example came from,
+  // Sonnet cited "[Heart p. 806]" instead of the real labels. withBook adds an example from the real first label.
+  "After each fact or explanation taken from a page, cite its label in square brackets, exactly as it appears in the list below.",
   "Put one label in each pair of brackets; for two pages write [A p. 1] [A p. 2].",
   "Only cite labels from the list below. Page numbers you see inside the page text, figure numbers or numbers in pictures are not page labels.",
   // Found in the real check (16 Dec): each answer is sent only its own pages, so Claude "corrected" an earlier, right citation.
@@ -47,7 +49,8 @@ export function withBook(system: string, input: { subject: string; topic?: strin
   const pages = input.pages.length
     ? input.pages.map((p) => `[${p.label}]\n${p.text.slice(0, PAGE_CHARS).trim()}`).join("\n\n---\n\n")
     : "(No pages from the learner's books were found for this. Say so, and mark anything you add \"Not in your material\".)";
-  return `${system}\n\n${BOOK_RULES}\n${about}\n\nPages from the learner's books:\n\n${pages}`;
+  const example = input.pages[0] ? ` For example: [${input.pages[0].label}].` : "";
+  return `${system}\n\n${BOOK_RULES}${example}\n${about}\n\nPages from the learner's books:\n\n${pages}`;
 }
 
 /** The first question in a "Teach me this topic" chat. */

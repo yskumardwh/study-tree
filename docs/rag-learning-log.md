@@ -174,3 +174,31 @@
 **Lessons:** test the checker, not just the answers: without planted mistakes, a checker that says "yes" to everything would look the same as a good one. Read the flags: the first Layer 1 flag was the checker's mistake, not Claude's.
 
 **CV lines (draft):** Built a two-layer answer checker for a RAG study app (free citation and number rules, then an LLM support check) and validated it with planted mistakes: it caught 8/8 wrong numbers and 22/23 outside facts with 1 false alarm in 124 real sentences, for about $0.002 per answer.
+
+## Step 5b: the real check in the app, 19 Dec 2026
+
+**What was done:** three real lessons through the app (cardiac cycle, glomerular filtration, synaptic transmission;
+Sonnet answering, Haiku checking; about $0.10), timed step by step.
+
+**Timing:** first words 3.3–4.1 s, full answer 11.6–12.9 s, check 4.6–5.6 s after the answer (never blocking it).
+Local search is about 10 ms; the time is in the model calls.
+
+**Two problems the test runs never showed:**
+1. **A prompt example leaked.** The book rules said "cite its label … like [Heart p. 806]". On the cardiac cycle,
+   the very pages that example was taken from, Sonnet cited "[Heart p. 806]" style labels, so Layer 1 flagged 14
+   sentences as citing pages the answer wasn't given. The content was right. Fix: the example is built from the
+   real first page label. Re-run: 13 citations, all real, 0 marks.
+2. **The checker contradicted itself.** A "no" whose reason ended "so this is supported. Verdict corrected". The
+   schema asked for the verdict before the reason. Fix (check v2): reason first, then verdict; results are saved
+   per check version (`answer-checks-v2.json`).
+
+**Check v2 on the planted mistakes ($0.065):** Haiku "no" on wrong numbers 2 → 5 of 8, moved citations 6 → 9 of 23,
+outside facts 22 of 23 (same); real sentences fully supported 93 → 112 of 124; "no" on real sentences 1 → 2 (a13,
+b04, both arguably fair).
+
+**Lessons:** run the real thing, not only the test set. Examples in prompts are instructions too: a model will copy
+them when they fit. In structured output, field order is thinking order: put the reason before the verdict.
+
+**CV line (draft):** Found and fixed two production issues in a RAG answer checker by running real sessions — a
+prompt example copied into citations, and verdict-before-reason ordering in structured output; reordering raised
+the checker's detection of planted wrong numbers from 2/8 to 5/8 and cut noisy "partly" verdicts by two thirds (30 to 10).

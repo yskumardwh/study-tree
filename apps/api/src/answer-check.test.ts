@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { layer1, marksFor, mutate, numbersIn, sentences } from "./answer-check.ts";
+import { CHECK_SYSTEM, CheckSchema, layer1, marksFor, mutate, numbersIn, sentences } from "./answer-check.ts";
+import { BOOK_RULES, withBook } from "./book.ts";
 
 const sent = [
   { label: "Anatomy p. 807", text: "Stroke volume will normally be in the range of 70–80 mL. The semilunar valves close." },
@@ -64,5 +65,19 @@ describe("marks shown to the student", () => {
     ]);
     expect(marks.map((m) => [m.sentence.slice(0, 14), m.by])).toEqual([["Stroke volume ", "rules"], ["Rate is 75 [An", "check"]]);
     expect(marks[0]!.why).toBe("95 isn't on the page it cites.");
+  });
+});
+
+describe("fixes from the real check (19 Dec)", () => {
+  it("the check writes its reason before its verdict", () => {
+    expect(Object.keys(CheckSchema.shape.checks.element.shape)).toEqual(["n", "reason", "verdict"]);
+    expect(CHECK_SYSTEM).toMatch(/first give a short reason/);
+  });
+
+  it("the citation example is the real first page label, never a fixed one", () => {
+    const system = withBook("SYSTEM", { subject: "Physiology", pages: [{ label: "Guyton p. 112", text: "Cardiac output." } as never] });
+    expect(system).toContain("For example: [Guyton p. 112].");
+    expect(BOOK_RULES).not.toMatch(/Heart p\. 806/);
+    expect(withBook("SYSTEM", { subject: "Physiology", pages: [] })).not.toContain("For example");
   });
 });

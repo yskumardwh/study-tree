@@ -112,18 +112,23 @@ export function layer1(input: Layer1Input): { sentences: Sentence[]; issues: Iss
 // ---------- Layer 2: the Haiku check ----------
 
 export type Verdict = "yes" | "partly" | "no";
+/**
+ * The reason comes before the verdict, so the model thinks before it commits. With the verdict first (v1), the real
+ * check (19 Dec) gave a "no" whose own reason ended "so this is supported. Verdict corrected".
+ */
+export const CHECK_VERSION = "v2";
 export const CheckSchema = z.object({
-  checks: z.array(z.object({ n: z.number().int(), verdict: z.enum(["yes", "partly", "no"]), reason: z.string() })),
+  checks: z.array(z.object({ n: z.number().int(), reason: z.string(), verdict: z.enum(["yes", "partly", "no"]) })),
 });
 
 export const CHECK_SYSTEM = [
   "You check a study answer against the textbook pages it cites.",
   "You get the pages, each starting with its label in square brackets, and numbered sentences from the answer, each with the labels it cites.",
-  "For each sentence, say whether its cited pages support what it says:",
+  "For each sentence, first give a short reason: what its cited pages say about it, and anything missing or different. Then give the verdict:",
   "\"yes\" if the pages state it or it follows directly from them;",
   "\"partly\" if part is supported and part is not, or a detail such as a number or a name differs;",
   "\"no\" if the cited pages do not support it, even if it is true elsewhere.",
-  "Judge only against the cited pages, not your own knowledge. Give a short reason, naming what is missing or different.",
+  "Judge only against the cited pages, not your own knowledge. The verdict must agree with the reason.",
 ].join(" ");
 
 export interface Layer2Result {
