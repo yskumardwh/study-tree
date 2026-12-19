@@ -81,3 +81,31 @@
 **Decision for the app:** none yet. D is the leader, but Step 2 (reranking) may change it. Keep the switches; measure again after Step 2.
 
 **CV lines (draft):** Added embedding search (voyage-4, 2,406 pages) and reciprocal rank fusion with BM25; fused retrieval raised top-3 hits from 50 to 52 of 57 and right-page-sent-to-model from 51 to 53, while embedding search alone matched an LLM query rewrite with no LLM call.
+
+## Step 2: reranking, 18 Dec 2026
+
+**What was built:** `VoyageReranker` in `vectors.ts`, and method **E** in the runner: D's top 20 pages go to a reranker, which reads the question and each page together and scores how well the page answers it. Search finds candidates fast; the reranker reads them carefully. Orders are saved in `data/retrieval-set/rerank-v1.json`, keyed by model, scope, question and candidate pages, so reruns are free and any change to D asks again.
+
+**The run:** `rerank-2.5-lite`, 118 searches (each question in its own book and in both books), 1,543,729 tokens: about $0.03 at list price ($0.02 per million).
+
+**Scores (57 answerable questions, own book):**
+
+| Method | First | Top 3 | Top 5 | MRR | Sent to Claude | Places found | Both books: top 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B. Today's app | 37 | 50 | 53 | 0.78 | 51 | 56/63 | 47 |
+| D. Words + meaning, fused | 39 | 52 | 54 | 0.81 | 53 | 58/63 | 47 |
+| **E. D, then reranked** | **44** | **53** | **55** | **0.85** | **55** | 58/63 | **50** |
+
+**What the numbers say**
+- **The reranker mostly fixes the order:** right page first goes from 39 to 44, and "sent to Claude" from 53 to 55 of 57. Against today's app that's 37 → 44 first and 51 → 55 sent.
+- **It helps most where pages share words but not the answer:** "compare mitosis and meiosis" and "roles of mRNA, tRNA and rRNA" move to 1st; the Hinglish DNA-copy question from 9th to 3rd; "heart beats faster when scared", missed by every earlier method, reaches 4th.
+- **Searching both books together recovers:** top 3 from 47 to 50, so the reranker stops the other book crowding the right pages out.
+- **It can't find what isn't in the 20 candidates.** Places found stay at 58/63: reranking only reorders. b17 is still the known key gap.
+- **One loss:** the Hinglish nerve-signal question fell from 5th to 7th.
+- **Not a "not in the book" signal on its own:** off-topic questions got best reranker scores of 0.44–0.55, overlapping the lowest real questions (0.5). The meaning-search similarity from Step 1 separated them better.
+
+**Cost per student question if the app used E:** one Haiku call (today), one tiny question embedding and one rerank of 20 pages (about 13,000 tokens, roughly $0.0003). Added wait: one more network call.
+
+**Decision for the app:** E is the clear leader. Next is Step 3 (smarter chunks), measured against E.
+
+**CV lines (draft):** Added a two-stage retrieval pipeline (BM25 + embedding search fused by reciprocal rank fusion, then a cross-encoder reranker); right page first rose from 37 to 44 of 57 and right page sent to the model from 51 to 55, for about $0.0003 a question.

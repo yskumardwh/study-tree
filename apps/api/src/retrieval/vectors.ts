@@ -119,3 +119,40 @@ export function capPerGroup<T extends { key: string }>(ranked: T[], group: (key:
     return n < cap;
   });
 }
+
+/**
+ * A reranker reads the question and each candidate page together and scores how well the page answers it (RAG
+ * learning, Step 2). Slower and dearer per page than comparing vectors, so it only reorders a short list.
+ */
+export class VoyageReranker {
+  constructor(
+    readonly model = "rerank-2.5-lite",
+    private readonly key = process.env.VOYAGE_API_KEY ?? "",
+    private readonly url = process.env.VOYAGE_RERANK_URL ?? "https://ai.mongodb.com/v1/rerank",
+  ) {
+    if (!key) throw new Error("VOYAGE_API_KEY is not set. Add it to the .env file at the repo root.");
+  }
+
+  /** Returns every document's place in `documents` with its score, best first. */
+  async rerank(query: string, documents: string[]): Promise<{ order: { index: number; score: number }[]; tokens: number }> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(this.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
+        body: JSON.stringify({ query, documents, model: this.model, truncation: true }),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { data: { index: number; relevance_score: number }[]; usage: { total_tokens: number } };
+        const order = body.data.map((d) => ({ index: d.index, score: d.relevance_score })).sort((a, b) => b.score - a.score);
+        return { order, tokens: body.usage.total_tokens };
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt < 6) {
+        const wait = 2000 * 2 ** attempt;
+        console.log(`Voyage said ${res.status}; waiting ${wait / 1000}s and trying again`);
+        await new Promise((r) => setTimeout(r, wait));
+        continue;
+      }
+      throw new Error(`Voyage rerank error ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { SEARCH_PAGES, SEARCH_SHARE } from "../book.ts";
 import { createProvider } from "../provider.ts";
 import { EXTRA_WEIGHT, PageIndex } from "../search.ts";
-import { FakeEmbedder, VoyageEmbedder, fuse, topK } from "./vectors.ts";
+import { FakeEmbedder, VoyageEmbedder, VoyageReranker, fuse, topK } from "./vectors.ts";
 import { loadVectors, saveVectors } from "./vector-store.ts";
 import { RETRIEVAL_DIR, parseRef, readBookPages, readPage, readSet, type Question } from "./common.ts";
 
@@ -16,6 +16,7 @@ import { RETRIEVAL_DIR, parseRef, readBookPages, readPage, readSet, type Questio
  *   B   today's app: practice pages skipped, plus Haiku's textbook terms at EXTRA_WEIGHT
  *   C   meaning search: voyage-4 vectors, question vs page, dot product (needs embed-books.ts first)
  *   D   B and C merged by reciprocal rank fusion (k = 60), each fetching 30 pages
+ *   E   D's top 20 reordered by a reranker (rerank-2.5-lite; --reranker rerank-2.5 for the larger one)
  *   --fake uses free fake vectors for C and D, to test the plumbing only
  *
  * B needs Haiku's terms. They're asked for once and saved in data/retrieval-set/terms-v1.json, so later runs reuse
@@ -77,7 +78,7 @@ if (methods.includes("B") && missing.length) {
 
 // ---------- Page and question vectors (methods C and D) ----------
 
-const needVectors = methods.some((m) => m === "C" || m === "D");
+const needVectors = methods.some((m) => m === "C" || m === "D" || m === "E");
 const fakeVectors = args.includes("--fake");
 const vModel = fakeVectors ? "fake" : "voyage-4";
 const vDims = fakeVectors ? 256 : 1024;
@@ -99,7 +100,7 @@ if (needVectors) {
         ? `Methods C and D skipped: no ${vModel} page vectors yet. Run embed-books.ts first.`
         : `Methods C and D skipped: ${todo.length} questions have no ${vModel} vectors. Run again with --yes (a few cents at most).`,
     );
-    for (const m of ["C", "D"]) if (methods.includes(m)) methods.splice(methods.indexOf(m), 1);
+    for (const m of ["C", "D", "E"]) if (methods.includes(m)) methods.splice(methods.indexOf(m), 1);
   } else if (todo.length) {
     const embedder = fakeVectors ? new FakeEmbedder() : new VoyageEmbedder();
     const r = await embedder.embed(todo.map((q) => q.q), "query");
@@ -130,6 +131,7 @@ function meaningSearch(q: Question, scope: string, limit: number): { ref: string
 function run(method: string, q: Question, scope: string): Result {
   let top: { ref: string; score: number }[];
   if (method === "C") top = meaningSearch(q, scope, 10);
+  else if (method === "E") top = (reranked.get(rerankKey(q, scope)) ?? []).slice(0, 10);
   else if (method === "D") {
     // Both lists fetch 3x the pages needed, then reciprocal rank fusion merges them by place.
     const lists = [wordSearch("B", q, scope, 30), meaningSearch(q, scope, 30)].map((l) => l.map((t) => t.ref));
@@ -144,7 +146,7 @@ function run(method: string, q: Question, scope: string): Result {
   const best = top[0]?.score ?? 0;
   const sentRefs = top
     .slice(0, SEARCH_PAGES)
-    .filter((t) => method === "C" || method === "D" || t.score >= best * SEARCH_SHARE)
+    .filter((t) => method === "C" || method === "D" || method === "E" || t.score >= best * SEARCH_SHARE)
     .map((t) => t.ref);
   return { q, top, rank, groupsFound, sent: sentRefs.some((r) => right.has(r)) };
 }
@@ -169,6 +171,43 @@ const shortRef = (ref: string): string => {
   const { book, pdfPage } = parseRef(ref);
   return `${book[0]}${pdfPage}${practice.has(ref) ? "(quiz)" : ""}`;
 };
+
+// ---------- Reranking (method E), saved once ----------
+
+const RERANK_POOL = 20;
+const rerankModel = args.find((a, i) => args[i - 1] === "--reranker") ?? "rerank-2.5-lite";
+const RERANK_FILE = `${RETRIEVAL_DIR}/rerank-v1.json`;
+type SavedRerank = Record<string, { ref: string; score: number }[]>;
+const savedRerank: SavedRerank = existsSync(RERANK_FILE) ? (JSON.parse(readFileSync(RERANK_FILE, "utf8")) as SavedRerank) : {};
+/** The key holds the reranker, the scope and the candidate pages, so a change to D or the model asks again. */
+function fusedPool(q: Question, scope: string): string[] {
+  const lists = [wordSearch("B", q, scope, 30), meaningSearch(q, scope, 30)].map((l) => l.map((t) => t.ref));
+  return fuse(lists).slice(0, RERANK_POOL).map((f) => f.key);
+}
+const rerankKey = (q: Question, scope: string): string => `${rerankModel}|${scope}|${q.id}|${fusedPool(q, scope).join(",")}`;
+const reranked = new Map<string, { ref: string; score: number }[]>();
+let rerankTokens = 0;
+if (methods.includes("E")) {
+  const jobs = set.questions.flatMap((q) => (q.groups.length ? [[q, q.book], [q, "both"]] : [[q, "both"]]) as [Question, string][]);
+  const todo = jobs.filter(([q, s]) => !savedRerank[rerankKey(q, s)]);
+  if (todo.length && !paid) {
+    console.log(`Method E skipped: ${todo.length} searches have no saved ${rerankModel} order. Run again with --yes (a few cents at most).`);
+    methods.splice(methods.indexOf("E"), 1);
+  } else {
+    const reranker = todo.length ? new VoyageReranker(rerankModel) : null;
+    for (const [q, s] of todo) {
+      const pool = fusedPool(q, s);
+      const r = await reranker!.rerank(q.q, pool.map((ref) => { const { book, pdfPage } = parseRef(ref); return readPage(book, pdfPage); }));
+      savedRerank[rerankKey(q, s)] = r.order.map((o) => ({ ref: pool[o.index]!, score: o.score }));
+      rerankTokens += r.tokens;
+    }
+    if (todo.length) {
+      writeFileSync(RERANK_FILE, JSON.stringify(savedRerank));
+      console.log(`reranked ${todo.length} searches with ${rerankModel}: ${rerankTokens.toLocaleString()} tokens`);
+    }
+    for (const [q, s] of jobs) reranked.set(rerankKey(q, s), savedRerank[rerankKey(q, s)]!);
+  }
+}
 
 const date = new Date().toISOString().slice(0, 10);
 const out: string[] = [
@@ -205,7 +244,7 @@ for (const method of methods) {
   const tops = own.map((r) => r.top[0]?.score ?? 0).sort((a, b) => a - b);
   const none = notInBook.map((q) => ({ q, r: run(method, q, "both") }));
   out.push(
-    "**Not in the book:** best scores " + none.map(({ q, r }) => `${q.id} ${(r.top[0]?.score ?? 0).toFixed(method === "C" ? 3 : method === "D" ? 4 : 1)}`).join(", ") +
+    "**Not in the book:** best scores " + none.map(({ q, r }) => `${q.id} ${(r.top[0]?.score ?? 0).toFixed(method === "C" || method === "E" ? 3 : method === "D" ? 4 : 1)}`).join(", ") +
       `. Answerable questions' best scores: lowest ${tops[0]?.toFixed(method === "C" ? 3 : 1)}, median ${tops[Math.floor(tops.length / 2)]?.toFixed(method === "C" ? 3 : 1)}.`,
     "",
     "| Question | Kind | First right at | Top 5 |",
