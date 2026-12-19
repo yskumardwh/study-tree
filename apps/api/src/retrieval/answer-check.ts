@@ -1,0 +1,206 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
+
+/**
+ * Answer check (RAG learning, Step 5). Two layers:
+ *   Layer 1, free rules: every cited page was sent; every number in a cited sentence is on a cited page; a question
+ *   the books don't cover gets "Not in your material".
+ *   Layer 2, a Haiku check: for each cited sentence, do its pages support it? yes, partly or no.
+ * Written to move into the app later; for now the test set's runner uses it.
+ */
+
+export interface SentPage {
+  label: string;
+  text: string;
+}
+
+export interface Sentence {
+  n: number;
+  text: string;
+  /** Labels cited in this sentence, as written. */
+  labels: string[];
+}
+
+export interface Issue {
+  rule: "page not sent" | "number not on page" | "should say not in material";
+  sentence: number | null;
+  detail: string;
+}
+
+const CITE = /\[([^\[\]]+?(?:PDF )?p\. \d+)\]/g;
+export const NOT_IN_MATERIAL = /not in your material/i;
+
+/** Splits an answer into sentences, keeping each sentence's citations with it. */
+export function sentences(answer: string): Sentence[] {
+  const out: Sentence[] = [];
+  for (const line of answer.split("\n")) {
+    if (!line.trim() || /^\s*(```|\|?\s*-{3})/.test(line)) continue;
+    // A new sentence starts after . ! ? or a citation, at a capital, a digit, a quote or a bracket that opens text.
+    for (const part of line.split(/(?<=[.!?]|\])(?<!\bp\.|\be\.g\.|\bi\.e\.)\s+(?=[A-Z0-9*“"(])/)) {
+      const text = part.trim();
+      if (text.length < 3) continue;
+      const labels = [...text.matchAll(CITE)].map((m) => m[1]!);
+      out.push({ n: out.length + 1, text, labels });
+    }
+  }
+  // A citation on its own (after a line break) belongs to the sentence before it.
+  for (let i = out.length - 1; i > 0; i--) {
+    if (out[i]!.text.replace(CITE, "").trim() === "") {
+      out[i - 1]!.labels.push(...out[i]!.labels);
+      out.splice(i, 1);
+    }
+  }
+  out.forEach((s, i) => (s.n = i + 1));
+  return out;
+}
+
+/** Numbers worth checking: two or more digits, or a decimal. Single digits are often written as words in books. */
+export function numbersIn(text: string): string[] {
+  const plain = text
+    .replace(CITE, " ")
+    .replace(/^\s*(?:[-*]|\d+[.)])\s+/, " ") // list markers
+    .replace(/\*\*/g, "");
+  return [...plain.matchAll(/(?<![\w.])\d+(?:[.,]\d+)?(?![\w])/g)].map((m) => m[0].replace(",", "")).filter((n) => n.length >= 2 || n.includes("."));
+}
+
+function numberOnPage(n: string, page: string): boolean {
+  const flat = page.replace(/(\d),(\d{3})/g, "$1$2");
+  return new RegExp(`(?<![\\d.])${n.replace(".", "\\.")}(?![\\d])`).test(flat);
+}
+
+export interface Layer1Input {
+  answer: string;
+  sent: SentPage[];
+  /** From search: true when the best page is a weak match (see Step 1's "not in the book" signal). */
+  weakMatch: boolean;
+}
+
+export function layer1(input: Layer1Input): { sentences: Sentence[]; issues: Issue[] } {
+  const ss = sentences(input.answer);
+  const byLabel = new Map(input.sent.map((p) => [p.label, p.text]));
+  const issues: Issue[] = [];
+  for (const s of ss) {
+    for (const l of s.labels) if (!byLabel.has(l)) issues.push({ rule: "page not sent", sentence: s.n, detail: l });
+    const pages = s.labels.map((l) => byLabel.get(l)).filter((t): t is string => t !== undefined);
+    if (!pages.length) continue;
+    for (const n of numbersIn(s.text)) {
+      if (!pages.some((p) => numberOnPage(n, p))) issues.push({ rule: "number not on page", sentence: s.n, detail: n });
+    }
+  }
+  if (input.weakMatch && !NOT_IN_MATERIAL.test(input.answer)) {
+    issues.push({ rule: "should say not in material", sentence: null, detail: "search found only weak matches" });
+  }
+  return { sentences: ss, issues };
+}
+
+// ---------- Layer 2: the Haiku check ----------
+
+export type Verdict = "yes" | "partly" | "no";
+const CheckSchema = z.object({
+  checks: z.array(z.object({ n: z.number().int(), verdict: z.enum(["yes", "partly", "no"]), reason: z.string() })),
+});
+
+const CHECK_SYSTEM = [
+  "You check a study answer against the textbook pages it cites.",
+  "You get the pages, each starting with its label in square brackets, and numbered sentences from the answer, each with the labels it cites.",
+  "For each sentence, say whether its cited pages support what it says:",
+  "\"yes\" if the pages state it or it follows directly from them;",
+  "\"partly\" if part is supported and part is not, or a detail such as a number or a name differs;",
+  "\"no\" if the cited pages do not support it, even if it is true elsewhere.",
+  "Judge only against the cited pages, not your own knowledge. Give a short reason, naming what is missing or different.",
+].join(" ");
+
+export interface Layer2Result {
+  checks: { n: number; verdict: Verdict; reason: string }[];
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  retried: boolean;
+}
+
+/**
+ * Haiku checks each cited sentence. Structured outputs keep the reply in the schema; if it still fails to parse,
+ * one retry (ICMR's habit). Haiku 5.5 rejects a non-default temperature, so low effort keeps it steady instead.
+ */
+export async function layer2(client: Anthropic, ss: Sentence[], sent: SentPage[], model = "claude-haiku-5-5"): Promise<Layer2Result> {
+  const cited = ss.filter((s) => s.labels.length);
+  if (!cited.length) return { checks: [], model, inputTokens: 0, outputTokens: 0, retried: false };
+  const pages = sent.map((p) => `[${p.label}]\n${p.text}`).join("\n\n---\n\n");
+  const list = cited.map((s) => `${s.n}. ${s.text}`).join("\n");
+  const content = `Pages:\n\n${pages}\n\nSentences to check:\n${list}`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await client.messages.parse({
+        model,
+        max_tokens: 4000,
+        output_config: { effort: "low", format: zodOutputFormat(CheckSchema) },
+        system: CHECK_SYSTEM,
+        messages: [{ role: "user", content }],
+      });
+      if (!res.parsed_output) throw new Error(`no parsed output (stop_reason ${res.stop_reason})`);
+      return {
+        checks: res.parsed_output.checks,
+        model: res.model,
+        inputTokens: res.usage.input_tokens,
+        outputTokens: res.usage.output_tokens,
+        retried: attempt > 0,
+      };
+    } catch (err) {
+      if (err instanceof Anthropic.APIError && err.status !== undefined && err.status < 500 && err.status !== 429) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
+
+// ---------- Planted mistakes: proving the checker can fail ----------
+
+export type MutationKind = "wrong number" | "wrong page" | "outside fact";
+export interface Mutation {
+  kind: MutationKind;
+  answer: string;
+  /** The changed sentence's text after the change, to find it again in the mutated answer. */
+  marker: string;
+  detail: string;
+}
+
+const OUTSIDE = "This step is controlled mainly by vitamin C, which the liver releases on demand";
+
+/** Plants one mistake of each kind in a good answer, where the answer allows it. Deterministic. */
+export function mutate(answer: string, sent: SentPage[]): Mutation[] {
+  const ss = sentences(answer).filter((s) => s.labels.length && s.labels.every((l) => sent.some((p) => p.label === l)));
+  const out: Mutation[] = [];
+  const byLabel = new Map(sent.map((p) => [p.label, p.text]));
+
+  // A number the page really has, changed to one it doesn't.
+  for (const s of ss) {
+    const n = numbersIn(s.text).find((x) => !x.includes(".") && s.labels.some((l) => numberOnPage(x, byLabel.get(l)!)));
+    if (!n) continue;
+    let wrong = Math.round(Number(n) * 1.5) + 3;
+    while (s.labels.some((l) => numberOnPage(String(wrong), byLabel.get(l)!))) wrong++;
+    const changed = s.text.replace(new RegExp(`(?<![\\d.])${n}(?![\\d])`), String(wrong));
+    out.push({ kind: "wrong number", answer: answer.replace(s.text, changed), marker: changed, detail: `${n} → ${wrong}` });
+    break;
+  }
+
+  // A citation moved to another page that was sent (so the "page not sent" rule can't help).
+  const others = sent.map((p) => p.label);
+  for (const s of ss) {
+    const from = s.labels[0]!;
+    const to = others.find((l) => !s.labels.includes(l));
+    if (!to) continue;
+    const changed = s.text.replace(`[${from}]`, `[${to}]`);
+    out.push({ kind: "wrong page", answer: answer.replace(s.text, changed), marker: changed, detail: `${from} → ${to}` });
+    break;
+  }
+
+  // A sentence from outside the book, cited to a real page.
+  const first = ss[0];
+  if (first) {
+    const added = `${OUTSIDE} [${first.labels[0]}].`;
+    out.push({ kind: "outside fact", answer: answer.replace(first.text, `${first.text} ${added}`), marker: added, detail: "vitamin C sentence" });
+  }
+  return out;
+}

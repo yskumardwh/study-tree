@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { layer1, mutate, numbersIn, sentences } from "./answer-check.ts";
+
+const sent = [
+  { label: "Anatomy p. 807", text: "Stroke volume will normally be in the range of 70–80 mL. The semilunar valves close." },
+  { label: "Anatomy p. 808", text: "Heart rate is about 75 beats per minute at rest." },
+];
+
+describe("answer check, layer 1", () => {
+  it("keeps citations with their sentence, also on the next line", () => {
+    const ss = sentences("Stroke volume is 70–80 mL [Anatomy p. 807]. Heart rate is 75 bpm.\n[Anatomy p. 808]");
+    expect(ss.map((s) => s.labels)).toEqual([["Anatomy p. 807"], ["Anatomy p. 808"]]);
+  });
+
+  it("checks numbers of two or more digits, not list markers or citations", () => {
+    expect(numbersIn("1. Stroke volume is 70–80 mL, about 5 beats [Anatomy p. 807]")).toEqual(["70", "80"]);
+  });
+
+  it("passes a faithful answer", () => {
+    const r = layer1({ answer: "Stroke volume is 70–80 mL [Anatomy p. 807].", sent, weakMatch: false });
+    expect(r.issues).toEqual([]);
+  });
+
+  it("flags a page that wasn't sent and a number not on the cited page", () => {
+    const r = layer1({ answer: "Stroke volume is 95 mL [Anatomy p. 807]. Valves close [Anatomy p. 900].", sent, weakMatch: false });
+    expect(r.issues.map((i) => i.rule)).toEqual(["number not on page", "page not sent"]);
+  });
+
+  it("wants 'Not in your material' when search found only weak matches", () => {
+    expect(layer1({ answer: "Paracetamol's limit is 4 g.", sent, weakMatch: true }).issues[0]?.rule).toBe("should say not in material");
+    expect(layer1({ answer: "Not in your material: the limit is 4 g.", sent, weakMatch: true }).issues).toEqual([]);
+  });
+});
+
+describe("planted mistakes", () => {
+  const good = "Stroke volume is 70–80 mL [Anatomy p. 807]. At rest the heart beats about 75 times a minute [Anatomy p. 808].";
+  const ms = mutate(good, sent);
+
+  it("plants a wrong number, a wrong page and an outside fact", () => {
+    expect(ms.map((m) => m.kind)).toEqual(["wrong number", "wrong page", "outside fact"]);
+  });
+
+  it("layer 1 catches a wrong number, and a moved citation only when the sentence has numbers", () => {
+    const issues = (k: string, m = ms) => layer1({ answer: m.find((x) => x.kind === k)!.answer, sent, weakMatch: false }).issues;
+    expect(issues("wrong number").map((i) => i.rule)).toContain("number not on page");
+    expect(issues("wrong page").map((i) => i.rule)).toContain("number not on page");
+    const words = mutate("The semilunar valves close [Anatomy p. 807].", sent);
+    expect(issues("wrong page", words)).toEqual([]); // only the Haiku check can catch this one
+  });
+});
