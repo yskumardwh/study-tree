@@ -1,13 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import type { AnswerCheck } from "@study-tree/contracts";
+import { PAGE_CHARS } from "./book.ts";
+import { ShownError, type ChatProvider } from "./provider.ts";
 
 /**
  * Answer check (RAG learning, Step 5). Two layers:
  *   Layer 1, free rules: every cited page was sent; every number in a cited sentence is on a cited page; a question
  *   the books don't cover gets "Not in your material".
  *   Layer 2, a Haiku check: for each cited sentence, do its pages support it? yes, partly or no.
- * Written to move into the app later; for now the test set's runner uses it.
+ * The app runs it on lessons, exam practice and Explain better (proposal 2026-12-19, Part A); the test set's runner
+ * (retrieval/answers.ts) runs it on the test questions and on planted mistakes.
  */
 
 export interface SentPage {
@@ -108,11 +112,11 @@ export function layer1(input: Layer1Input): { sentences: Sentence[]; issues: Iss
 // ---------- Layer 2: the Haiku check ----------
 
 export type Verdict = "yes" | "partly" | "no";
-const CheckSchema = z.object({
+export const CheckSchema = z.object({
   checks: z.array(z.object({ n: z.number().int(), verdict: z.enum(["yes", "partly", "no"]), reason: z.string() })),
 });
 
-const CHECK_SYSTEM = [
+export const CHECK_SYSTEM = [
   "You check a study answer against the textbook pages it cites.",
   "You get the pages, each starting with its label in square brackets, and numbered sentences from the answer, each with the labels it cites.",
   "For each sentence, say whether its cited pages support what it says:",
@@ -130,16 +134,55 @@ export interface Layer2Result {
   retried: boolean;
 }
 
+/** What the checker reads: the pages, then the numbered sentences that cite them. Null when nothing cites a page. */
+export function checkContent(ss: Sentence[], sent: SentPage[]): string | null {
+  const cited = ss.filter((s) => s.labels.length);
+  if (!cited.length) return null;
+  const pages = sent.map((p) => `[${p.label}]\n${p.text}`).join("\n\n---\n\n");
+  const list = cited.map((s) => `${s.n}. ${s.text}`).join("\n");
+  return `Pages:\n\n${pages}\n\nSentences to check:\n${list}`;
+}
+
+export interface Mark {
+  /** The sentence as it stands in the answer, to find it again when showing the answer. */
+  sentence: string;
+  why: string;
+  by: "rules" | "check";
+}
+
+/** Plain words for a rule's finding, as the student sees it. */
+function ruleWhy(i: Issue): string {
+  if (i.rule === "page not sent") return `It cites ${i.detail}, a page this answer wasn't given.`;
+  if (i.rule === "number not on page") return `${i.detail} isn't on the page it cites.`;
+  return "Your books may not cover this.";
+}
+
+/**
+ * The sentences to mark (proposal 2026-12-19, Part A): a rule flags it, or the check says "no". "Partly" isn't
+ * shown: on the test set it fired on a quarter of all sentences, nearly all wording quibbles.
+ */
+export function marksFor(ss: Sentence[], issues: Issue[], checks: { n: number; verdict: Verdict; reason: string }[]): Mark[] {
+  const marks = new Map<number, Mark>();
+  for (const i of issues) {
+    if (i.sentence === null || marks.has(i.sentence)) continue;
+    const s = ss.find((x) => x.n === i.sentence);
+    if (s) marks.set(s.n, { sentence: s.text, why: ruleWhy(i), by: "rules" });
+  }
+  for (const c of checks) {
+    if (c.verdict !== "no" || marks.has(c.n)) continue;
+    const s = ss.find((x) => x.n === c.n);
+    if (s) marks.set(s.n, { sentence: s.text, why: c.reason, by: "check" });
+  }
+  return [...marks.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => m);
+}
+
 /**
  * Haiku checks each cited sentence. Structured outputs keep the reply in the schema; if it still fails to parse,
  * one retry (ICMR's habit). Haiku 5.5 rejects a non-default temperature, so low effort keeps it steady instead.
  */
 export async function layer2(client: Anthropic, ss: Sentence[], sent: SentPage[], model = "claude-haiku-5-5"): Promise<Layer2Result> {
-  const cited = ss.filter((s) => s.labels.length);
-  if (!cited.length) return { checks: [], model, inputTokens: 0, outputTokens: 0, retried: false };
-  const pages = sent.map((p) => `[${p.label}]\n${p.text}`).join("\n\n---\n\n");
-  const list = cited.map((s) => `${s.n}. ${s.text}`).join("\n");
-  const content = `Pages:\n\n${pages}\n\nSentences to check:\n${list}`;
+  const content = checkContent(ss, sent);
+  if (!content) return { checks: [], model, inputTokens: 0, outputTokens: 0, retried: false };
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -214,4 +257,32 @@ export function mutate(answer: string, sent: SentPage[]): Mutation[] {
     out.push({ kind: "outside fact", answer: answer.replace(first.text, `${first.text} ${added}`), marker: added, detail: "vitamin C sentence" });
   }
   return out;
+}
+
+// ---------- In the app ----------
+
+/** Which answers are checked (proposal 2026-12-19, Q1): lessons, exam practice and Explain better, the Sonnet answers. */
+export const CHECKED_HOWS: readonly string[] = ["topic", "exam", "better"];
+
+/**
+ * Checks a finished answer against the pages it was given: the free rules, then the provider's check on the cited
+ * sentences. Never throws: a failed check comes back as "failed" with no marks, and the answer stays as it was.
+ * Pages are cut to PAGE_CHARS, as Claude saw them.
+ */
+export async function runAnswerCheck(provider: Pick<ChatProvider, "checkAnswer">, answer: string, pages: { label: string; text: string }[]): Promise<AnswerCheck> {
+  try {
+    const sent = pages.map((p) => ({ label: p.label, text: p.text.slice(0, PAGE_CHARS).trim() }));
+    const l1 = layer1({ answer, sent, weakMatch: false });
+    const content = checkContent(l1.sentences, sent);
+    const r = content ? await provider.checkAnswer({ content }) : { checks: [], model: null, inputTokens: 0, outputTokens: 0 };
+    return {
+      status: "done",
+      marks: marksFor(l1.sentences, l1.issues, r.checks),
+      verdicts: r.checks,
+      usage: { model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens },
+    };
+  } catch (err) {
+    if (!(err instanceof ShownError)) console.error("answer check failed", err);
+    return { status: "failed", marks: [] };
+  }
 }

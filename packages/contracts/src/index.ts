@@ -208,8 +208,20 @@ export const ContextInfo = z.object({
     /** Claude Haiku's textbook terms used to find the pages, when it searched. */
     terms: z.array(z.string()).optional(),
   }).optional(),
+  /**
+   * Answer check (19 Dec): on lessons, exam practice and Explain better, the sentences a page doesn't support.
+   * "checking" while it runs after the answer; "failed" shows nothing. marks: what the student sees; usage: its cost.
+   */
+  answerCheck: z.object({
+    status: z.enum(["checking", "done", "failed"]),
+    marks: z.array(z.object({ sentence: z.string(), why: z.string(), by: z.enum(["rules", "check"]) })),
+    /** Every verdict, "partly" included, kept for study; not shown. */
+    verdicts: z.array(z.object({ n: z.number().int(), verdict: z.enum(["yes", "partly", "no"]), reason: z.string() })).optional(),
+    usage: z.object({ model: z.string().nullable(), inputTokens: z.number().int(), outputTokens: z.number().int() }).optional(),
+  }).optional(),
 });
 export type ContextInfo = z.infer<typeof ContextInfo>;
+export type AnswerCheck = NonNullable<ContextInfo["answerCheck"]>;
 export type BookPageRef = NonNullable<ContextInfo["book"]>["pages"][number];
 
 export const Message = z.object({
@@ -423,6 +435,8 @@ export const StreamEvent = z.discriminatedUnion("type", [
   /** Web search (13 Dec): Claude searches the web ("" while the words are still coming). */
   z.object({ type: z.literal("search"), query: z.string() }),
   z.object({ type: z.literal("done"), message: Message, conversation: Conversation }),
+  /** Answer check (19 Dec): after "done" when the answer's check was "checking"; the answer with its check. Always last. */
+  z.object({ type: z.literal("check"), message: Message }),
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
 ]);
 export type StreamEvent = z.infer<typeof StreamEvent>;

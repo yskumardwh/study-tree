@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type RunningNote, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type ContextInfo, type Conversation, type Message, type Thread } from "@study-tree/contracts";
+import { branchName, BUILT_IN_PERSONAS, MAX_BRANCH_DEPTH, DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, type Persona, type PersonaBody, isSmallTalk, type Anchor, type KeyPoints, type RunningNote, type Note, type NoteItem, type RevisionItem, type Usage, type SearchHit, type ContextInfo, type Conversation, type Message, type Thread, type AnswerCheck } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
 
 /** All database reads and writes in one place. Rows are mapped to the shared contract shapes. */
@@ -180,6 +180,20 @@ export class Store {
       id = t.parentThreadId;
     }
     return out;
+  }
+
+  /**
+   * Answer check (19 Dec): saves an answer's check in its record (What Claude saw), so each answer version keeps its
+   * own. Only while the answer still holds the check being replaced (same status "checking"), so a version swapped in
+   * meanwhile is left alone. Returns the answer, or null if it changed or is gone.
+   */
+  async setAnswerCheck(id: string, check: AnswerCheck): Promise<Message | null> {
+    const res = await this.db.query(
+      `UPDATE messages SET context_info = jsonb_set(context_info, '{answerCheck}', $2::jsonb)
+        WHERE id = $1 AND context_info->'answerCheck'->>'status' = 'checking'`,
+      [id, JSON.stringify(check)],
+    );
+    return res.affectedRows ? this.getMessage(id) : null;
   }
 
   async getMessage(id: string): Promise<Message | null> {
@@ -388,6 +402,15 @@ export class Store {
                 coalesce(jsonb_array_length(v.context_info->'search'->'queries'), 0)
            FROM answer_versions v JOIN messages m ON m.id = v.message_id JOIN threads t ON t.id = m.thread_id
           WHERE t.conversation_id = $1 AND (v.input_tokens IS NOT NULL OR v.output_tokens IS NOT NULL)
+         UNION ALL
+         -- Answer check (19 Dec): its Haiku tokens, kept in each answer's record (current answers and older versions).
+         SELECT c->>'model', coalesce((c->>'inputTokens')::int, 0), coalesce((c->>'outputTokens')::int, 0), 0
+           FROM (SELECT m.context_info->'answerCheck'->'usage' AS c FROM messages m JOIN threads t ON t.id = m.thread_id
+                  WHERE t.conversation_id = $1
+                 UNION ALL
+                 SELECT v.context_info->'answerCheck'->'usage' FROM answer_versions v JOIN messages m ON m.id = v.message_id
+                   JOIN threads t ON t.id = m.thread_id WHERE t.conversation_id = $1) cu
+          WHERE c IS NOT NULL AND ((c->>'inputTokens')::int > 0 OR (c->>'outputTokens')::int > 0)
          UNION ALL
          SELECT k.model, coalesce(k.input_tokens, 0), coalesce(k.output_tokens, 0), 0
            FROM key_points k JOIN threads t ON t.id = k.thread_id

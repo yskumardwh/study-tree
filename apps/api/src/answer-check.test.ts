@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layer1, mutate, numbersIn, sentences } from "./answer-check.ts";
+import { layer1, marksFor, mutate, numbersIn, sentences } from "./answer-check.ts";
 
 const sent = [
   { label: "Anatomy p. 807", text: "Stroke volume will normally be in the range of 70–80 mL. The semilunar valves close." },
@@ -51,5 +51,18 @@ describe("planted mistakes", () => {
     expect(issues("wrong page").map((i) => i.rule)).toContain("number not on page");
     const words = mutate("The semilunar valves close [Anatomy p. 807].", sent);
     expect(issues("wrong page", words)).toEqual([]); // only the Haiku check can catch this one
+  });
+});
+
+describe("marks shown to the student", () => {
+  it("marks a rule's finding or a 'no', never a 'partly'", () => {
+    const answer = "Stroke volume is 95 mL [Anatomy p. 807]. Valves close [Anatomy p. 807]. Rate is 75 [Anatomy p. 808].";
+    const r = layer1({ answer, sent, weakMatch: false });
+    const marks = marksFor(r.sentences, r.issues, [
+      { n: 2, verdict: "partly", reason: "wording" },
+      { n: 3, verdict: "no", reason: "page 808 gives no resting rate" },
+    ]);
+    expect(marks.map((m) => [m.sentence.slice(0, 14), m.by])).toEqual([["Stroke volume ", "rules"], ["Rate is 75 [An", "check"]]);
+    expect(marks[0]!.why).toBe("95 isn't on the page it cites.");
   });
 });

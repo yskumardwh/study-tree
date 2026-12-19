@@ -9017,3 +9017,43 @@ button.head-exam:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Answer check (19 Dec): a quiet mark after a sentence its page doesn't support; tap for why. */
+.check-mark {
+  display: inline;
+  margin-left: 0.25em;
+}
+.check-mark button {
+  font: inherit;
+  font-size: 0.78em;
+  padding: 0 0.45em;
+  border: 1px solid var(--warn-edge);
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  cursor: pointer;
+  vertical-align: 0.1em;
+}
+.check-mark button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.check-why {
+  display: block;
+  margin: 0.3em 0 0.4em;
+  padding: 0.4em 0.6em;
+  font-size: 0.9em;
+  border-left: 3px solid var(--warn-edge);
+  background: var(--warn-soft);
+}
+.check-list {
+  margin-top: 0.8em;
+  padding: 0.5em 0.8em;
+  font-size: 0.92em;
+  border-left: 3px solid var(--warn-edge);
+  background: var(--warn-soft);
+}
+.check-list p {
+  margin: 0 0 0.3em;
+  font-weight: 600;
+}

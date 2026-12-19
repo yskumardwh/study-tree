@@ -166,7 +166,8 @@ export const api = {
 
 /**
  * Sends a question (or "try again" for the last unanswered one) and calls onEvent
- * for each server-sent event until the stream ends.
+ * for each server-sent event until the stream ends. Answer check (19 Dec): when the finished answer is still being
+ * checked, this returns at "done" as before, and goes on reading in the background for the "check" event.
  */
 export async function sendMessage(
   threadId: string,
@@ -186,27 +187,36 @@ export async function sendMessage(
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let cut = buffer.indexOf("\n\n");
-    while (cut !== -1) {
-      const chunk = buffer.slice(0, cut);
-      buffer = buffer.slice(cut + 2);
-      if (chunk.startsWith("data: ")) {
-        const event = StreamEvent.parse(JSON.parse(chunk.slice(6)));
-        onEvent(event);
-        // "done" and "error" are always last. Stop here instead of waiting for the connection to close,
-        // which can take up to half a second through the dev proxy; a question sent meanwhile was ignored.
-        if (event.type === "done" || event.type === "error") {
-          await reader.cancel().catch(() => undefined);
-          return;
+  /** Reads events until one that ends the stream, and returns it; null if the connection closed first. */
+  async function readUntil(last: (event: StreamEvent) => boolean): Promise<StreamEvent | null> {
+    for (;;) {
+      let cut = buffer.indexOf("\n\n");
+      while (cut !== -1) {
+        const chunk = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        if (chunk.startsWith("data: ")) {
+          const event = StreamEvent.parse(JSON.parse(chunk.slice(6)));
+          onEvent(event);
+          if (last(event)) return event;
         }
+        cut = buffer.indexOf("\n\n");
       }
-      cut = buffer.indexOf("\n\n");
+      const { value, done } = await reader.read();
+      if (done) return null;
+      buffer += value;
     }
   }
+  // "done" and "error" end the answer. Stop there instead of waiting for the connection to close,
+  // which can take up to half a second through the dev proxy; a question sent meanwhile was ignored.
+  const ended = await readUntil((e) => e.type === "done" || e.type === "error" || e.type === "check");
+  if (ended?.type === "done" && ended.message.contextInfo?.answerCheck?.status === "checking") {
+    // The check follows within seconds; the next question can already be asked meanwhile.
+    void readUntil((e) => e.type === "check")
+      .catch(() => null)
+      .finally(() => void reader.cancel().catch(() => undefined));
+    return;
+  }
+  await reader.cancel().catch(() => undefined);
 }
 
 /** Removes a subject or a book on the server. Already gone (404) counts as done. */

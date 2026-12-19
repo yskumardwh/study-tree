@@ -433,7 +433,7 @@ export function MessageList(props: {
                     data-highlightable={(main || props.highlightAnswers === true) && !m.id.startsWith("local-") ? "" : undefined}
                     data-message-id={m.id}
                   >
-                    <AnswerText text={m.content} drawDiagrams />
+                    <AnswerText text={m.content} drawDiagrams marks={m.contextInfo?.answerCheck?.marks} />
                   </div>
                   {(m.contextInfo?.search?.sources.length ?? 0) > 0 && (
                     <div className="sources">

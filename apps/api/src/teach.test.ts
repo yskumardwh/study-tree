@@ -203,3 +203,65 @@ describe("follow-up questions and Explain better", () => {
     expect(pageLabel("Heart", 4, null)).toBe("Heart PDF p. 4");
   });
 });
+
+describe("answer check (19 Dec)", () => {
+  /** Ask, and every event of the stream. */
+  async function askAll(threadId: string, payload: object): Promise<StreamEvent[]> {
+    const res = await app.inject({ method: "POST", url: `/api/threads/${threadId}/messages`, payload });
+    return res.payload.split("\n\n").filter((c) => c.startsWith("data: ")).map((c) => StreamEvent.parse(JSON.parse(c.slice(6))));
+  }
+
+  it("a lesson is checked after it finishes: 'checking' with the answer, then the check as the last event, saved", async () => {
+    const { topic } = await studied();
+    const chat = await teach(topic("Stroke volume").id);
+    const events = await askAll(chat.mainThread.id, { content: chat.question });
+    const done = events.find((e) => e.type === "done");
+    const check = events.at(-1);
+    expect(done?.type === "done" && done.message.contextInfo?.answerCheck).toEqual({ status: "checking", marks: [] });
+    expect(check?.type).toBe("check");
+    if (check?.type !== "check") return;
+    expect(check.message.contextInfo?.answerCheck).toMatchObject({ status: "done", marks: [], verdicts: [{ n: 1, verdict: "yes" }] });
+    const stored = await new Store(db).getMessage(check.message.id);
+    expect(stored?.contextInfo?.answerCheck?.status).toBe("done");
+    expect(stored?.content).toBe(done?.type === "done" ? done.message.content : "");
+  });
+
+  it("a sentence the check says 'no' to is marked, with the reason", async () => {
+    const { topic } = await studied();
+    const chat = await teach(topic("Stroke volume").id);
+    const check = (await askAll(chat.mainThread.id, { content: "Teach me: Stroke volume [check-no] please" })).at(-1);
+    expect(check?.type === "check" && check.message.contextInfo?.answerCheck?.marks).toEqual([
+      expect.objectContaining({ by: "check", why: "The cited page doesn't say this.", sentence: expect.stringContaining("[check-no]") }),
+    ]);
+  });
+
+  it("a failed check shows nothing and leaves the answer as it was", async () => {
+    const { topic } = await studied();
+    const chat = await teach(topic("Stroke volume").id);
+    const events = await askAll(chat.mainThread.id, { content: "Teach me: Stroke volume [check-fails] please" });
+    const check = events.at(-1);
+    expect(check?.type === "check" && check.message.contextInfo?.answerCheck).toEqual({ status: "failed", marks: [] });
+    expect(check?.type === "check" && check.message.content).toContain("From your books:");
+  });
+
+  it("follow-up questions (Haiku answers) are not checked", async () => {
+    const { topic } = await studied();
+    const chat = await teach(topic("Stroke volume").id);
+    await ask(chat.mainThread.id, { content: chat.question });
+    const events = await askAll(chat.mainThread.id, { content: "What makes the heartbeat start on its own?" });
+    expect(events.at(-1)?.type).toBe("done");
+    const done = events.at(-1);
+    expect(done?.type === "done" && done.message.contextInfo?.answerCheck).toBeUndefined();
+  });
+
+  it("Explain better checks the new version; the first answer keeps its own check", async () => {
+    const { topic } = await studied();
+    const chat = await teach(topic("Stroke volume").id);
+    await askAll(chat.mainThread.id, { content: chat.question });
+    const question = (await new Store(db).listMessages(chat.mainThread.id)).find((m) => m.role === "user")!;
+    const events = await askAll(chat.mainThread.id, { redoMessageId: question.id, better: true });
+    const check = events.at(-1);
+    expect(check?.type === "check" && check.message.contextInfo?.book?.how).toBe("better");
+    expect(check?.type === "check" && check.message.contextInfo?.answerCheck?.status).toBe("done");
+  });
+});

@@ -3,6 +3,8 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import {
   AnswerRefusedError,
+  type CheckInput,
+  type CheckResult,
   ProviderSetupError,
   ShownError,
   type AnswerResult,
@@ -32,6 +34,7 @@ import {
   type SyllabusResult,
   MAX_TOPICS,
 } from "./provider.ts";
+import { CHECK_SYSTEM, CheckSchema as AnswerCheckSchema } from "./answer-check.ts";
 
 /**
  * Claude through the official SDK. Credentials come from the environment:
@@ -358,6 +361,24 @@ export class ClaudeProvider implements ChatProvider {
     const known = new Set(input.pages.map((p) => p.n));
     const links = out.links.map((l) => ({ topic: l.topic, pages: [...new Set(l.pages)].filter((n) => known.has(n)).slice(0, 8) }));
     return { links, ...usage };
+  }
+
+  /**
+   * Answer check (19 Dec): Haiku says whether each cited sentence's pages support it. Structured outputs at low
+   * effort (Haiku 5.5 rejects a non-default temperature), one retry: proposal 2026-12-19, Part A.
+   */
+  async checkAnswer(input: CheckInput): Promise<CheckResult> {
+    let last: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { out, usage } = await this.parseWith(this.fastModel, 4000, AnswerCheckSchema, CHECK_SYSTEM, input.content, "Couldn't check this answer just now.");
+        return { checks: out.checks, ...usage };
+      } catch (err) {
+        if (err instanceof ProviderSetupError) throw err;
+        last = err;
+      }
+    }
+    throw last;
   }
 
   /** Phase 1a slice 3: the textbook terms for a question, in any language, on the fast model. */

@@ -57,6 +57,7 @@ import type { Backups } from "./backup.ts";
 import type { Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
+import { CHECKED_HOWS, runAnswerCheck } from "./answer-check.ts";
 
 /** Phase 1a slice 5: a side-chat quiz counts as passed with at least this share of answers right. */
 const QUIZ_PASS = 0.6;
@@ -693,6 +694,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     //   Any other question: the best pages from search (with Haiku's textbook terms), on the fast model (Haiku).
     const subject = library && chat?.subjectId ? await library.subject(chat.subjectId) : null;
     let book: ContextInfo["book"] | undefined;
+    // Answer check (19 Dec): the pages as sent, for checking the answer against them afterwards.
+    let bookPages: BookPage[] = [];
     let exam: { kind: "university" | "competitive"; numericals: boolean } | undefined;
     let teaching: string | null = null;
     if (library && subject) {
@@ -730,6 +733,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       }
       const tier = bookHow === "search" && !better ? "fast" : "main";
       system = withBook(system, { subject: subject.name, topic: topic?.title ?? null, pages });
+      bookPages = pages;
       if (exam) system = `${system}\n\n${examRules({ ...exam, name: subject.examName })}`;
       book = {
         subjectId: subject.id, how: bookHow, tier,
@@ -814,6 +818,9 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       const result = step.value;
       if (result.search && contextInfo.search) contextInfo.search = result.search;
       const status = abort.signal.aborted ? "interrupted" : "complete";
+      // Answer check (19 Dec): lessons, exam practice and Explain better are checked once they finish.
+      const checking = status === "complete" && book !== undefined && CHECKED_HOWS.includes(book.how) && text.trim() !== "";
+      if (checking) contextInfo.answerCheck = { status: "checking", marks: [] };
       const saved = {
         content: text, status, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, personaId: persona.id, contextInfo,
       } as const;
@@ -825,6 +832,12 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       const conversation = await store.touchConversation(thread.conversationId, nameFrom);
       send({ type: "done", message: answer, conversation });
       maybeFold(thread.id);
+      // The answer is already shown; the check follows on the same stream and is saved even if the learner has left.
+      if (checking) {
+        const check = await runAnswerCheck(provider, text, bookPages);
+        const checked = await store.setAnswerCheck(answer.id, check);
+        if (checked) send({ type: "check", message: checked });
+      }
     } catch (err) {
       // A new version that broke off is kept as a version too; one that never started leaves the old answer as it was.
       const partial = text.length > 0

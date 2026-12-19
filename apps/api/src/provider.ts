@@ -172,6 +172,19 @@ export interface ChatProvider {
   linkTopics(input: LinkInput): Promise<LinkResult>;
   /** Phase 1a slice 3 (16 Dec): a question in the textbook's terms, to help word search. Haiku; about 0.007 cents. */
   searchTerms(input: TermsInput): Promise<TermsResult>;
+  /** Answer check (19 Dec): does each numbered sentence's cited page support it? On the fast model. */
+  checkAnswer(input: CheckInput): Promise<CheckResult>;
+}
+
+/** Answer check (19 Dec): the pages and numbered sentences, as checkContent in answer-check.ts writes them. */
+export interface CheckInput {
+  content: string;
+}
+export interface CheckResult {
+  checks: { n: number; verdict: "yes" | "partly" | "no"; reason: string }[];
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
 }
 
 /** Phase 1a slice 2 (16 Dec). */
@@ -339,6 +352,18 @@ export class FakeProvider implements ChatProvider {
   }
 
   /** Phase 1a slice 2: a page teaches a topic when its summary has one of the topic's longer words (up to 5 pages). */
+  /** Fake check: every sentence supported, except one containing "[check-no]"; "[check-fails]" fails the check. */
+  async checkAnswer(input: CheckInput): Promise<CheckResult> {
+    if (input.content.includes("[check-fails]")) throw new ShownError("Couldn't check this answer just now.");
+    const list = input.content.split("Sentences to check:\n")[1] ?? "";
+    const checks = list.split("\n").filter(Boolean).map((line) => {
+      const n = Number(line.slice(0, line.indexOf(".")));
+      const no = line.includes("[check-no]");
+      return { n, verdict: no ? ("no" as const) : ("yes" as const), reason: no ? "The cited page doesn't say this." : "Supported." };
+    });
+    return { checks, model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
   async searchTerms(input: TermsInput): Promise<TermsResult> {
     if (input.question.includes("[terms-fails]")) throw new ShownError("Couldn't find textbook terms just now. Searched your words only.");
     const terms = FAKE_TERMS.find(([re]) => re.test(input.question))?.[1] ?? [];

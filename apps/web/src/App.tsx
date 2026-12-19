@@ -915,6 +915,15 @@ export function App() {
         if (conversation && m.status === "complete") void nameIfNeeded(conversation).then(() => refreshList());
         if (m.status === "complete") watchNote(tid);
       },
+      // Answer check (19 Dec): the same answer with its check; its Haiku tokens join the chat's cost.
+      onCheck: (m) => {
+        const used = m.contextInfo?.answerCheck?.usage;
+        setOpen((o) =>
+          o && mine(o)
+            ? { ...o, messages: withMessage(o.messages, m), usage: used ? addUsage(o.usage, used) : o.usage }
+            : o,
+        );
+      },
     });
     await refreshList();
     refreshActivity();
@@ -1134,6 +1143,11 @@ export function App() {
         setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b));
         if (m.status === "complete") watchNote(tid);
         setOpen((o) => (o && o.branches.some((t) => t.id === tid) ? { ...o, usage: addUsage(o.usage, m) } : o));
+      },
+      onCheck: (m) => {
+        const used = m.contextInfo?.answerCheck?.usage;
+        setBranch((b) => (b && b.thread.id === tid ? { ...b, messages: withMessage(b.messages, m) } : b));
+        if (used) setOpen((o) => (o && o.branches.some((t) => t.id === tid) ? { ...o, usage: addUsage(o.usage, used) } : o));
       },
     });
     await refreshList();

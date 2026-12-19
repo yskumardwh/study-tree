@@ -7,6 +7,8 @@ export interface StreamHandlers {
   onUser(message: Message, thread: Thread): void;
   /** The answer ended: complete, interrupted, or a partial answer kept after an error. */
   onAnswer(message: Message, conversation: Conversation | null): void;
+  /** Answer check (19 Dec): the finished answer again, now with its check. Comes after onAnswer, maybe seconds later. */
+  onCheck?(message: Message): void;
 }
 
 /** Adds a message to a list unless it is already there ("try again" sends back the same question). */
@@ -60,6 +62,8 @@ export function useStreams() {
         } else if (event.type === "done") {
           ended = true;
           on.onAnswer(event.message, event.conversation);
+        } else if (event.type === "check") {
+          on.onCheck?.(event.message);
         } else {
           ended = true;
           if (event.message) on.onAnswer(event.message, null);

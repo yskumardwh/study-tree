@@ -6,7 +6,7 @@ import { SYSTEM_PROMPT } from "../context.ts";
 import { createProvider } from "../provider.ts";
 import { EXTRA_WEIGHT, PageIndex } from "../search.ts";
 import { RETRIEVAL_DIR, readBookPages, readPage, readSet, type Question } from "./common.ts";
-import { layer1, layer2, mutate, type Issue, type Layer2Result, type SentPage } from "./answer-check.ts";
+import { layer1, layer2, mutate, type Issue, type Layer2Result, type SentPage } from "../answer-check.ts";
 import { loadVectors } from "./vector-store.ts";
 import { topK } from "./vectors.ts";
 

@@ -6,6 +6,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { isBlockKind, TeachingBlock } from "./TeachingBlocks.tsx";
+import { CHECK_HREF, placeMarks, type CheckMark } from "./checkMarks.ts";
 
 /**
  * How an answer's markdown is shown (UX review 10 Dec):
@@ -68,12 +69,36 @@ function TableWrap(props: { children: ReactNode }) {
 }
 
 /**
+ * Answer check (19 Dec): "Check this in your book" after a sentence its page doesn't support. Tapping it shows why.
+ * It's the app's own control, so it never counts in highlight positions.
+ */
+function CheckMarkButton(props: { why: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="check-mark" data-no-anchor="">
+      <button type="button" aria-expanded={open} title={props.why} onClick={() => setOpen((o) => !o)}>
+        Check this in your book
+      </button>
+      {open && <span className="check-why" role="note">{props.why}</span>}
+    </span>
+  );
+}
+
+/**
  * The components are made once per drawDiagrams value: a new pre() on every render made React treat it as a new
  * component, so each re-render of the app drew every diagram again (and reset Copied).
  */
-export const AnswerText = memo(function AnswerText(props: { text: string; drawDiagrams: boolean }) {
-  const { drawDiagrams } = props;
+export const AnswerText = memo(function AnswerText(props: { text: string; drawDiagrams: boolean; marks?: CheckMark[] | undefined }) {
+  const { drawDiagrams, marks } = props;
+  const placed = useMemo(() => (marks?.length ? placeMarks(props.text, marks) : { text: props.text, unplaced: [] }), [props.text, marks]);
   const components = useMemo<Components>(() => ({
+    a({ node: _node, href, children, ...rest }) {
+      if (href?.startsWith(CHECK_HREF) && marks) {
+        const mark = marks[Number(href.slice(CHECK_HREF.length))];
+        if (mark) return <CheckMarkButton why={mark.why} />;
+      }
+      return <a href={href} {...rest}>{children}</a>;
+    },
     pre({ node, children }) {
       const code = (node as HastNode | undefined)?.children?.find((c) => c.tagName === "code");
       const classes = code?.properties?.className;
@@ -137,10 +162,19 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
       const outer = typeof className === "string" && /(^| )katex(-display)?( |$)/.test(className);
       return outer ? <span className={className} data-no-anchor="" {...rest} /> : <span className={className} {...rest} />;
     },
-  }), [drawDiagrams]);
+  }), [drawDiagrams, marks]);
+  const rest = placed.unplaced.map((n) => marks![n]!);
   return (
-    <Markdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} components={components}>
-      {props.text}
-    </Markdown>
+    <>
+      <Markdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} components={components}>
+        {placed.text}
+      </Markdown>
+      {rest.length > 0 && (
+        <div className="check-list" data-no-anchor="">
+          <p>Check these in your book:</p>
+          <ul>{rest.map((m, i) => <li key={i}><q>{m.sentence.replace(/\s*\[[^\]]+ p\. \d+\]/g, "")}</q> {m.why}</li>)}</ul>
+        </div>
+      )}
+    </>
   );
 });
