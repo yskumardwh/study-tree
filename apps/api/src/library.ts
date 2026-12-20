@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MapStore } from "./map-store.ts";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -91,12 +92,16 @@ export class Library {
   /** Subjects being prepared now, so a second request waits for the same run instead of paying twice. */
   private readonly preparing = new Map<string, Promise<{ embedded: number; tokens: number }>>();
 
+  /** R5: the subject map's ideas and links. */
+  readonly maps: MapStore;
+
   constructor(
     private readonly db: Db,
     readonly dir: string,
     private readonly pdftotext: string = findPdftotext(),
   ) {
     mkdirSync(dir, { recursive: true });
+    this.maps = new MapStore(db);
   }
 
   // ---------- R2 (19 Dec): the Check my answer switch, off until its evals pass ----------

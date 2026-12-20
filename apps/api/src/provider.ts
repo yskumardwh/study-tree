@@ -1,4 +1,5 @@
 import type { MyAnswerModel } from "./check-my-answer.ts";
+import type { TopicMapOut } from "./subject-map.ts";
 import type { ExamShape } from "./book.ts";
 import type { ProviderName } from "@study-tree/contracts";
 
@@ -180,6 +181,8 @@ export interface ChatProvider {
   splitClaims: MyAnswerModel["splitClaims"];
   checkClaims: MyAnswerModel["checkClaims"];
   answerShape: MyAnswerModel["answerShape"];
+  /** R5: a topic's main ideas and the links its pages state (Sonnet, once per topic). */
+  topicMap(input: { content: string }): Promise<TopicMapOut & { inputTokens: number; outputTokens: number }>;
 }
 
 /** Answer check (19 Dec): the pages and numbered sentences, as checkContent in answer-check.ts writes them. */
@@ -377,12 +380,35 @@ export class FakeProvider implements ChatProvider {
     return { claims, model: null, inputTokens: 0, outputTokens: 0 };
   }
 
-  /** Fake R2 check: "[contradicts]" contradicts, "[outside]" is not in the book, anything else is supported by its first page. */
+  /**
+   * Fake R5 topic map: four ideas from the first page's long words, and one book link whose words are the page's first
+   * sentence (so it passes the "on its page" rule).
+   */
+  async topicMap(input: { content: string }) {
+    const m = /\[([^\]]+)\]\n([\s\S]*?)(?:\n\n---|$)/.exec(input.content);
+    const label = m?.[1] ?? "";
+    const text = m?.[2] ?? "";
+    const words = [...new Set((text.match(/[A-Za-z]{6,}/g) ?? []).map((w) => w.toLowerCase()))].slice(0, 4);
+    const ideas = words.map((w) => ({ name: w.charAt(0).toUpperCase() + w.slice(1), meaning: `Fake meaning of ${w}.`, page: label }));
+    const first = (text.split(/(?<=[.!?])\s+/)[0] ?? "").trim();
+    const links = ideas.length >= 2 && first ? [{ from: ideas[0]!.name, type: "is part of" as const, to: ideas[1]!.name, book_words: first, page: label }] : [];
+    return { ideas, links, inputTokens: 0, outputTokens: 0 };
+  }
+
+  /**
+   * Fake R2 check: "[contradicts]" contradicts, "[outside]" is not in the book, anything else is supported by its first
+   * page. R5 links (no markers in idea names): "decreases" contradicts, "contrasts with" is not in the book.
+   */
   async checkClaims(input: { content: string }) {
     const list = input.content.split("Claims to check:\n")[1] ?? "";
     const checks = [...list.matchAll(/^(\d+)\. (.*)\n(?: {3}Student's words: .*\n)? {3}Check against: \[([^\]]+)\]/gm)].map((m) => {
       const claim = m[2]!;
-      const verdict = claim.includes("[contradicts]") ? ("contradicts" as const) : claim.includes("[outside]") ? ("not in book" as const) : ("supported" as const);
+      const verdict =
+        claim.includes("[contradicts]") || / decreases /.test(claim)
+          ? ("contradicts" as const)
+          : claim.includes("[outside]") || / contrasts with /.test(claim)
+            ? ("not in book" as const)
+            : ("supported" as const);
       return { n: Number(m[1]), reason: `Fake: ${verdict}.`, verdict, page: verdict === "not in book" ? "" : m[3]!, book_words: verdict === "not in book" ? "" : "Fake book words." };
     });
     return { checks, model: null, inputTokens: 0, outputTokens: 0 };

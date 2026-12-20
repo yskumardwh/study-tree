@@ -814,3 +814,45 @@ export const TopicCheckResponse = z.object({ status: TopicStatus, checksRight: z
 export type TopicCheckResponse = z.infer<typeof TopicCheckResponse>;
 /** Right Check yourself answers needed before a topic counts as checked. */
 export const CHECKS_TO_PASS = 3;
+
+// ---------- R5 (20 Dec): the subject map (connecting ideas) ----------
+
+/** One fixed list of link types for now, in plain words. */
+export const LINK_TYPES = ["causes", "leads to", "increases", "decreases", "is part of", "is a type of", "contrasts with", "is an example of", "needs"] as const;
+export const MapLinkType = z.enum(LINK_TYPES);
+export type MapLinkType = z.infer<typeof MapLinkType>;
+export const MapSetting = z.object({ on: z.boolean() });
+export type MapSetting = z.infer<typeof MapSetting>;
+export const MapPage = z.object({ label: z.string(), materialId: z.string(), pdfPage: z.number().int() });
+export type MapPage = z.infer<typeof MapPage>;
+export const MapIdeaOut = z.object({ id: z.string(), name: z.string(), meaning: z.string(), page: MapPage.nullable() });
+export type MapIdeaOut = z.infer<typeof MapIdeaOut>;
+export const MapLinkOut = z.object({
+  id: z.string(),
+  fromId: z.string(),
+  toId: z.string(),
+  type: MapLinkType,
+  /** you: made by the student; book: a link the book states, shown when the student asks for one they missed. */
+  by: z.enum(["you", "book"]),
+  verdict: z.enum(["supported", "not in book", "contradicts"]),
+  reason: z.string(),
+  bookWords: z.string(),
+  page: MapPage.nullable(),
+  /** Green links become revision cards. */
+  card: z.object({ question: z.string(), answer: z.string() }).nullable(),
+});
+export type MapLinkOut = z.infer<typeof MapLinkOut>;
+export const TopicMapOut = z.object({
+  topicId: z.string(),
+  title: z.string(),
+  ideas: z.array(MapIdeaOut),
+  links: z.array(MapLinkOut),
+  /** Book links the student hasn't made or shown yet. */
+  hidden: z.number().int(),
+  usage: CallUsage.nullable(),
+});
+export type TopicMapOut = z.infer<typeof TopicMapOut>;
+export const TopicMapResponse = z.object({ map: TopicMapOut.nullable() });
+export type TopicMapResponse = z.infer<typeof TopicMapResponse>;
+export const MapLinkBody = z.object({ fromId: z.string().min(1), type: MapLinkType, toId: z.string().min(1) });
+export type MapLinkBody = z.infer<typeof MapLinkBody>;

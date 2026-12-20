@@ -1,4 +1,5 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { LINK_TYPES } from "@study-tree/contracts";
 import { z } from "zod";
 import { CLAIMS_PER_CALL, ClaimCheckSchema, PAGES_PER_CLAIM, checkContent, groupForCheck, realQuote, type FoundPage } from "./check-my-answer.ts";
 import { traced } from "./tracing.ts";
@@ -15,8 +16,8 @@ export const MAP_VERSION = "v1";
 
 type ClaimCheck = z.infer<typeof ClaimCheckSchema>["checks"][number];
 
-/** One fixed list for now, plain words; other subjects get their own later. */
-export const LINK_TYPES = ["causes", "leads to", "increases", "decreases", "is part of", "is a type of", "contrasts with", "is an example of", "needs"] as const;
+/** One fixed list for now, plain words (in the contracts, shared with the web); other subjects get their own later. */
+export { LINK_TYPES };
 export type LinkType = (typeof LINK_TYPES)[number];
 
 export const MapSchema = z.object({

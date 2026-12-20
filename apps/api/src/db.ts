@@ -295,6 +295,48 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // R5 (20 Dec): the subject map. A topic's main ideas (pulled from its pages once) and the links between them:
+    // the book's own (shown only when the student asks for one they missed) and the student's, each checked.
+    id: 18,
+    sql: `
+      CREATE TABLE map_ideas (
+        id          TEXT PRIMARY KEY,
+        topic_id    TEXT NOT NULL REFERENCES syllabus_topics(id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        name        TEXT NOT NULL,
+        meaning     TEXT NOT NULL,
+        material_id TEXT,
+        pdf_page    INTEGER,
+        page_label  TEXT
+      );
+      CREATE INDEX map_ideas_topic ON map_ideas (topic_id, position);
+      CREATE TABLE map_links (
+        id          TEXT PRIMARY KEY,
+        topic_id    TEXT NOT NULL REFERENCES syllabus_topics(id) ON DELETE CASCADE,
+        from_idea   TEXT NOT NULL REFERENCES map_ideas(id) ON DELETE CASCADE,
+        to_idea     TEXT NOT NULL REFERENCES map_ideas(id) ON DELETE CASCADE,
+        type        TEXT NOT NULL,
+        made_by     TEXT NOT NULL CHECK (made_by IN ('you', 'book')),
+        revealed    BOOLEAN NOT NULL DEFAULT false,
+        verdict     TEXT NOT NULL,
+        reason      TEXT NOT NULL DEFAULT '',
+        book_words  TEXT NOT NULL DEFAULT '',
+        material_id TEXT,
+        pdf_page    INTEGER,
+        page_label  TEXT,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX map_links_topic ON map_links (topic_id, created_at);
+      CREATE TABLE map_usage (
+        topic_id      TEXT PRIMARY KEY REFERENCES syllabus_topics(id) ON DELETE CASCADE,
+        model         TEXT,
+        input_tokens  INTEGER NOT NULL,
+        output_tokens INTEGER NOT NULL,
+        at            TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;
