@@ -1,3 +1,4 @@
+import { MISTAKES, type MistakeKind } from "./my-answer.ts";
 /**
  * R1c: free grading, in JavaScript. Each returns a promptfoo grading result; named scores become the report's
  * columns (first page right, right page in the top 3 sent, right page sent; caught, false alarms).
@@ -79,4 +80,34 @@ export function teachingGrade(output: string, context: Ctx): Grade {
     scores["agrees with person: all 3"] = all;
   }
   return { pass: r.rules.issues.length === 0, score: (scores["judge: correct"]! + scores["judge: clear"]! + scores["judge: outside"]!) / 3, reason: why.join("; "), namedScores: scores };
+}
+
+/**
+ * R2 eval 1. A correct answer: "no red on correct claims" (the share of its claims not marked contradicts) and
+ * "green on correct claims". A planted mistake: "caught" when a claim from the planted sentence is not green,
+ * "right colour" when one is red for a contradiction or grey for an outside fact.
+ */
+export function myAnswerGrade(output: string): Grade {
+  const r = JSON.parse(output) as { kind: string; planted: string | null; claims: { claim: string; verdict: string; target: boolean }[] };
+  const n = r.claims.length;
+  if (r.kind === "correct") {
+    const red = r.claims.filter((c) => c.verdict === "contradicts");
+    const green = r.claims.filter((c) => c.verdict === "supported").length;
+    return {
+      pass: red.length === 0,
+      score: n ? 1 - red.length / n : 1,
+      reason: `${n} claims: ${green} supported, ${red.length} contradicts${red.length ? ` (${red.map((c) => c.claim).join("; ")})` : ""}`,
+      namedScores: { "correct: claims": n, "correct: red claims": red.length, "correct: green claims": green },
+    };
+  }
+  const want = MISTAKES[r.kind as MistakeKind];
+  const targets = r.claims.filter((c) => c.target);
+  const caught = targets.some((c) => c.verdict !== "supported") ? 1 : 0;
+  const colour = targets.some((c) => c.verdict === want) ? 1 : 0;
+  return {
+    pass: caught === 1,
+    score: caught,
+    reason: targets.length ? `planted claims: ${targets.map((c) => `${c.verdict} (${c.claim})`).join("; ")}` : "no claim came from the planted sentence",
+    namedScores: { [`caught: ${r.kind}`]: caught, "caught: all": caught, "right colour: all": colour, "planted sentence found": targets.length ? 1 : 0 },
+  };
 }

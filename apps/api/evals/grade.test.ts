@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkGrade, searchGrade, teachingGrade } from "./grade.ts";
+import { checkGrade, myAnswerGrade, searchGrade, teachingGrade } from "./grade.ts";
+import { fromSentence } from "./my-answer.ts";
 
 /** R1c: the free graders, so a mistake in grading can't quietly change the eval's numbers. */
 describe("eval grading", () => {
@@ -37,5 +38,20 @@ describe("eval grading", () => {
     expect(differing.namedScores).toMatchObject({ "agrees with person: clear": 0, "agrees with person: correct": 1, "agrees with person: all 3": 0 });
     expect(differing.reason).toContain("person said clear: yes");
     expect(teachingGrade(JSON.stringify({ rules: { cited: 9, issues: [{ rule: "r", detail: "d" }] }, judge: { correct: "no", clear: "no", outside: "a lot" } }), { vars: { marks: "" } }).pass).toBe(false);
+  });
+  it("check my answer: a planted mistake is caught when its claim is not green, right colour when red or grey as expected", () => {
+    const claims = (target: string, other = "supported") => [{ claim: "a", verdict: other, target: false }, { claim: "b", verdict: target, target: true }];
+    expect(myAnswerGrade(JSON.stringify({ kind: "wrong number", planted: "x", claims: claims("contradicts") })).namedScores).toMatchObject({ "caught: all": 1, "right colour: all": 1 });
+    expect(myAnswerGrade(JSON.stringify({ kind: "outside fact", planted: "x", claims: claims("contradicts") })).namedScores).toMatchObject({ "caught: all": 1, "right colour: all": 0 });
+    expect(myAnswerGrade(JSON.stringify({ kind: "wrong term", planted: "x", claims: claims("supported") })).pass).toBe(false);
+    const correct = myAnswerGrade(JSON.stringify({ kind: "correct", planted: null, claims: claims("contradicts").map((c) => ({ ...c, target: false })) }));
+    expect(correct).toMatchObject({ pass: false, namedScores: { "correct: claims": 2, "correct: red claims": 1, "correct: green claims": 1 } });
+  });
+
+  it("check my answer: a claim comes from the planted sentence by its quote, or most of its words", () => {
+    const s = "The heart beats about 90 times a minute at rest.";
+    expect(fromSentence({ quote: "beats about 90 times", claim: "x" }, s)).toBe(true);
+    expect(fromSentence({ quote: "", claim: "The heart beats 90 times a minute" }, s)).toBe(true);
+    expect(fromSentence({ quote: "", claim: "Osteoclasts break down bone" }, s)).toBe(false);
   });
 });

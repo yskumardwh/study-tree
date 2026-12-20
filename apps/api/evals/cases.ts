@@ -1,6 +1,7 @@
 import { mutate } from "../src/answer-check.ts";
 import { openBench } from "../src/retrieval/bench.ts";
 import { readLessons, readMarks } from "./judge.ts";
+import { MISTAKES, readAnswerCases } from "./my-answer.ts";
 
 /** R1c: the test cases, made from the test set and the saved answers (free: nothing is bought here). */
 
@@ -31,4 +32,13 @@ export function teachingCases() {
     description: `${l.id} ${l.title}`,
     vars: { lid: l.id, marks: marks?.[l.id] ? JSON.stringify(marks[l.id]) : "" },
   }));
+}
+
+/** R2 eval 1: each topic's correct answer, and one copy per planted mistake (my-answer-cases-v1.json). */
+export function myAnswerCases() {
+  return (readAnswerCases() ?? []).flatMap((a) =>
+    (["correct", ...Object.keys(MISTAKES)] as string[])
+      .filter((kind) => kind === "correct" || a.mistakes.some((m) => m.kind === kind))
+      .map((kind) => ({ description: `${a.topic} ${a.title}: ${kind}`, vars: { topic: a.topic, kind } })),
+  );
 }

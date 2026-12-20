@@ -1,0 +1,12 @@
+# R2 eval 1: planted mistakes. Each topic's correct answer and five copies with one planted mistake, checked.
+# Run with: pnpm eval check-my-answer   (free if every check is saved; --yes writes the answers and buys the checks)
+description: study tree check my answer
+prompts: ["{{topic}} {{kind}}"]
+providers:
+  - id: file://my-answer-provider.ts
+    label: check v1
+tests: file://cases.ts:myAnswerCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:myAnswerGrade

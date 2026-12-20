@@ -1,5 +1,6 @@
 import { layer1, mutate } from "../src/answer-check.ts";
 import { judge, lessonRules, readLessons } from "./judge.ts";
+import { answerFor, checkCase, fromSentence, readAnswerCases, type MistakeKind } from "./my-answer.ts";
 import { NotCached, openBench, type Bench, type Method } from "../src/retrieval/bench.ts";
 
 /**
@@ -34,6 +35,27 @@ export class SearchProvider {
       const q = b.questions.find((x) => x.id === context.vars.qid)!;
       const method = this.options.config?.method ?? "words";
       return { method, ...(await b.find(q, method)) };
+    });
+  }
+}
+
+/** R2 check my answer: one answer (correct, or with one planted mistake), checked; the claims and their verdicts. */
+export class MyAnswerProvider {
+  constructor(private readonly options: { id?: string } = {}) {}
+  id(): string {
+    return this.options.id ?? "study-tree-my-answer";
+  }
+  async callApi(_prompt: string, context: Context): Promise<Result> {
+    return safely(async () => {
+      const c = readAnswerCases()!.find((x) => x.topic === context.vars.topic)!;
+      const kind = String(context.vars.kind) as "correct" | MistakeKind;
+      const { answer, planted } = answerFor(c, kind);
+      const r = await checkCase(c, answer, process.env.EVAL_PAID === "yes");
+      return {
+        kind,
+        planted,
+        claims: r.claims.map((x) => ({ quote: x.quote, claim: x.claim, verdict: x.verdict, rule: x.rule ?? null, target: planted ? fromSentence(x, planted) : false })),
+      };
     });
   }
 }
