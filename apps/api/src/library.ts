@@ -97,6 +97,10 @@ export class Library {
   readonly maps: MapStore;
   /** R6: the exam coach's setting, progress, plans and spend. */
   readonly coach: CoachStore;
+  /** R6 step 7: the Google routes keep their own small table. */
+  get database(): Db {
+    return this.db;
+  }
 
   constructor(
     private readonly db: Db,

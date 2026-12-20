@@ -362,6 +362,20 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // R6 step 7 (20 Dec): what went to Google: a subject's plan into Calendar (its events), a topic's notes into
+    // Drive (the Doc). Kept so the screen can say when, link to it, and warn before sending twice.
+    id: 20,
+    sql: `
+      CREATE TABLE google_sent (
+        kind     TEXT NOT NULL CHECK (kind IN ('plan', 'notes')),
+        ref      TEXT NOT NULL,
+        detail   JSONB NOT NULL,
+        at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (kind, ref)
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

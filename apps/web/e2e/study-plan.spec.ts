@@ -135,3 +135,54 @@ test("Plan my study: missed planned topics, replanned from today", async ({ page
   await expect(dialog.getByLabel("The coach says")).toBeVisible();
   expect(bodies[0]!.note).toBe("I missed some planned days. Please replan from today.");
 });
+
+test("Plan my study: connect Google, put the plan in Google Calendar after a yes, save a topic's notes to Drive", async ({ page }) => {
+  await standIn(page, { missed: true });
+  let connected = false;
+  const sentPlan: unknown[] = [];
+  const toDrive: string[] = [];
+  await page.route("**/api/google", (route) => route.fulfill({ json: { configured: true, connected, connectedAt: connected ? new Date().toISOString() : null } }));
+  await page.route("**/api/subjects/*/google", (route) => route.fulfill({ json: { plan: null, notes: toDrive.map((topicId) => ({ topicId, at: new Date().toISOString(), link: "https://docs.google.com/document/d/x" })) } }));
+  await page.route("**/api/subjects/*/plan/to-calendar", (route) => {
+    sentPlan.push(1);
+    return route.fulfill({ json: { added: 5, of: 5, error: null, link: "https://calendar.google.com/x" } });
+  });
+  await page.route("**/api/topics/*/notes/to-drive", (route) => {
+    toDrive.push(route.request().url().split("/api/topics/")[1]!.split("/")[0]!);
+    return route.fulfill({ json: { link: "https://docs.google.com/document/d/x", as: "markdown" } });
+  });
+  // One topic learned, so it has notes to keep.
+  await page.route("**/api/library", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { subjects: { name: string; topics: { title: string; status: string }[] }[] };
+    for (const s of body.subjects) for (const t of s.topics) if (s.name === "Google physiology" && t.title === "Heart anatomy") t.status = "taught";
+    await route.fulfill({ response: res, json: body });
+  });
+  await subjectWithSyllabus(page, "Google physiology");
+  await page.getByRole("region", { name: "Plan my study" }).getByRole("checkbox", { name: "On" }).click();
+  const section = page.getByRole("region", { name: "Study plan for Google physiology" });
+  const google = section.getByRole("group", { name: "Google Calendar and Drive" });
+  await expect(google.getByRole("link", { name: "Connect Google Calendar and Drive" })).toHaveAttribute("href", "/api/google/connect");
+  await expect(section.getByRole("button", { name: /to Google Drive/ })).toHaveCount(0);
+
+  // Connected (as if back from Google): the plan goes to the calendar only after the yes that says what is added.
+  connected = true;
+  await page.reload();
+  await page.getByRole("button", { name: "My books" }).click();
+  await google.getByRole("button", { name: "Put this plan in Google Calendar" }).click();
+  const confirm = google.getByRole("group", { name: "Add the plan to Google Calendar" });
+  await expect(confirm).toContainText("This adds 4 all-day events to your main Google Calendar");
+  await expect(confirm).toContainText("They show as free, with no reminders.");
+  expect(sentPlan).toHaveLength(0);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect(sentPlan).toHaveLength(0);
+  await google.getByRole("button", { name: "Put this plan in Google Calendar" }).click();
+  await confirm.getByRole("button", { name: "Yes, add 4 events" }).click();
+  await expect(google.getByRole("status")).toHaveText("Added 5 events to your Google Calendar.");
+  expect(sentPlan).toHaveLength(1);
+
+  // A learned topic's notes to Drive.
+  await section.getByRole("button", { name: "Save the notes of Heart anatomy to Google Drive" }).click();
+  await expect(section.getByRole("link", { name: "Open in Drive" })).toHaveAttribute("href", "https://docs.google.com/document/d/x");
+  await expect(section.getByRole("button", { name: "Save again the notes of Heart anatomy to Google Drive" })).toBeVisible();
+});

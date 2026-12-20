@@ -933,3 +933,16 @@ export const CardMaterialResponse = z.object({
   pages: z.array(z.object({ label: z.string(), text: z.string() })),
 });
 export type CardMaterialResponse = z.infer<typeof CardMaterialResponse>;
+/** R6 step 7: Google Calendar and Drive. configured: the student has put a Google OAuth client in .env. */
+export const GoogleStatus = z.object({ configured: z.boolean(), connected: z.boolean(), connectedAt: z.string().nullable() });
+export type GoogleStatus = z.infer<typeof GoogleStatus>;
+/** What a subject has sent to Google: its plan's events, and each topic's notes Doc (the latest). */
+export const GoogleSentResponse = z.object({
+  plan: z.object({ at: z.string(), events: z.number().int(), approvedAt: z.string(), link: z.string().nullable() }).nullable(),
+  notes: z.array(z.object({ topicId: z.string(), at: z.string(), link: z.string().nullable() })),
+});
+export type GoogleSentResponse = z.infer<typeof GoogleSentResponse>;
+export const ToCalendarResponse = z.object({ added: z.number().int(), of: z.number().int(), error: z.string().nullable(), link: z.string().nullable() });
+export type ToCalendarResponse = z.infer<typeof ToCalendarResponse>;
+export const ToDriveResponse = z.object({ link: z.string().nullable(), as: z.enum(["markdown", "text"]) });
+export type ToDriveResponse = z.infer<typeof ToDriveResponse>;

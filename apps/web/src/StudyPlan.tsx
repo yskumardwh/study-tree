@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CoachTurnOut, PlanBody, PlanItemOut, SavedPlanOut, StudyPlanOut, Subject } from "@study-tree/contracts";
+import type { CoachTurnOut, GoogleSentResponse, GoogleStatus, PlanBody, PlanItemOut, SavedPlanOut, StudyPlanOut, Subject } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { Dialog } from "./persona.tsx";
 
@@ -110,8 +110,12 @@ export function PlanSection(props: { subject: Subject }) {
   const [open, setOpen] = useState<null | "new" | "replan">(null);
   const [whole, setWhole] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [google, setGoogle] = useState<GoogleStatus | null>(null);
+  const [sent, setSent] = useState<GoogleSentResponse | null>(null);
   const load = useCallback(() => {
     api.studyPlan(s.id).then(setSaved, (e: unknown) => setError(errorText(e)));
+    api.google().then(setGoogle, () => undefined);
+    api.googleSent(s.id).then(setSent, () => undefined);
   }, [s.id]);
   useEffect(load, [load]);
   if (!s.topics.length) return null;
@@ -173,7 +177,8 @@ export function PlanSection(props: { subject: Subject }) {
           )}
         </>
       )}
-      <TopicNotes subject={s} />
+      {google?.configured && <GoogleRow subject={s} plan={plan} google={google} sent={sent} onChanged={load} />}
+      <TopicNotes subject={s} google={google?.connected ? sent : null} onSent={load} />
       {open && (
         <PlanDialog
           subject={s}
@@ -190,20 +195,148 @@ export function PlanSection(props: { subject: Subject }) {
 }
 
 /** Step 5: each learned topic's notes (its chats and revision cards) as a Markdown file to keep. */
-function TopicNotes(props: { subject: Subject }) {
+function TopicNotes(props: { subject: Subject; google: GoogleSentResponse | null; onSent: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const learned = props.subject.topics.filter((t) => t.status !== "not_started");
   if (!learned.length) return null;
   return (
     <div className="plan-notes">
       <h4>Notes to keep</h4>
-      <p className="t-sub">Each topic&apos;s chats, your notes and its revision cards, as a file you can read without the app (Markdown).</p>
+      <p className="t-sub">
+        Each topic&apos;s chats, your notes and its revision cards, as a file you can read without the app (Markdown)
+        {props.google ? ", or as a Google Doc in your Drive" : ""}.
+      </p>
       <ul>
-        {learned.map((t) => (
-          <li key={t.id}>
-            <a href={`/api/topics/${t.id}/notes.md`} download aria-label={`Download the notes of ${t.title}`}>{t.title}</a>
-          </li>
-        ))}
+        {learned.map((t) => {
+          const inDrive = props.google?.notes.find((n) => n.topicId === t.id);
+          return (
+            <li key={t.id} className="plan-note-row">
+              <a href={`/api/topics/${t.id}/notes.md`} download aria-label={`Download the notes of ${t.title}`}>{t.title}</a>
+              {props.google && (
+                <button
+                  type="button"
+                  className="plan-drive"
+                  disabled={busy !== null}
+                  aria-label={`${inDrive ? "Save again" : "Save"} the notes of ${t.title} to Google Drive`}
+                  onClick={async () => {
+                    setBusy(t.id);
+                    setError(null);
+                    try {
+                      await api.notesToDrive(t.id);
+                      props.onSent();
+                    } catch (e) {
+                      setError(errorText(e));
+                    } finally {
+                      setBusy(null);
+                    }
+                  }}
+                >
+                  {busy === t.id ? "Saving…" : inDrive ? "Save again to Drive" : "Save to Drive"}
+                </button>
+              )}
+              {inDrive?.link && <a className="plan-drive-link" href={inDrive.link} target="_blank" rel="noreferrer">Open in Drive</a>}
+            </li>
+          );
+        })}
       </ul>
+      {error && <p className="lib-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * Step 7: Google. Connect (Google's own sign-in page), then put the saved plan in Google Calendar after saying
+ * exactly what will be added; sending again warns that it adds a second copy.
+ */
+function GoogleRow(props: { subject: Subject; plan: SavedPlanOut | null; google: GoogleStatus; sent: GoogleSentResponse | null; onChanged: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const back = new URLSearchParams(window.location.search);
+  const [returned] = useState(() => (back.get("google") === "connected" ? "Google is connected." : back.get("google") === "failed" ? back.get("reason") ?? "Google sign-in failed." : null));
+  useEffect(() => {
+    if (back.has("google")) window.history.replaceState(null, "", window.location.pathname);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { plan, sent } = props;
+  const events = plan ? plan.plan.days.filter((d) => d.items.length).length + 1 : 0;
+  const sentThis = plan && sent?.plan && sent.plan.approvedAt === plan.approvedAt ? sent.plan : null;
+  const sentOld = plan && sent?.plan && sent.plan.approvedAt !== plan.approvedAt ? sent.plan : null;
+  return (
+    <div className="plan-google" aria-label="Google Calendar and Drive" role="group">
+      {returned && <p className={back.get("google") === "failed" ? "lib-error" : "plan-ok"} role="status">{returned}</p>}
+      {!props.google.connected ? (
+        <p className="plan-google-line">
+          <a className="plan-link" href="/api/google/connect">Connect Google Calendar and Drive</a>
+          <span className="t-sub"> Google asks you to allow study tree to add calendar events and to make files in your Drive (only the files it makes).</span>
+        </p>
+      ) : (
+        <>
+          {plan && !confirm && (
+            <p className="plan-google-line">
+              <button type="button" onClick={() => setConfirm(true)} disabled={busy}>
+                {sentThis ? "Put it in Google Calendar again" : "Put this plan in Google Calendar"}
+              </button>
+              {sentThis && (
+                <span className="t-sub">
+                  {" "}In your calendar since {dayName(sentThis.at.slice(0, 10))}{sentThis.link && <> (<a href={sentThis.link} target="_blank" rel="noreferrer">open</a>)</>}.
+                </span>
+              )}
+            </p>
+          )}
+          {plan && confirm && (
+            <div className="plan-confirm" role="group" aria-label="Add the plan to Google Calendar">
+              <p>
+                This adds {plural(events, "all-day event")} to your main Google Calendar, from {dayName(plan.plan.days.find((d) => d.items.length)?.date ?? plan.examDate)} to the exam on {dayName(plan.examDate)}: one for each study day, with what to study, and one for the exam. They show as free, with no reminders.
+                {sentThis ? " Your calendar already has this plan: this adds a second copy." : ""}
+                {sentOld ? " Your calendar still has the events of your previous plan; delete those in Google Calendar if you don't want them." : ""}
+              </p>
+              <button
+                type="button"
+                className="map-primary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  setSaid(null);
+                  try {
+                    const r = await api.planToCalendar(props.subject.id);
+                    if (r.error) setError(r.error);
+                    else setSaid(`Added ${plural(r.added, "event")} to your Google Calendar.`);
+                    setConfirm(false);
+                    props.onChanged();
+                  } catch (e) {
+                    setError(errorText(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? "Adding…" : `Yes, add ${plural(events, "event")}`}
+              </button>{" "}
+              <button type="button" onClick={() => setConfirm(false)} disabled={busy}>Cancel</button>
+            </div>
+          )}
+          {said && <p className="plan-ok" role="status">{said}</p>}
+          <button
+            type="button"
+            className="plan-link"
+            onClick={async () => {
+              setError(null);
+              try {
+                await api.disconnectGoogle();
+                props.onChanged();
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}
+          >
+            Disconnect Google
+          </button>
+        </>
+      )}
+      {error && <p className="lib-error" role="alert">{error}</p>}
     </div>
   );
 }

@@ -9837,3 +9837,52 @@ a.plan-link {
 .plan-notes a:hover {
   border-color: var(--teal);
 }
+
+.plan-google {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--teal-line);
+}
+
+.plan-google-line {
+  margin: 4px 0;
+  font: var(--size-m)/1.5 var(--font-ui);
+}
+
+.plan-confirm {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: var(--size-m)/1.5 var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-confirm p {
+  margin: 0 0 8px;
+}
+
+.plan-ok {
+  margin: 6px 0;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ok);
+}
+
+.plan-notes li.plan-note-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.library-page button.plan-drive {
+  padding: 1px 8px;
+  font-size: var(--size-s);
+}
+
+a.plan-drive-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-decoration: underline;
+}

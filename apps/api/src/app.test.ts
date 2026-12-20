@@ -212,7 +212,7 @@ describe("db and providers", () => {
   it("runs migrations once", async () => {
     await migrate(db);
     const res = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(res.rows[0]?.n).toBe(19); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings; 11: running notes; 12: web search switch; 13: subjects, books and pages; 14: syllabus topics and their pages; 15: chats linked to a subject and topic; 16: right check answers per topic; 17: page vectors for smarter search; 18: subject map ideas and links; 19: exam coach (taught date, plans, spend)
+    expect(res.rows[0]?.n).toBe(20); // 1: tables; 2: emoji, title source, pinned; 3: key points; 4: branch title source; 5: notes; 6: personas; 7: bring back, what Claude saw; 8: answer versions; 9: chat topics; 10: notes with headings; 11: running notes; 12: web search switch; 13: subjects, books and pages; 14: syllabus topics and their pages; 15: chats linked to a subject and topic; 16: right check answers per topic; 17: page vectors for smarter search; 18: subject map ideas and links; 19: exam coach (taught date, plans, spend); 20: what went to Google
   });
 
   it("titles long questions to 60 characters", () => {

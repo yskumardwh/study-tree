@@ -59,6 +59,7 @@ import { libraryRoutes } from "./library-routes.ts";
 import { myAnswerRoutes } from "./my-answer-routes.ts";
 import { mapRoutes } from "./map-routes.ts";
 import { coachRoutes } from "./coach-routes.ts";
+import { googleRoutes, type GoogleDeps } from "./google-routes.ts";
 import { traced } from "./tracing.ts";
 import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
 import { CHECKED_HOWS, runAnswerCheck } from "./answer-check.ts";
@@ -77,7 +78,7 @@ const HOW_LINES: Record<RedoHow, string> = {
 };
 const withHow = (question: string, how: RedoHow | undefined) => (how ? `${question}\n\n(${HOW_LINES[how]})` : question);
 
-export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups; library?: Library }): FastifyInstance {
+export function buildApp(deps: { provider: ChatProvider; store: Store; backups?: Backups; library?: Library; google?: GoogleDeps | null }): FastifyInstance {
   const { provider, store, backups, library } = deps;
   const app = Fastify({ logger: false });
 
@@ -898,6 +899,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   if (library) myAnswerRoutes(app, { store, library, provider });
   if (library) mapRoutes(app, { library, provider });
   if (library) coachRoutes(app, { library, provider, store });
+  if (library) googleRoutes(app, { db: library.database, library, store, google: deps.google ?? null });
 
   /**
    * Phase 1a slice 5 (16 Dec): the syllabus topic a thread's chat teaches moves forward (never back).

@@ -140,7 +140,8 @@ export function App() {
   const [branchW, setBranchW] = useState<number | null>(() => savedBranchWidth());
   const [sideW, setSideW] = useState(() => savedSideWidth());
   // Step 5 (F6): the revision page replaces the chat while it is open.
-  const [page, setPage] = useState<"chat" | "revision" | "topics" | "books">("chat");
+  // R6 step 7: back from Google's sign-in (?google=...), open My books, where the plan and its Google buttons are.
+  const [page, setPage] = useState<"chat" | "revision" | "topics" | "books">(() => (new URLSearchParams(window.location.search).has("google") ? "books" : "chat"));
   // Long chats 1a: bumped whenever what is unfolded changes (it is kept in localStorage per chat).
   const [foldVer, setFoldVer] = useState(0);
   // Long chats 1b: the question whose answer you are reading, once the question itself has scrolled away.
