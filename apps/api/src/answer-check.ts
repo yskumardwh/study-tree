@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { traced } from "./tracing.ts";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { AnswerCheck } from "@study-tree/contracts";
@@ -274,7 +275,13 @@ export const CHECKED_HOWS: readonly string[] = ["topic", "exam", "better"];
  * sentences. Never throws: a failed check comes back as "failed" with no marks, and the answer stays as it was.
  * Pages are cut to PAGE_CHARS, as Claude saw them.
  */
-export async function runAnswerCheck(provider: Pick<ChatProvider, "checkAnswer">, answer: string, pages: { label: string; text: string }[], weakMatch = false): Promise<AnswerCheck> {
+/** R1a: an "answer check" step in the trace, with the marks it gave. */
+export const runAnswerCheck = traced("answer check", runAnswerCheckNow, {
+  inputs: (_provider, answer, pages, weakMatch = false) => ({ answer, pages: pages.map((p) => p.label), weakMatch }),
+  outputs: (r) => ({ status: r.status, marks: r.marks, ...(r.status === "done" ? { verdicts: r.verdicts } : {}) }),
+});
+
+async function runAnswerCheckNow(provider: Pick<ChatProvider, "checkAnswer">, answer: string, pages: { label: string; text: string }[], weakMatch = false): Promise<AnswerCheck> {
   try {
     const sent = pages.map((p) => ({ label: p.label, text: p.text.slice(0, PAGE_CHARS).trim() }));
     const l1 = layer1({ answer, sent, weakMatch });

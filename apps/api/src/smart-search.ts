@@ -1,4 +1,5 @@
 import type { Db } from "./db.ts";
+import { traced } from "./tracing.ts";
 import { PAGE_CHARS } from "./book.ts";
 import { FakeEmbedder, FakeReranker, fuse, topK, VoyageEmbedder, VoyageReranker, type Embedder, type Reranker } from "./retrieval/vectors.ts";
 
@@ -163,7 +164,13 @@ export interface SmartResult {
  * Method E: word hits and meaning hits merged by rank, then reranked. Throws when the question can't be embedded in
  * time (the caller falls back to word search); a failed rerank keeps the merged order.
  */
-export async function smartRank(input: SmartInput): Promise<SmartResult> {
+/** R1a: a "smarter search" step in the trace (Voyage's embed and rerank inside it). */
+export const smartRank = traced("smarter search", smartRankNow, {
+  inputs: (input) => ({ question: input.question, wordHits: input.wordHits.length, vectors: input.vectors.length }),
+  outputs: (r) => ({ refs: r.refs, bestSimilarity: r.bestSimilarity, bestWords: r.bestWords, weak: r.weak, reranked: r.reranked }),
+});
+
+async function smartRankNow(input: SmartInput): Promise<SmartResult> {
   const signal = AbortSignal.timeout(input.timeoutMs ?? SMART_TIMEOUT_MS);
   const q = await input.tools.embedder.embed([input.question], "query", { signal, retries: 0 });
   const meaning = topK(q.vectors[0]!, input.vectors, SMART_FETCH);

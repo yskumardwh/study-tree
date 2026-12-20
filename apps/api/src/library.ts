@@ -13,6 +13,7 @@ import {
   loadPageVectors, prepareState, preparePages, setSmartSearch, smartRank, smartSearchOn,
   type MeaningTools, type PageRef, type PrepareState,
 } from "./smart-search.ts";
+import { traced } from "./tracing.ts";
 
 /** What found a question's pages: word search, or smarter search (Part B) with its weak-match signal. */
 export interface FoundPages {
@@ -152,7 +153,17 @@ export class Library {
    * The best pages for a question. With smarter search on and the subject's books prepared: method E (word and
    * meaning search merged, then reranked). Otherwise, or when Voyage fails or is slow: word search, as before.
    */
-  async findPages(subjectId: string, question: string, terms: string[] = [], limit = SEARCH_PAGES): Promise<FoundPages> {
+  /** R1a: a "find pages" step in the trace, with what found them and the pages' labels. */
+  readonly findPages = traced("find pages", this.findPagesNow.bind(this), {
+    runType: "retriever",
+    inputs: (_subjectId, question, terms = []) => ({ question, terms }),
+    outputs: (r) => ({
+      search: r.search, weak: r.weak, fallback: r.fallback ?? null,
+      documents: r.pages.map((p) => ({ page_content: p.text.slice(0, 300), metadata: { label: p.label } })),
+    }),
+  });
+
+  private async findPagesNow(subjectId: string, question: string, terms: string[] = [], limit = SEARCH_PAGES): Promise<FoundPages> {
     const words = async (fallback?: string): Promise<FoundPages> => ({
       pages: await this.searchPages(subjectId, question, terms, limit),
       search: "words",

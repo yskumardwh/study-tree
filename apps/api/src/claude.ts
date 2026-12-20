@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { tracedClient } from "./tracing.ts";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import {
@@ -46,7 +47,8 @@ export class ClaudeProvider implements ChatProvider {
   private readonly effort: Effort;
   /** Phase 1a (16 Dec): the cheaper model for simple jobs (Haiku). */
   readonly fastModel: string;
-  private readonly client = new Anthropic();
+  /** R1a: traced in LangSmith when tracing is on (tracing.ts); the plain client otherwise. */
+  private readonly client = tracedClient(new Anthropic());
 
   constructor(opts: { model: string; effort: Effort; fastModel?: string }) {
     this.model = opts.model;

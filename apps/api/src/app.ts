@@ -56,6 +56,7 @@ import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 import type { FoundPages, Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
+import { traced } from "./tracing.ts";
 import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
 import { CHECKED_HOWS, runAnswerCheck } from "./answer-check.ts";
 
@@ -590,7 +591,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
    * The question is saved first, so it survives a dropped connection; the answer is saved when it ends,
    * marked "interrupted" if the stream stopped early.
    */
-  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/messages", async (req, reply) => {
+  // R1a (19 Dec): one LangSmith trace per answer when tracing is on; its steps (search, Claude, the check) nest inside.
+  app.post<{ Params: { threadId: string } }>("/api/threads/:threadId/messages", async (req, reply) => traced("answer", async () => {
     const parsed = SendMessageBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "Message must be 1 to 20,000 characters." });
     const thread = await store.getThread(req.params.threadId);
@@ -866,7 +868,10 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     } finally {
       res.end();
     }
-  });
+  }, {
+    inputs: () => ({ threadId: req.params.threadId, question: (req.body as { content?: unknown } | null)?.content ?? null }),
+    outputs: () => ({}),
+  })());
 
   // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
   if (library) void app.register(libraryRoutes, { library, provider });
