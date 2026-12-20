@@ -30,6 +30,8 @@ describe("R3 LangChain adapters", () => {
       const hit = await new FileCache(file).lookup("prompt", "model");
       expect(hit?.[0]?.text).toBe("three rewrites");
       expect(await new FileCache(file).lookup("prompt", "other model")).toBeNull();
+      await new FileCache(file).update("empty", "model", [{ text: "  " }]);
+      expect(await new FileCache(file).lookup("empty", "model")).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

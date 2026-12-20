@@ -14,6 +14,7 @@ import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import type { ChatResult, Generation } from "@langchain/core/outputs";
 import type { BaseRetriever } from "@langchain/core/retrievers";
 import { BaseDocumentCompressor } from "@langchain/core/retrievers/document_compressors";
+import { PromptTemplate } from "@langchain/core/prompts";
 import { PAGE_CHARS } from "../src/book.ts";
 import type { Embedder, Reranker } from "../src/retrieval/vectors.ts";
 import { RETRIEVAL_DIR, type Question } from "../src/retrieval/common.ts";
@@ -77,7 +78,9 @@ export class FileCache extends BaseCache {
     return text === undefined ? null : [{ text, message: new AIMessage(text) } as Generation];
   }
   async update(prompt: string, llmKey: string, value: Generation[]): Promise<void> {
-    this.saved[this.key(prompt, llmKey)] = value[0]?.text ?? "";
+    // An empty reply is never saved: it would be read back as a real one on every rerun.
+    if (!value[0]?.text?.trim()) return;
+    this.saved[this.key(prompt, llmKey)] = value[0].text;
     writeFileSync(this.file, JSON.stringify(this.saved, null, 1));
   }
 }
@@ -85,7 +88,9 @@ export class FileCache extends BaseCache {
 /** Haiku through LangChain: answers from the cache; a real call only when paid, and its cost goes in the spend log. */
 class PaidHaiku extends ChatAnthropic {
   constructor(private readonly paid: boolean) {
-    super({ model: "claude-haiku-5-5", maxTokens: 800, cache: new FileCache(`${RETRIEVAL_DIR}/evals/lc-haiku-cache.json`) });
+    // Thinking off on purpose: LangChain sends no thinking setting unless one is given, Haiku 5.5 then thinks by
+    // default, and on long questions its thinking used all 800 tokens and the reply text came back empty (36 of 57).
+    super({ model: "claude-haiku-5-5", maxTokens: 800, thinking: { type: "disabled" }, cache: new FileCache(`${RETRIEVAL_DIR}/evals/lc-haiku-cache.json`) });
   }
   override async _generate(messages: BaseMessage[], options: this["ParsedCallOptions"], runManager?: CallbackManagerForLLMRun): Promise<ChatResult> {
     if (!this.paid) throw new NotCached("A Haiku rewrite");
@@ -120,6 +125,11 @@ export function langchainLab(bench: Bench, paid: boolean) {
     return built.get(book)!;
   };
   const haiku = new PaidHaiku(paid);
+  // HyDE with no prompt sends the bare question, so the model answers it rather than writing a page: the method's idea
+  // only happens with a prompt like this one.
+  const hydePrompt = PromptTemplate.fromTemplate(
+    "Write a short textbook passage, about 120 words, that answers this question, in the style of a physiology or biology textbook. Only the passage.\n\nQuestion: {question}\n\nPassage:",
+  );
   const rerank = (base: BaseRetriever, pool = RERANK_POOL) =>
     new ContextualCompressionRetriever({ baseCompressor: new VoyageRerankCompressor(reranker, pool), baseRetriever: base });
 
@@ -134,8 +144,8 @@ export function langchainLab(bench: Bench, paid: boolean) {
       "lc-multiquery": () => MultiQueryRetriever.fromLLM({ llm: haiku, retriever: store.asRetriever(10) }),
       // MultiQuery's union of three lists has no order of its own, so the reranker reads all of it (up to 30).
       "lc-multiquery-rerank": () => rerank(MultiQueryRetriever.fromLLM({ llm: haiku, retriever: store.asRetriever(10) }), 30),
-      "lc-hyde": () => new HydeRetriever({ vectorStore: store, llm: haiku, k: 10 }),
-      "lc-hyde-rerank": () => rerank(new HydeRetriever({ vectorStore: store, llm: haiku, k: RERANK_POOL })),
+      "lc-hyde": () => new HydeRetriever({ vectorStore: store, llm: haiku, k: 10, promptTemplate: hydePrompt }),
+      "lc-hyde-rerank": () => rerank(new HydeRetriever({ vectorStore: store, llm: haiku, k: RERANK_POOL, promptTemplate: hydePrompt })),
     }[method]();
     const started = performance.now();
     const docs = await retriever.invoke(q.q);
