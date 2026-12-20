@@ -34,7 +34,7 @@ const pfBin = (JSON.parse(readFileSync(`${PF_DIR}package.json`, "utf8")) as { bi
 const bin = PF_DIR + (typeof pfBin === "string" ? pfBin : (pfBin.promptfoo ?? Object.values(pfBin)[0]!));
 
 /** Rough cost of one unsaved step: a rerank reads about 20 pages (≈ 20,000 tokens); a Haiku check about 6,000 in, 600 out. */
-const ESTIMATE = { rerank: 20_000 * (0.02 / 1e6), check: 6_000 * (0.1 / 1e6) + 600 * (0.5 / 1e6), judge: 12_000 * (0.1 / 1e6) + 900 * (0.5 / 1e6), myAnswer: 25_000 * (0.1 / 1e6) + 3_000 * (0.5 / 1e6), writeAnswers: 0.035 };
+const ESTIMATE = { rerank: 20_000 * (0.02 / 1e6), check: 6_000 * (0.1 / 1e6) + 600 * (0.5 / 1e6), judge: 12_000 * (0.1 / 1e6) + 900 * (0.5 / 1e6), myAnswer: 40_000 * (0.1 / 1e6) + 3_000 * (0.5 / 1e6), writeAnswers: 0.035 };
 
 interface Row { description: string; provider: string; pass: boolean; error: string | null; scores: Record<string, number> }
 interface Summary { date: string; totals: Record<string, Record<string, { sum: number; n: number }>>; cases: Record<string, boolean> }

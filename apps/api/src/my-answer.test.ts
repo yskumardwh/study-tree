@@ -68,7 +68,9 @@ describe("R2 Check my answer", () => {
     const { threadId, conversationId } = await topicChat();
     await app.inject({ method: "PUT", url: "/api/check-my-answer", payload: { on: true } });
     const { events } = await check(threadId, { question: "The conduction system", answer: ANSWER });
-    expect(events.map((e) => e.type)).toEqual(["user", "step", "step", "step", "step", "step", "done"]);
+    expect(events[0]!.type).toBe("user");
+    expect(events.at(-1)!.type).toBe("done");
+    expect(events.slice(1, -1).every((e) => e.type === "step")).toBe(true);
     const user = events[0]!;
     expect(user.type === "user" && user.message.content).toBe(`Check my answer: The conduction system\n\n${ANSWER}`);
     const steps = events.filter((e) => e.type === "step").map((e) => (e.type === "step" ? e.text : ""));

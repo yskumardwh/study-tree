@@ -49,12 +49,14 @@ describe("R2 check my answer: the graph", () => {
     expect(seen.steps).toContain("Finding your points in the book… 3 of 3");
   });
 
-  it("finds pages for the claims in parallel, then checks them in one call when the pages fit", async () => {
+  it("finds pages for the claims in parallel, then checks them in groups of 3, counting as each group finishes", async () => {
     const { d, seen } = deps();
     await checkMyAnswer(d, { question: "q", answer: "One fact (p1). Two fact (p2). Three fact (p3). Four fact (p4).", exam: UNI });
     expect(seen.finds).toBe(4);
     expect(seen.most).toBeGreaterThan(1);
-    expect(seen.checks).toBe(1);
+    expect(seen.checks).toBe(2);
+    expect(seen.steps).toContain("Checking your points against the pages… 0 of 4");
+    expect(seen.steps).toContain("Checking your points against the pages… 4 of 4");
   });
 
   it("an answer with no facts in it: no search, no check", async () => {
@@ -105,12 +107,14 @@ describe("R2 check my answer: small pieces", () => {
     expect(limitWords(Array(MAX_ANSWER_WORDS + 10).fill("w").join(" ")).split(" ")).toHaveLength(MAX_ANSWER_WORDS + 1);
   });
 
-  it("groups claims so one check call reads at most 12 pages, keeping shared pages together", () => {
+  it("groups claims: at most 3 a call and 12 pages a call; a claim with no pages isn't sent", () => {
     const claims = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, pages: [page(i * 2 + 1), page(i * 2 + 2)] }));
     claims.push({ n: 11, pages: [page(1), page(2)] }, { n: 12, pages: [] });
     const groups = groupForCheck(claims);
-    expect(groups.every((g) => g.pages.length <= PAGES_PER_CALL)).toBe(true);
+    expect(groups.every((g) => g.pages.length <= PAGES_PER_CALL && g.claims.length <= 3)).toBe(true);
     expect(groups.flatMap((g) => g.claims).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(groups[0]!.claims).toContain(11);
+    expect(groups).toHaveLength(4);
+    // With room for more claims, pages stay the limit: 7 claims of 2 pages each fit 6 to a call.
+    expect(groupForCheck(claims.slice(0, 7), 25).map((g) => g.claims.length)).toEqual([6, 1]);
   });
 });

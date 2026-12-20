@@ -22,7 +22,12 @@ import { traced } from "./tracing.ts";
  * triggered by"), so the check passed it. The split now keeps the student's meaning, mistakes included, and the
  * check sees the student's own words next to each claim.
  */
-export const MY_ANSWER_VERSION = "v2";
+export const MY_ANSWER_VERSION = "v3";
+/**
+ * v3 (19 Dec): speed. Traces showed one check call for all claims took 8–12 s of a 14–18 s check, as Haiku wrote a
+ * reason for every claim in turn. Claims are now checked in small groups, all at once.
+ */
+export const CLAIMS_PER_CALL = 3;
 /** Limits from the proposal: claims checked, words read, time. */
 export const MAX_CLAIMS = 25;
 export const MAX_ANSWER_WORDS = 800;
@@ -164,12 +169,12 @@ export function realQuote(answer: string, quote: string): string {
  * Groups claims so one check call reads at most PAGES_PER_CALL pages. Claims sharing pages go together.
  * Each group: its claims (by n) and the pages they need.
  */
-export function groupForCheck(claims: { n: number; pages: FoundPage[] }[]): { claims: number[]; pages: FoundPage[] }[] {
+export function groupForCheck(claims: { n: number; pages: FoundPage[] }[], perCall = CLAIMS_PER_CALL): { claims: number[]; pages: FoundPage[] }[] {
   const groups: { claims: number[]; pages: FoundPage[] }[] = [];
   for (const c of claims) {
     if (!c.pages.length) continue;
     const key = (p: FoundPage) => `${p.materialId}:${p.pdfPage}`;
-    const fits = groups.find((g) => new Set([...g.pages, ...c.pages].map(key)).size <= PAGES_PER_CALL);
+    const fits = groups.find((g) => g.claims.length < perCall && new Set([...g.pages, ...c.pages].map(key)).size <= PAGES_PER_CALL);
     const group = fits ?? (groups.push({ claims: [], pages: [] }), groups[groups.length - 1]!);
     group.claims.push(c.n);
     for (const p of c.pages) if (!group.pages.some((g) => key(g) === key(p))) group.pages.push(p);
@@ -254,8 +259,16 @@ export function buildMyAnswerGraph(deps: MyAnswerDeps) {
   const check = async (s: S): Promise<Partial<S>> => {
     const byN = new Map(s.claims.map((c) => [c.n, { ...c, pages: s.found.find((f) => f.n === c.n)?.pages ?? [] }]));
     const groups = groupForCheck([...byN.values()]);
-    deps.onStep?.("Checking each point against the pages");
-    const results = await Promise.all(groups.map((g) => deps.model.checkClaims({ content: checkContent(g, byN) })));
+    // All groups at once; the screen counts the points as their group finishes.
+    const total = groups.reduce((n, g) => n + g.claims.length, 0);
+    let checkedSoFar = 0;
+    deps.onStep?.(`Checking your points against the pages… 0 of ${total}`);
+    const results = await Promise.all(groups.map(async (g) => {
+      const r = await deps.model.checkClaims({ content: checkContent(g, byN) });
+      checkedSoFar += g.claims.length;
+      deps.onStep?.(`Checking your points against the pages… ${checkedSoFar} of ${total}`);
+      return r;
+    }));
     let usage = NO_USAGE;
     const verdicts = new Map<number, z.infer<typeof ClaimCheckSchema>["checks"][number]>();
     for (const r of results) {
