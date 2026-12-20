@@ -110,6 +110,9 @@ test("Plan my study: switched on, the coach's plan, a change, approved, today's 
   await expect(section).toContainText("40 minutes a day, not on Sun.");
   await expect(section.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(section.locator(".plan-now")).toContainText("Learn Heart anatomy");
+  await expect(section.getByRole("link", { name: "Download for your calendar (.ics)" })).toHaveAttribute("href", /^\/api\/subjects\/[^/]+\/plan\.ics$/);
+  // No topic learned yet, so no notes to keep (the notes file itself is tested on the server).
+  await expect(section.getByRole("heading", { name: "Notes to keep" })).toHaveCount(0);
   await section.getByRole("button", { name: "See the whole plan (4 days)" }).click();
   await expect(section.locator(".plan-day.plan-today")).toContainText("Today");
   await expect(section).toContainText("Changed: fewer topics on Monday");

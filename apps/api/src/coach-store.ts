@@ -41,7 +41,11 @@ export class CoachStore {
   }
 
   async subjectExists(subjectId: string): Promise<boolean> {
-    return (await this.db.query("SELECT 1 FROM subjects WHERE id = $1", [subjectId])).rows.length > 0;
+    return (await this.subjectName(subjectId)) !== null;
+  }
+
+  async subjectName(subjectId: string): Promise<string | null> {
+    return (await this.db.query<{ name: string }>("SELECT name FROM subjects WHERE id = $1", [subjectId])).rows[0]?.name ?? null;
   }
 
   /** The subject's topics in syllabus order, with status, learned date and why each is weak. */

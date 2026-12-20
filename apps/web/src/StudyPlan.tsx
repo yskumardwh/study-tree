@@ -158,9 +158,12 @@ export function PlanSection(props: { subject: Subject }) {
               )}
             </div>
           )}
-          <button type="button" className="plan-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-            {whole ? "Hide the whole plan" : `See the whole plan (${plural(plan.plan.days.length, "day")})`}
-          </button>
+          <div className="plan-links">
+            <button type="button" className="plan-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+              {whole ? "Hide the whole plan" : `See the whole plan (${plural(plan.plan.days.length, "day")})`}
+            </button>
+            <a className="plan-link" href={`/api/subjects/${s.id}/plan.ics`} download>Download for your calendar (.ics)</a>
+          </div>
           {whole && (
             <>
               <p className="plan-said">{plan.summary}</p>
@@ -170,6 +173,7 @@ export function PlanSection(props: { subject: Subject }) {
           )}
         </>
       )}
+      <TopicNotes subject={s} />
       {open && (
         <PlanDialog
           subject={s}
@@ -182,6 +186,25 @@ export function PlanSection(props: { subject: Subject }) {
         />
       )}
     </section>
+  );
+}
+
+/** Step 5: each learned topic's notes (its chats and revision cards) as a Markdown file to keep. */
+function TopicNotes(props: { subject: Subject }) {
+  const learned = props.subject.topics.filter((t) => t.status !== "not_started");
+  if (!learned.length) return null;
+  return (
+    <div className="plan-notes">
+      <h4>Notes to keep</h4>
+      <p className="t-sub">Each topic&apos;s chats, your notes and its revision cards, as a file you can read without the app (Markdown).</p>
+      <ul>
+        {learned.map((t) => (
+          <li key={t.id}>
+            <a href={`/api/topics/${t.id}/notes.md`} download aria-label={`Download the notes of ${t.title}`}>{t.title}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

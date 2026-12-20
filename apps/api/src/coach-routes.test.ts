@@ -84,4 +84,43 @@ describe("R6 Plan my study", () => {
     const got = SavedPlanResponse.parse((await app.inject({ method: "GET", url: "/api/subjects/s1/plan" })).json());
     expect(got.plan!.missed).toEqual([{ id: "b", title: "Cardiac cycle", date: day(-1) }]);
   });
+
+  it("downloads the saved plan as a calendar file", async () => {
+    expect((await app.inject({ method: "GET", url: "/api/subjects/s1/plan.ics" })).statusCode).toBe(404);
+    await app.inject({ method: "PUT", url: "/api/coach", payload: { on: true } });
+    const t = CoachTurnOut.parse((await ask({ examDate: day(5), minutesPerDay: 60, daysOff: [] })).json());
+    await app.inject({ method: "POST", url: `/api/coach/runs/${t.runId}`, payload: { approve: true } });
+    const res = await app.inject({ method: "GET", url: "/api/subjects/s1/plan.ics" });
+    expect(res.headers["content-type"]).toBe("text/calendar; charset=utf-8");
+    expect(res.headers["content-disposition"]).toContain('filename="Study plan - Physiology.ics"');
+    expect(res.body).toContain(`DTSTART;VALUE=DATE:${day(0).replace(/-/g, "")}`);
+    expect(res.body).toContain("SUMMARY:Exam: Physiology");
+  });
+
+  it("downloads a topic's notes: its chats with the student's notes, then its revision cards", async () => {
+    await db.exec(`
+      INSERT INTO conversations (id, title, subject_id, topic_id) VALUES ('cv', 'Teach me: Heart anatomy', 's1', 'a');
+      INSERT INTO threads (id, conversation_id, kind, title) VALUES ('th', 'cv', 'main', 'Teach me: Heart anatomy');
+      INSERT INTO messages (id, thread_id, role, content, status, created_at) VALUES
+        ('q', 'th', 'user', 'Teach me Heart anatomy', 'complete', '2026-12-20T10:00:00Z'),
+        ('m', 'th', 'assistant', 'The heart has four chambers.\n\n## Chambers\n\nTwo atria.\n\n~~~\n# not a heading\n~~~', 'complete', '2026-12-20T10:00:01Z');
+      INSERT INTO notes (id, conversation_id, message_id, start_at, end_at, quote, body) VALUES ('n', 'cv', 'm', 0, 9, 'four chambers', 'Two atria, two ventricles.');
+      INSERT INTO map_ideas (id, topic_id, position, name, meaning) VALUES ('i1', 'a', 0, 'Atria', 'Upper chambers'), ('i2', 'a', 1, 'Ventricles', 'Lower chambers');
+      INSERT INTO map_links (id, topic_id, from_idea, to_idea, type, made_by, verdict, page_label) VALUES ('l', 'a', 'i1', 'i2', 'leads to', 'you', 'supported', 'Heart PDF p. 3');
+    `);
+    const res = await app.inject({ method: "GET", url: "/api/topics/a/notes.md" });
+    expect(res.headers["content-type"]).toBe("text/markdown; charset=utf-8");
+    expect(res.headers["content-disposition"]).toContain('filename="Physiology - Heart anatomy.md"');
+    const md = res.body;
+    expect(md.startsWith("# Heart anatomy\n")).toBe(true);
+    expect(md).toContain("## Teach me: Heart anatomy");
+    expect(md).toContain("### 1. Teach me Heart anatomy");
+    expect(md).toContain("The heart has four chambers.");
+    expect(md).toContain("\n#### Chambers\n"); // the answer's heading, below its question's (###)
+    expect(md).toContain("\n# not a heading\n"); // code untouched
+    expect(md).toContain("**Your note** on “four chambers”: Two atria, two ventricles.");
+    expect(md).toContain("## Revision cards");
+    expect(md.indexOf("## Revision cards")).toBeGreaterThan(md.indexOf("four chambers."));
+    expect((await app.inject({ method: "GET", url: "/api/topics/b/notes.md" })).body).toContain("No chats on this topic yet.");
+  });
 });

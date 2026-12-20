@@ -9788,3 +9788,52 @@ ol.book-cited li::marker,
   color: var(--hint);
   font-style: italic;
 }
+
+.plan-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: baseline;
+}
+
+a.plan-link {
+  margin-top: 8px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--teal);
+}
+
+.plan-notes {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--teal-line);
+}
+
+.plan-notes h4 {
+  margin: 0;
+  font: 700 var(--size-m) var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-notes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-notes a {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  font: 600 var(--size-s)/1.6 var(--font-ui);
+  color: var(--teal);
+  text-decoration: none;
+}
+
+.plan-notes a:hover {
+  border-color: var(--teal);
+}

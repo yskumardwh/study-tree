@@ -897,7 +897,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
   // R2 (19 Dec): Check my answer, in book chats.
   if (library) myAnswerRoutes(app, { store, library, provider });
   if (library) mapRoutes(app, { library, provider });
-  if (library) coachRoutes(app, { library, provider });
+  if (library) coachRoutes(app, { library, provider, store });
 
   /**
    * Phase 1a slice 5 (16 Dec): the syllabus topic a thread's chat teaches moves forward (never back).
