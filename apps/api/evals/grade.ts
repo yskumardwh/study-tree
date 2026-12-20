@@ -53,3 +53,30 @@ export function checkGrade(output: string): Grade {
     namedScores: { [`caught: ${r.kind}`]: caught ? 1 : 0, [`Haiku no: ${r.kind}`]: v === "no" ? 1 : 0 },
   };
 }
+
+const LEVEL: Record<string, number> = { yes: 1, mostly: 0.5, no: 0, none: 1, "a little": 0.5, "a lot": 0 };
+const JUDGED = ["correct", "clear", "outside"] as const;
+
+/**
+ * Teaching: passes when the free rules find nothing. The judge's answers become scores (yes 1, mostly 0.5, no 0).
+ * With a person's marks, each question scores agreement, and "judge agrees on all 3" is the calibration score:
+ * the judge is trusted when it reaches 8 of 10.
+ */
+export function teachingGrade(output: string, context: Ctx): Grade {
+  const r = JSON.parse(output) as { rules: { cited: number; issues: { rule: string; detail: string }[] }; judge: Record<string, string> };
+  const scores: Record<string, number> = { "rules: clean": r.rules.issues.length ? 0 : 1 };
+  for (const q of JUDGED) scores[`judge: ${q}`] = LEVEL[r.judge[q]!] ?? 0;
+  const why = [`${r.rules.issues.length} rule issues`, ...JUDGED.map((q) => `judge ${q}: ${r.judge[q]}`)];
+  if (context.vars.marks) {
+    const m = JSON.parse(context.vars.marks) as Record<string, string | null>;
+    let all = 1;
+    for (const q of JUDGED) {
+      const agree = m[q] !== null && m[q] === r.judge[q] ? 1 : 0;
+      scores[`agrees with person: ${q}`] = agree;
+      if (!agree) all = 0;
+      if (!agree) why.push(`person said ${q}: ${m[q]}`);
+    }
+    scores["agrees with person: all 3"] = all;
+  }
+  return { pass: r.rules.issues.length === 0, score: (scores["judge: correct"]! + scores["judge: clear"]! + scores["judge: outside"]!) / 3, reason: why.join("; "), namedScores: scores };
+}

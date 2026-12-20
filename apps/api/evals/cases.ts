@@ -1,5 +1,6 @@
 import { mutate } from "../src/answer-check.ts";
 import { openBench } from "../src/retrieval/bench.ts";
+import { readLessons, readMarks } from "./judge.ts";
 
 /** R1c: the test cases, made from the test set and the saved answers (free: nothing is bought here). */
 
@@ -21,4 +22,13 @@ export function answerCheckCases() {
     }
   }
   return cases;
+}
+
+/** The marked lessons (lessons-v1.json, from make-marking-sheet.ts), each with a person's marks when there are any. */
+export function teachingCases() {
+  const marks = readMarks();
+  return readLessons().map((l) => ({
+    description: `${l.id} ${l.title}`,
+    vars: { lid: l.id, marks: marks?.[l.id] ? JSON.stringify(marks[l.id]) : "" },
+  }));
 }

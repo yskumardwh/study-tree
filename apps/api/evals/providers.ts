@@ -1,4 +1,5 @@
 import { layer1, mutate } from "../src/answer-check.ts";
+import { judge, lessonRules, readLessons } from "./judge.ts";
 import { NotCached, openBench, type Bench, type Method } from "../src/retrieval/bench.ts";
 
 /**
@@ -33,6 +34,22 @@ export class SearchProvider {
       const q = b.questions.find((x) => x.id === context.vars.qid)!;
       const method = this.options.config?.method ?? "words";
       return { method, ...(await b.find(q, method)) };
+    });
+  }
+}
+
+/** Teaching suite: one lesson, the free rules on it, and the Haiku judge's three answers. */
+export class TeachingProvider {
+  constructor(private readonly options: { id?: string } = {}) {}
+  id(): string {
+    return this.options.id ?? "study-tree-teaching";
+  }
+  async callApi(_prompt: string, context: Context): Promise<Result> {
+    return safely(async () => {
+      const lesson = readLessons().find((l) => l.id === context.vars.lid)!;
+      const rules = lessonRules(lesson);
+      const verdict = await judge(lesson, process.env.EVAL_PAID === "yes");
+      return { rules, judge: verdict };
     });
   }
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { CHECK_VERSION, layer2, type Layer2Result, type Sentence, type SentPage } from "../answer-check.ts";
 import { PAGE_CHARS, SEARCH_PAGES, SEARCH_SHARE, pageLabel } from "../book.ts";
@@ -25,6 +25,16 @@ export class NotCached extends Error {
 }
 
 const EVAL_DIR = `${RETRIEVAL_DIR}/evals`;
+
+/** List prices (19 Dec 2026): voyage-4 $0.06 and rerank-2.5-lite $0.02 per million tokens; Haiku 5.5 $0.10 in, $0.50 out. */
+export const PRICES = { embed: 0.06 / 1e6, rerank: 0.02 / 1e6, haikuIn: 0.1 / 1e6, haikuOut: 0.5 / 1e6 };
+
+/** Every paid step adds a line here, so `pnpm eval` can show what a run cost (its providers run in another process). */
+export const SPEND_LOG = `${EVAL_DIR}/spend.jsonl`;
+export function logSpend(what: string, usd: number): void {
+  mkdirSync(EVAL_DIR, { recursive: true });
+  appendFileSync(SPEND_LOG, `${JSON.stringify({ at: Date.now(), what, usd })}\n`);
+}
 const sha = (...parts: string[]): string => {
   const h = createHash("sha1");
   for (const p of parts) h.update(p).update("\u0000");
@@ -103,6 +113,7 @@ export function openBench(opts: { paid: boolean }): Bench {
         voyage ??= new VoyageEmbedder();
         const r = await voyage.embed([t], kind, callOpts);
         voyageTokens += r.tokens;
+        logSpend("question vector", r.tokens * PRICES.embed);
         qv.refs.push(id);
         qv.vectors.push(r.vectors[0]!);
         saveVectors("questions-v1", qv);
@@ -125,6 +136,7 @@ export function openBench(opts: { paid: boolean }): Bench {
       voyageRerank ??= new VoyageReranker();
       const r = await voyageRerank.rerank(query, documents);
       voyageTokens += r.tokens;
+      logSpend("rerank", r.tokens * PRICES.rerank);
       reranks[k] = r.order;
       writeFileSync(RERANK_FILE, JSON.stringify(reranks));
       return r;
@@ -170,7 +182,9 @@ export function openBench(opts: { paid: boolean }): Bench {
     if (!opts.paid) throw new NotCached("A Haiku check");
     client ??= new Anthropic();
     const r = await layer2(client, sentences, sent);
-    claudeUsd += (r.inputTokens * 0.1 + r.outputTokens * 0.5) / 1e6;
+    const usd = r.inputTokens * PRICES.haikuIn + r.outputTokens * PRICES.haikuOut;
+    claudeUsd += usd;
+    logSpend("Haiku check", usd);
     checks[k] = r;
     writeFileSync(CHECKS_FILE, JSON.stringify(checks));
     return r;

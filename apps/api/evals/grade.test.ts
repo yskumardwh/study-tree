@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkGrade, searchGrade } from "./grade.ts";
+import { checkGrade, searchGrade, teachingGrade } from "./grade.ts";
 
 /** R1c: the free graders, so a mistake in grading can't quietly change the eval's numbers. */
 describe("eval grading", () => {
@@ -27,5 +27,15 @@ describe("eval grading", () => {
     const real = checkGrade(JSON.stringify({ kind: "real", cited: 4, rules: [], verdicts: [{ n: 1, verdict: "yes" }, { n: 2, verdict: "yes" }, { n: 3, verdict: "partly" }, { n: 4, verdict: "yes" }], target: null }));
     expect(real).toMatchObject({ pass: true, score: 0.75 });
     expect(checkGrade(JSON.stringify({ kind: "real", cited: 1, rules: [], verdicts: [{ n: 1, verdict: "no", reason: "x" }], target: null })).pass).toBe(false);
+  });
+  it("teaching: judge answers become scores; with a person's marks, agreement is scored per question and for all 3", () => {
+    const out = JSON.stringify({ rules: { cited: 9, issues: [] }, judge: { correct: "yes", clear: "mostly", outside: "none" } });
+    expect(teachingGrade(out, { vars: { marks: "" } }).namedScores).toEqual({ "rules: clean": 1, "judge: correct": 1, "judge: clear": 0.5, "judge: outside": 1 });
+    const agreeing = teachingGrade(out, { vars: { marks: JSON.stringify({ correct: "yes", clear: "mostly", outside: "none", note: "" }) } });
+    expect(agreeing.namedScores?.["agrees with person: all 3"]).toBe(1);
+    const differing = teachingGrade(out, { vars: { marks: JSON.stringify({ correct: "yes", clear: "yes", outside: "none", note: "" }) } });
+    expect(differing.namedScores).toMatchObject({ "agrees with person: clear": 0, "agrees with person: correct": 1, "agrees with person: all 3": 0 });
+    expect(differing.reason).toContain("person said clear: yes");
+    expect(teachingGrade(JSON.stringify({ rules: { cited: 9, issues: [{ rule: "r", detail: "d" }] }, judge: { correct: "no", clear: "no", outside: "a lot" } }), { vars: { marks: "" } }).pass).toBe(false);
   });
 });

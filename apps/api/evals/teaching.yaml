@@ -1,0 +1,13 @@
+# R1c: teaching suite. The marked lessons: the free rules, and the Haiku judge's three answers (correct, clear, outside).
+# With a person's marks (marks-v1.json in data/retrieval-set/evals), it also scores how often the judge agrees.
+# Run with: pnpm eval teaching   (free if every verdict is saved; --yes buys what isn't)
+description: study tree teaching
+prompts: ["{{lid}}"]
+providers:
+  - id: file://teaching-provider.ts
+    label: lessons
+tests: file://cases.ts:teachingCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:teachingGrade
