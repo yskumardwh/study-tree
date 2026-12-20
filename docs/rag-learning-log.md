@@ -230,3 +230,31 @@ Method E (word search with Haiku's terms + voyage-4 meaning search, merged by ra
 **R1b + R1c, the first real traces (19 Dec).** Six real follow-ups with smarter search on: the search took about 0.5 s each (1.7 s the first time, loading 1,081 page vectors), well inside its 1 s target. But Haiku's textbook-terms call before every search took 1.4 to 3.4 s, the biggest wait before the first words. The search suite then scored smarter search without the terms: first 44, top 3 53, sent 54 of 57 (with terms: 44, 53, 55). **Decision (founder, 19 Dec): with smarter search on, no terms call.** Word search keeps them, and a fallback to words asks for them then.
 - **Lesson:** traces showed where the time went; the eval showed what removing it would cost. Neither alone would have been enough.
 - **Also found by the eval:** the 4,000-character page cut hid the end of 13% of pages from Claude and the reranker (the dicrotic notch at character 4,168). Raised to 6,000: smarter search in the app now matches the bench (44, 53, 55).
+
+## R2: Check my answer (19 Dec 2026)
+
+A student's exam answer is split into claims, each claim is found in their books and marked supported / not in your
+book / contradicts, and the answer's shape gets short feedback. Built as a LangGraph.js graph (1.8.1):
+split → find (one task per claim, in parallel, with `Send`) and shape feedback at the same time → check → combine.
+Proposal: C:\dev\proposals\2026-12-19-study-tree-r2-check-my-answer.md.
+
+**Eval 1, planted mistakes** (6 anatomy topics; Sonnet wrote a correct answer per topic and five copies with one
+planted mistake each; `pnpm eval check-my-answer`):
+
+| | target | v1 | v2 |
+|---|---|---|---|
+| planted mistakes caught | ≥ 80% | 28/30 | **30/30** |
+| right colour (red for wrong, grey for outside) | | 28/30 | **30/30** |
+| correct claims marked red | ≤ 1 in 20 | 0/73 | **1/79** |
+
+- **v1's two misses were the split's fault, not the check's.** Restating "remodeling leads to injury, exercise…" in
+  plain words, Haiku wrote "is triggered by", which is the book's version, so the check passed a claim the student
+  never made. v2 tells the split never to correct the student, and shows the check the student's own words.
+- **v2's one red on a correct answer** is a fine point: the answer said potassium channels open "then" (after the
+  sodium gate closes); the page says "just as". The checker quoted the page. Fair, if strict.
+- **Cost** about $0.003 a check. **Time** about 16 s (median): slower than the 5–10 s the proposal guessed; most of it
+  is the check step reading up to 12 pages and reasoning about each claim.
+- **LangGraph lessons:** a node can't share a name with a state field ("shape" had to become "give shape");
+  parallel tasks need a reducer on the state they write (`found` concatenates); a join waits with
+  `addEdge(["check", "give shape"], "combine")`.
+- Eval spend: $0.24 (v1, incl. Sonnet writing the answers once) + $0.11 (v2).
