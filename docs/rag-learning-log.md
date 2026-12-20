@@ -326,3 +326,43 @@ wait we removed when smarter search dropped Haiku's terms.
 - Spend: $0.087 + $0.055 = **$0.14** (approved budget $0.10, raised to about $0.13 for the rerun; the estimate
   missed MultiQuery's extra question vectors). Three L3 questions are not scored: pages with no text reached the
   reranker; fixed in the compressor, not rerun.
+
+## R4: agentic RAG — each book as a tool (19 Dec)
+
+Proposal: C:\dev\proposals\2026-12-19-study-tree-r4-agentic-rag.md. Two books (OpenStax Anatomy and Physiology 2e,
+Biology 2e), the same 57 questions, the same search (E) underneath every way, Haiku 5.5 with thinking off.
+`langchain` 1.6.13 (`createAgent`), development only. Suite: `pnpm eval agentic`.
+
+| | Way | Right page first | Sent | Every part (6 compare questions) | Pages sent | Time (median) | Haiku a question |
+|---|---|---|---|---|---|---|---|
+| ceiling | E on the right book (perfect routing) | 44 | 54 | 2 | 4 | – | – |
+| **today** | E over both books at once | **33** | 52 | 2 | 4 | 0.2 s | – |
+| **F** | Haiku picks the book, then E | **43** | 53 | 2 | 4 | 1.0 s | $0.00015 |
+| **A** | `createAgent`, a search tool per book | 41 | **56** | **4** | 5 | 2.4 s | $0.0004 |
+
+Times include the live Voyage calls; "today" leaves out Haiku entirely.
+
+**What it showed:**
+- **Searching every book at once costs the first page.** Over both books, the right page comes first for 33
+  questions instead of 44: pages from the other book crowd in. A student with several books in a subject gets a
+  worse first page today, and it would get worse with more books.
+- **The filter wins back almost all of it** (43 of 44) for one small Haiku call, about 0.8 s and a hundredth of a
+  cent. It meets the win rule: more pages sent and first right, extra wait under about a second.
+- **The agent is the only way that splits.** On every compare question it searched each part on its own
+  ("mitosis", then "meiosis") and found a right page for every part on 4 of 6, where one search finds both on
+  only 2. It sends the right page for 56 of 57, the best of all. But it takes 2.4 s before the answer can start,
+  over the limit, and its first page is slightly worse than the filter's.
+- **"Wrong book" is often not wrong.** Of the 3 questions the filter routed away from the test set's book,
+  "Why do I shiver when I'm cold?" and "How does the body regulate blood pressure?" went to the anatomy book,
+  which covers both; the test set had named the biology pages. Routing was effectively right on every question.
+- **Not in either book:** all three ways declined all 4 (the filter picked no book; the agent searched nothing).
+- **The framework:** `createAgent` with two `tool()`s was short to write, and LangChain's `FakeToolCallingModel`
+  let the wiring be tested with no network before anything was bought. The same thinking trap as R3 applied
+  (thinking off on purpose).
+
+**Decision (bench):** **F wins** for subjects with more than one book; **A** is the best finder but too slow for
+every question. A middle way fits both results: the filter for every question, and splitting only when the
+question asks to compare or link. Moving either into the app needs its own proposal; nothing in the app changed.
+With one book per subject (the pilot's case) routing does nothing, so this matters when students add books.
+
+Spend: **$0.07** (budget $0.15).
