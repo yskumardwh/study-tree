@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { checkGrade, searchGrade } from "./grade.ts";
+
+/** R1c: the free graders, so a mistake in grading can't quietly change the eval's numbers. */
+describe("eval grading", () => {
+  const groups = JSON.stringify([["anatomy:10", "anatomy:11"], ["anatomy:40"]]);
+  it("search: first, top 3 and sent, from the pages a method would send", () => {
+    expect(searchGrade(JSON.stringify({ method: "words", refs: ["anatomy:11", "x:1"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 1, "top 3": 1, sent: 1 });
+    expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1", "x:2", "x:3", "anatomy:40"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 0, "top 3": 0, sent: 1 });
+    expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1"], weak: false }), { vars: { groups } }).pass).toBe(false);
+  });
+  it("search: off-topic questions score the weak-match signal for smarter search only", () => {
+    const none = { vars: { groups: "[]" } };
+    expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1"], weak: true }), none).namedScores).toEqual({ "off-topic marked weak": 1 });
+    expect(searchGrade(JSON.stringify({ method: "words", refs: ["x:1"], weak: false }), none).namedScores).toBeUndefined();
+  });
+  it("answer check: a planted mistake is caught by the rules or by Haiku's no or partly on its sentence", () => {
+    const planted = (rules: number[], verdict: string) =>
+      checkGrade(JSON.stringify({ kind: "wrong page", cited: 3, rules: rules.map((s) => ({ rule: "r", sentence: s })), verdicts: [{ n: 2, verdict, reason: "" }], target: 2 }));
+    expect(planted([], "yes").pass).toBe(false);
+    expect(planted([], "partly").pass).toBe(true);
+    expect(planted([2], "yes").pass).toBe(true);
+    expect(planted([1], "yes").pass).toBe(false);
+    expect(planted([], "no").namedScores).toEqual({ "caught: wrong page": 1, "Haiku no: wrong page": 1 });
+  });
+  it("answer check: a real answer passes only with no marks; its score is the share fully supported", () => {
+    const real = checkGrade(JSON.stringify({ kind: "real", cited: 4, rules: [], verdicts: [{ n: 1, verdict: "yes" }, { n: 2, verdict: "yes" }, { n: 3, verdict: "partly" }, { n: 4, verdict: "yes" }], target: null }));
+    expect(real).toMatchObject({ pass: true, score: 0.75 });
+    expect(checkGrade(JSON.stringify({ kind: "real", cited: 1, rules: [], verdicts: [{ n: 1, verdict: "no", reason: "x" }], target: null })).pass).toBe(false);
+  });
+});

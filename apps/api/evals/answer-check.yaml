@@ -1,0 +1,12 @@
+# R1c: answer-check suite. The saved Step 5 answers, as they are and with planted mistakes, checked as the app checks.
+# Run with: pnpm eval answer-check   (free if every check is saved; --yes buys what isn't)
+description: study tree answer check
+prompts: ["{{qid}} {{kind}}"]
+providers:
+  - id: file://check-provider.ts
+    label: check v2
+tests: file://cases.ts:answerCheckCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:checkGrade

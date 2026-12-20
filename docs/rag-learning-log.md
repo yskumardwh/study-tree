@@ -215,3 +215,14 @@ Method E (word search with Haiku's terms + voyage-4 meaning search, merged by ra
 - **What the student sees:** "Found by smarter search (words and meaning)" under an answer's book pages, or the weak-match note, or why it fell back.
 - **Tests (free):** 13 server tests with stand-in embedders (storage, merging, timeouts, fallbacks, the setting, preparing once, a removed book's vectors going with it, the weak-match line), and a browser test of the My books panel. Search *quality* is what the test set measured; these tests check the plumbing.
 - **Privacy:** with it on, book pages go to Voyage (MongoDB, US). The panel says so. Before the pilot this goes in the consent page (pilot proposal P6).
+
+
+## R1: tracing and evals, 19 Dec 2026
+
+**R1a, LangSmith tracing** (commit 2e35e84). One trace per answer, with "find pages", "smarter search", every Claude call (with tokens) and "answer check" nested inside. LangSmith's own wrapper covers streaming and beta calls; plain `messages.parse` (search terms, the answer check) is wrapped by our code. Off unless `.env` turns it on.
+- **Lesson:** a 403 from LangSmith with a correct key meant the account lives on another server (AWS, not US). A fake key got the same 403, which is what gave it away. `LANGSMITH_ENDPOINT` fixed it.
+
+**R1c, eval suites with promptfoo.** `pnpm eval search | answer-check | all`. promptfoo runs custom TypeScript providers that call study tree's own code (word search, `smartRank`, `layer1`, the Haiku check), with free JavaScript graders. Everything is read from saved results first, so a rerun is free; `--yes` buys only what's missing. Each complete run is compared with the last: every score, and every case that flipped. promptfoo's telemetry, update check and sharing are off.
+- **First run reproduced the log exactly**, which is the check that the suites measure the same thing: word search first 37, top 3 50, sent 51 of 57; answer check v2: Haiku "no" on 5/8 wrong numbers, 9/23 moved citations, 22/23 outside facts; 22 of 24 real answers with no false alarm.
+- **Smarter search in the suite** uses the app's own `smartRank`, not the runner's copy. Its 61 reranks were never saved in this form, so its first run costs about $0.02 (Voyage).
+- **Lesson:** an eval is only trusted once it reproduces numbers you already know. Graders have their own unit tests, so a grading mistake can't quietly move the scores.

@@ -1,0 +1,16 @@
+# R1c: search suite. The 61 test questions; word search (today's default) against smarter search (Part B).
+# Run with: pnpm eval search   (free if everything is saved; --yes buys what isn't)
+description: study tree search
+prompts: ["{{qid}}"]
+providers:
+  - id: file://search-provider.ts
+    label: words
+    config: { method: words }
+  - id: file://search-provider.ts
+    label: smart
+    config: { method: smart }
+tests: file://cases.ts:searchCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:searchGrade

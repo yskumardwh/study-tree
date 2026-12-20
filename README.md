@@ -30,6 +30,7 @@ To use Claude: sign in once with `ant auth login` (or put `ANTHROPIC_API_KEY=` i
 pnpm typecheck
 pnpm test                 # server tests (Vitest)
 pnpm test:e2e             # browser tests (Playwright) with a fake AI, own ports 4311/5311
+pnpm --filter @study-tree/api eval all   # eval suites (promptfoo): free from saved results; --yes buys what's missing
 ```
 
 ## Layout

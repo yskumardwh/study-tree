@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "restore": "tsx --env-file-if-exists=../../.env src/restore.ts",
     "test": "vitest run",
+    "eval": "tsx --env-file-if-exists=../../.env evals/run.ts",
     "check:web-search": "tsx --env-file-if-exists=../../.env src/websearch-check.ts",
     "check:long-chats": "tsx --env-file-if-exists=../../.env src/longchat-check.ts"
   },
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.2",
+    "promptfoo": "0.128.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vitest": "5.0.5"

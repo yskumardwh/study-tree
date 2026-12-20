@@ -1,0 +1,69 @@
+import { layer1, mutate } from "../src/answer-check.ts";
+import { NotCached, openBench, type Bench } from "../src/retrieval/bench.ts";
+
+/**
+ * R1c (19 Dec 2026): promptfoo providers that run study tree's own code on the test bench, so the evals test the real
+ * search and the real answer check, not a copy. EVAL_PAID=yes (set by `pnpm eval --yes`) lets them buy what isn't
+ * saved yet; otherwise an unsaved step comes back as an error, and nothing is paid.
+ */
+
+let bench: Bench | null = null;
+const getBench = (): Bench => (bench ??= openBench({ paid: process.env.EVAL_PAID === "yes" }));
+
+interface Context { vars: Record<string, unknown> }
+type Result = { output?: string; error?: string };
+
+async function safely(run: () => Promise<unknown>): Promise<Result> {
+  try {
+    return { output: JSON.stringify(await run()) };
+  } catch (err) {
+    return { error: err instanceof NotCached ? err.message : `Failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+/** Search suite: the pages a method would send Claude for one test question. config.method: words or smart. */
+export class SearchProvider {
+  constructor(private readonly options: { id?: string; config?: { method?: "words" | "smart" } } = {}) {}
+  id(): string {
+    return this.options.id ?? `study-tree-search-${this.options.config?.method ?? "words"}`;
+  }
+  async callApi(_prompt: string, context: Context): Promise<Result> {
+    return safely(async () => {
+      const b = getBench();
+      const q = b.questions.find((x) => x.id === context.vars.qid)!;
+      const method = this.options.config?.method ?? "words";
+      return { method, ...(await b.find(q, method)) };
+    });
+  }
+}
+
+/** Answer-check suite: one saved answer, as it is or with one planted mistake, checked as the app checks it. */
+export class AnswerCheckProvider {
+  constructor(private readonly options: { id?: string } = {}) {}
+  id(): string {
+    return this.options.id ?? "study-tree-answer-check";
+  }
+  async callApi(_prompt: string, context: Context): Promise<Result> {
+    return safely(async () => {
+      const b = getBench();
+      const saved = b.answers[String(context.vars.qid)]!;
+      const sent = b.sentPages(saved.refs);
+      const kind = String(context.vars.kind);
+      const planted = kind === "real" ? null : mutate(saved.answer, sent).find((m) => m.kind === kind)!;
+      const answer = planted ? planted.answer : saved.answer;
+      const l1 = layer1({ answer, sent, weakMatch: false });
+      const l2 = await b.check(l1.sentences, answer, sent);
+      // The planted sentence, found as the Step 5 runner finds it.
+      const target = planted ? l1.sentences.find((s) => s.text.includes(planted.marker.slice(0, 60)) || planted.marker.includes(s.text.slice(0, 60))) : undefined;
+      return {
+        kind,
+        cited: l1.sentences.filter((s) => s.labels.length).length,
+        rules: l1.issues.map((i) => ({ rule: i.rule, sentence: i.sentence })),
+        verdicts: l2.checks.map((c) => ({ n: c.n, verdict: c.verdict, reason: c.reason })),
+        target: target?.n ?? null,
+      };
+    });
+  }
+}
+
+
