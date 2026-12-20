@@ -37,6 +37,7 @@ import {
 } from "./provider.ts";
 import { CHECK_SYSTEM, CheckSchema as AnswerCheckSchema } from "./answer-check.ts";
 import type { ExamShape } from "./book.ts";
+import { MAP_SYSTEM, MapSchema } from "./subject-map.ts";
 import { CLAIM_CHECK_SYSTEM, ClaimCheckSchema, SPLIT_SYSTEM, ShapeSchema, SplitSchema, shapeSystem } from "./check-my-answer.ts";
 
 /**
@@ -393,6 +394,12 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   /** R2: each claim against its pages (reason before verdict, as in the answer check). One retry. */
+  /** R5: a topic's main ideas and the links its pages state (Sonnet, once per topic). */
+  async topicMap(input: { content: string }) {
+    const { out, usage } = await this.parseWith(this.model, 12000, MapSchema, MAP_SYSTEM, input.content, "Couldn't read this topic's ideas just now. Try again.");
+    return { ...out, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+  }
+
   async checkClaims(input: { content: string }) {
     let last: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {

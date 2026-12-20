@@ -24,7 +24,7 @@ export class NotCached extends Error {
   }
 }
 
-const EVAL_DIR = `${RETRIEVAL_DIR}/evals`;
+export const EVAL_DIR = `${RETRIEVAL_DIR}/evals`;
 
 /** List prices (19 Dec 2026): voyage-4 $0.06 and rerank-2.5-lite $0.02 per million tokens; Haiku 5.5 $0.10 in, $0.50 out. */
 export const PRICES = { embed: 0.06 / 1e6, rerank: 0.02 / 1e6, haikuIn: 0.1 / 1e6, haikuOut: 0.5 / 1e6 };
