@@ -7,6 +7,9 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { isBlockKind, TeachingBlock } from "./TeachingBlocks.tsx";
 import { CHECK_HREF, placeMarks, type CheckMark } from "./checkMarks.ts";
+import { citeOrder, pageMap, rehypeCites, trimPartialLabel, type PageLink } from "./citations.ts";
+import { Cites } from "./TeachingBlocks.tsx";
+import { SourceList } from "./SourceList.tsx";
 
 /**
  * How an answer's markdown is shown (UX review 10 Dec):
@@ -20,6 +23,7 @@ const Chart = lazy(() => import("./Chart.tsx").then((m) => ({ default: m.Chart }
 /** 12 Dec: maths only between $$ and $$, so prices like $0.10 stay plain text. */
 const remarkPlugins = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]] as const;
 const rehypePlugins = [rehypeKatex] as const;
+let listIds = 0;
 const isChart = (lang: string | null) => lang === "vega-lite" || lang === "vegalite";
 
 interface HastNode {
@@ -88,9 +92,25 @@ function CheckMarkButton(props: { why: string }) {
  * The components are made once per drawDiagrams value: a new pre() on every render made React treat it as a new
  * component, so each re-render of the app drew every diagram again (and reset Copied).
  */
-export const AnswerText = memo(function AnswerText(props: { text: string; drawDiagrams: boolean; marks?: CheckMark[] | undefined }) {
+/**
+ * Numbered sources (20 Dec): `pages` are the book pages the answer was given (for the numbers' links); `streaming` holds
+ * back a label not yet finished; `listSources` puts the numbered list under the text (in chats, the From your books
+ * box under the answer has it instead).
+ */
+export const AnswerText = memo(function AnswerText(props: {
+  text: string;
+  drawDiagrams: boolean;
+  marks?: CheckMark[] | undefined;
+  pages?: PageLink[] | undefined;
+  streaming?: boolean;
+  listSources?: boolean;
+}) {
   const { drawDiagrams, marks } = props;
-  const placed = useMemo(() => (marks?.length ? placeMarks(props.text, marks) : { text: props.text, unplaced: [] }), [props.text, marks]);
+  const shown = props.streaming ? trimPartialLabel(props.text) : props.text;
+  const placed = useMemo(() => (marks?.length ? placeMarks(shown, marks) : { text: shown, unplaced: [] }), [shown, marks]);
+  const cites = useMemo(() => ({ order: citeOrder(shown), pages: pageMap(props.pages) }), [shown, props.pages]);
+  const plugins = useMemo(() => [...rehypePlugins, [rehypeCites, cites]], [cites]);
+  const [listId] = useState(() => String(++listIds));
   const components = useMemo<Components>(() => ({
     a({ node: _node, href, children, ...rest }) {
       if (href?.startsWith(CHECK_HREF) && marks) {
@@ -165,16 +185,17 @@ export const AnswerText = memo(function AnswerText(props: { text: string; drawDi
   }), [drawDiagrams, marks]);
   const rest = placed.unplaced.map((n) => marks![n]!);
   return (
-    <>
-      <Markdown remarkPlugins={remarkPlugins as never} rehypePlugins={rehypePlugins as never} components={components}>
+    <Cites.Provider value={cites}>
+      <Markdown remarkPlugins={remarkPlugins as never} rehypePlugins={plugins as never} components={components}>
         {placed.text}
       </Markdown>
+      {props.listSources && <SourceList order={cites.order} pages={cites.pages} id={listId} />}
       {rest.length > 0 && (
         <div className="check-list" data-no-anchor="">
           <p>Check these in your book:</p>
           <ul>{rest.map((m, i) => <li key={i}><q>{m.sentence.replace(/\s*\[[^\]]+ p\. \d+\]/g, "")}</q> {m.why}</li>)}</ul>
         </div>
       )}
-    </>
+    </Cites.Provider>
   );
 });

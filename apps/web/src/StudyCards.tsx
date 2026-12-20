@@ -411,7 +411,7 @@ function CardInner(props: { card: StudyCard; open: boolean; reveal: boolean }) {
           {c.full && (
             <details className="sc-full">
               <summary>{c.kind === "branch" ? "Whole branch" : "Full answer"}</summary>
-              <div className="sc-answer"><AnswerText text={c.full} drawDiagrams /></div>
+              <div className="sc-answer"><AnswerText text={c.full} drawDiagrams listSources /></div>
             </details>
           )}
           <div className="sc-foot">

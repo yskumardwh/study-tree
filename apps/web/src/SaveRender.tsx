@@ -46,7 +46,7 @@ function PartView({ part: p }: { part: Part }) {
     case "ask":
       return <p className="save-ask" data-save="ask"><b>You asked:</b> {p.text}</p>;
     case "answer":
-      return <div className="answer save-answer" data-save="answer"><AnswerText text={p.text} drawDiagrams /></div>;
+      return <div className="answer save-answer" data-save="answer"><AnswerText text={p.text} drawDiagrams listSources /></div>;
     case "p":
       return <p>{p.text}</p>;
     case "note":

@@ -31,7 +31,16 @@ test("teach a topic from its pages, answer a follow-up from search, explain it b
   const first = main.getByRole("article", { name: "Answer" }).last();
   await expect(first).toContainText("From your books: [Heart PDF p. 4] [Heart PDF p. 6] [Heart PDF p. 7].");
   await expect(first.getByText("the pages linked to this topic, answered by Claude Sonnet")).toBeVisible();
-  await expect(first.getByRole("link", { name: "Heart PDF p. 6" })).toHaveAttribute("href", /\/file#page=6$/);
+  await expect(first.getByRole("link", { name: "Heart PDF p. 6", exact: true })).toHaveAttribute("href", /\/file#page=6$/);
+  // Numbered sources (20 Dec): the labels read as small numbers after the full stop, each opening its page; the pages
+  // the answer cites are listed in the same order. The label text stays in the page (hidden), so highlights don't move.
+  const cite = first.locator("sup.cite");
+  await expect(cite).toHaveText("1,2,3");
+  await expect(cite.getByRole("link", { name: "Source 2: Heart PDF p. 6" })).toHaveAttribute("href", /\/file#page=6$/);
+  await expect(first.locator(".cite-label").first()).toHaveText(" [Heart PDF p. 4]");
+  await expect(first.locator(".cite-label").first()).toHaveAttribute("aria-hidden", "true");
+  await expect(first.getByRole("list", { name: "Sources" }).getByRole("listitem")).toHaveText(["Heart PDF p. 4", "Heart PDF p. 6", "Heart PDF p. 7"]);
+  await page.screenshot({ path: "test-results/numbered-sources.png" });
   // A book chat says where its answers come from, and has no web search switch.
   await expect(page.getByRole("note").filter({ hasText: "From your books: Teach physiology · Stroke volume" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Web search/ })).toHaveCount(0);

@@ -6,6 +6,7 @@ import { branchName } from "./names.ts";
 import { gistOf } from "./fold.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { bookPageUrl } from "./api.ts";
+import { citeOrder, pageMap } from "./citations.ts";
 import { LiveAnswer } from "./TeachingBlocks.tsx";
 
 /** Web search: "example.com" from a page address. */
@@ -435,7 +436,7 @@ export function MessageList(props: {
                     data-highlightable={(main || props.highlightAnswers === true) && !m.id.startsWith("local-") ? "" : undefined}
                     data-message-id={m.id}
                   >
-                    <AnswerText text={m.content} drawDiagrams marks={m.contextInfo?.answerCheck?.marks} />
+                    <AnswerText text={m.content} drawDiagrams marks={m.contextInfo?.answerCheck?.marks} pages={m.contextInfo?.book?.pages} />
                   </div>
                   {(m.contextInfo?.search?.sources.length ?? 0) > 0 && (
                     <div className="sources">
@@ -450,7 +451,7 @@ export function MessageList(props: {
                       </ol>
                     </div>
                   )}
-                  {m.contextInfo?.book && <BookPages book={m.contextInfo.book} id={m.id} />}
+                  {m.contextInfo?.book && <BookPages book={m.contextInfo.book} id={m.id} text={m.content} />}
                   {m.contextInfo?.myAnswer && <MyAnswerCard result={m.contextInfo.myAnswer} id={m.id} />}
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
                   {m.role === "assistant" && m.version && props.onShowVersion && (() => {
@@ -617,7 +618,7 @@ export function MessageList(props: {
             )}
             {props.streaming ? (
               <LiveAnswer.Provider value={true}>
-                <AnswerText text={props.streaming} drawDiagrams={false} />
+                <AnswerText text={props.streaming} drawDiagrams={false} streaming />
               </LiveAnswer.Provider>
             ) : <p className="muted">Thinking…</p>}
           </div>
@@ -697,11 +698,15 @@ export function Composer(props: {
 }
 
 /**
- * Phase 1a slice 4 (16 Dec): the book pages an answer was given, each opening the book at that page. The answer cites
- * them by the same labels, in square brackets.
+ * Phase 1a slice 4 (16 Dec): the book pages an answer was given, each opening the book at that page.
+ * Numbered sources (20 Dec): the pages the answer cites come first, numbered as the small numbers in its text; a label
+ * not among the pages given keeps its number without a link. The other pages it was given follow, unnumbered.
  */
-function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }) {
+function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string; text: string }) {
   const { book } = props;
+  const order = citeOrder(props.text);
+  const pages = pageMap(book.pages);
+  const others = book.pages.filter((p) => !order.has(p.label));
   const model = book.tier === "fast" ? "Claude Haiku" : "Claude Sonnet";
   const why = { topic: "the pages linked to this topic", better: "the same pages, explained again", exam: "exam practice from these pages", search: "the best pages for this question" }[book.how];
   return (
@@ -717,7 +722,7 @@ function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }
       )}
       {book.pages.length === 0 ? (
         <p className="book-none">No page in your books matched, so this answer is not from your material.</p>
-      ) : (
+      ) : order.size === 0 ? (
         <ul aria-labelledby={`book-${props.id}`}>
           {book.pages.map((p) => (
             <li key={`${p.materialId}:${p.pdfPage}`}>
@@ -725,6 +730,33 @@ function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }
             </li>
           ))}
         </ul>
+      ) : (
+        <>
+          <ol className="book-cited" aria-label="Sources">
+            {[...order.keys()].map((label) => {
+              const p = pages.get(label);
+              return (
+                <li key={label}>
+                  {p
+                    ? <a className="syl-page" href={bookPageUrl(p.materialId, p.pdfPage)} target="_blank" rel="noopener">{label}</a>
+                    : <span className="cite-unknown">{label} <span className="t-sub">(not among the pages given)</span></span>}
+                </li>
+              );
+            })}
+          </ol>
+          {others.length > 0 && (
+            <div className="book-also">
+              <span id={`also-${props.id}`}>Also given to Claude:</span>
+              <ul aria-labelledby={`also-${props.id}`}>
+                {others.map((p) => (
+                  <li key={`${p.materialId}:${p.pdfPage}`}>
+                    <a className="syl-page" href={bookPageUrl(p.materialId, p.pdfPage)} target="_blank" rel="noopener">{p.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

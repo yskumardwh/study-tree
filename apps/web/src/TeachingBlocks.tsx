@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { parsePicture, PictureBlock } from "./Picture.tsx";
+import { rehypeCites, type PageLink } from "./citations.ts";
 
 /**
  * Teaching blocks (12 Dec, B1): the AI marks parts of an answer as ```keyidea, ```steps, ```example, ```watchout
@@ -30,8 +31,12 @@ export const LiveAnswer = createContext(false);
  */
 export const TopicCheck = createContext<((right: boolean) => void) | null>(null);
 
+/** Numbered sources (20 Dec): the answer's numbering, so a label inside a block gets the same number as outside. */
+export const Cites = createContext<{ order: Map<string, number>; pages: Map<string, PageLink> } | null>(null);
+
 function Inner(props: { text: string }) {
-  return <Markdown remarkPlugins={[remarkGfm]}>{props.text}</Markdown>;
+  const cites = useContext(Cites);
+  return <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={cites ? [[rehypeCites, cites]] : []}>{props.text}</Markdown>;
 }
 
 export function TeachingBlock(props: { kind: BlockKind; source: string }) {

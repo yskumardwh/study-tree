@@ -9453,3 +9453,95 @@ button.head-exam:disabled {
   margin-top: 4px;
   font-family: var(--font-read);
 }
+
+/* ---------- Numbered sources (20 Dec): small numbers in the text, the pages listed after ---------- */
+
+.cite-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+sup.cite {
+  margin-left: 1px;
+  font: 600 0.68em/0 var(--font-ui);
+  color: var(--teal-ink);
+  white-space: nowrap;
+}
+
+sup.cite a {
+  padding: 0 2px;
+  border-radius: var(--r-s);
+  color: var(--teal-ink);
+  text-decoration: none;
+}
+
+sup.cite a:hover {
+  background: var(--teal-soft);
+  text-decoration: underline;
+}
+
+sup.cite span {
+  padding: 0 2px;
+  color: var(--muted);
+}
+
+ol.book-cited {
+  margin: 6px 0 0;
+  padding-left: 24px;
+  font-size: var(--size-s);
+}
+
+ol.book-cited li {
+  margin: 0 0 4px;
+}
+
+ol.book-cited li::marker,
+.cite-list li::marker {
+  font-weight: 600;
+  color: var(--teal-ink);
+}
+
+.book-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: var(--size-s);
+  color: var(--muted);
+}
+
+.book-also ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cite-list {
+  margin: 12px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font: var(--size-s)/1.5 var(--font-ui);
+}
+
+.cite-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.cite-list ol {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.cite-unknown {
+  color: var(--ink-soft);
+}
