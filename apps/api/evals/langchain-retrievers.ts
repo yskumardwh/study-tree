@@ -57,7 +57,8 @@ export class VoyageRerankCompressor extends BaseDocumentCompressor {
     super();
   }
   async compressDocuments(documents: Document[], query: string): Promise<Document[]> {
-    const pool = documents.slice(0, this.pool);
+    // Pages with no text (pictures only) can come from BM25's list; Voyage refuses an empty document.
+    const pool = documents.filter((d) => d.pageContent.trim()).slice(0, this.pool);
     const r = await this.reranker.rerank(query, pool.map((d) => d.pageContent.slice(0, PAGE_CHARS)));
     return r.order.slice(0, SENT).map((o) => pool[o.index]!);
   }

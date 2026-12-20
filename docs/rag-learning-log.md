@@ -281,3 +281,48 @@ cause or a change.
 - **Lesson:** the trace said which step to fix, and the eval said what the fix cost in quality. Parallel calls
   trade a little money (pages sent to more than one call) for half the wait.
 - Eval spend for speed: $0.17 (v3) + $0.17 (v4). R2 so far: about $0.86.
+
+## R3: LangChain.js retrievers against ours (19 Dec)
+
+Proposal: C:\dev\proposals\2026-12-19-study-tree-r3-langchain-retrievers.md. LangChain.js (`@langchain/classic`
+1.0.67, `@langchain/community` 1.1.29, `@langchain/anthropic` 1.6.10) as development packages only, on the same 57
+questions, the same books and the same saved voyage-4 vectors as ours. Three adapters: our saved vectors in a
+`MemoryVectorStore`, our embedder as `Embeddings`, our Voyage reranker as a document compressor (LangChain.js has no
+Voyage reranker). Suite: `pnpm eval langchain`.
+
+| | Method | Right page first | Sent | Search time (median) |
+|---|---|---|---|---|
+| **E** | **ours (in the app)** | **44** | **54** | under 1 s live* |
+| L1 | `BM25Retriever` | 16 | 28 | 70 ms |
+| L2 | `EnsembleRetriever` (BM25 + our vectors, RRF k=60) | 23 | 46 | 78 ms |
+| L3 | L2 + Voyage rerank | 43 of 54 | 50 of 54 | * |
+| L4 | `MultiQueryRetriever` (Haiku: 3 versions) | 41 | 49 | 1.0 s |
+| L4r | L4 + Voyage rerank | 44 | 55 | 1.3 s |
+| L5 | `HydeRetriever` (Haiku: a made-up textbook passage) | 40 | 55 | 1.8 s |
+| L5r | L5 + Voyage rerank | 44 | 55 | 2.3 s |
+
+\* E's and L3's times in the eval are from saved vectors and reranks, so they leave out the network; E measured
+live in the app is well under 1 s. L4/L5 times include a live Haiku call.
+
+**Decision: keep ours.** No LangChain method beats E on right page first, and the two that send one more page
+(L4r, L5r: question a14) are over the 1-second limit because of the Haiku call before searching, the same kind of
+wait we removed when smarter search dropped Haiku's terms.
+
+**What I learned:**
+- **Once reranked, every pipeline chose the same first page as ours on every question.** The reranker decides;
+  what feeds it matters only if the right page is in the pool. So the work worth doing is in the reranker and in
+  getting the right page into the top 20, not in clever fusion.
+- **The name hides the defaults.** LangChain's BM25 lowercases and splits on spaces only: "heart?" never matches
+  "heart", common words count as much as terms, nothing is weighted, and every page is scored from scratch on
+  every question. Ours cleans punctuation, drops common words and weights headings: 28 vs 54 sent.
+- **Two silent traps, found only because the eval looked odd:**
+  - `HydeRetriever` with no prompt sends the bare question, so the model answers it instead of writing a page. The
+    method only works with a passage prompt.
+  - `ChatAnthropic` sends no thinking setting unless one is given; Haiku 5.5 then thinks by default, and on long
+    questions the thinking used all 800 tokens, so 36 of 57 replies were empty. Fixed with thinking off.
+- **What the framework saved:** fusion, multi-query and HyDE were each a few lines once the adapters existed, and
+  the model cache gave free reruns. **What it cost:** a large dependency tree (the community package brings
+  packages we don't use), three adapters, and reading the library's code to find out what it really does.
+- Spend: $0.087 + $0.055 = **$0.14** (approved budget $0.10, raised to about $0.13 for the rerun; the estimate
+  missed MultiQuery's extra question vectors). Three L3 questions are not scored: pages with no text reached the
+  reranker; fixed in the compressor, not rerun.
