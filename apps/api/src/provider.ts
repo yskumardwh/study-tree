@@ -380,7 +380,7 @@ export class FakeProvider implements ChatProvider {
   /** Fake R2 check: "[contradicts]" contradicts, "[outside]" is not in the book, anything else is supported by its first page. */
   async checkClaims(input: { content: string }) {
     const list = input.content.split("Claims to check:\n")[1] ?? "";
-    const checks = [...list.matchAll(/^(\d+)\. (.*)\n {3}Check against: \[([^\]]+)\]/gm)].map((m) => {
+    const checks = [...list.matchAll(/^(\d+)\. (.*)\n(?: {3}Student's words: .*\n)? {3}Check against: \[([^\]]+)\]/gm)].map((m) => {
       const claim = m[2]!;
       const verdict = claim.includes("[contradicts]") ? ("contradicts" as const) : claim.includes("[outside]") ? ("not in book" as const) : ("supported" as const);
       return { n: Number(m[1]), reason: `Fake: ${verdict}.`, verdict, page: verdict === "not in book" ? "" : m[3]!, book_words: verdict === "not in book" ? "" : "Fake book words." };

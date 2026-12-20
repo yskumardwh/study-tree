@@ -17,7 +17,12 @@ import { traced } from "./tracing.ts";
  * The model calls are the provider's (Claude, or the fake in tests); the graph only decides the order.
  */
 
-export const MY_ANSWER_VERSION = "v1";
+/**
+ * v2 (19 Dec): eval 1 found the split "repairing" a swapped cause while restating it ("leads to" became "is
+ * triggered by"), so the check passed it. The split now keeps the student's meaning, mistakes included, and the
+ * check sees the student's own words next to each claim.
+ */
+export const MY_ANSWER_VERSION = "v2";
 /** Limits from the proposal: claims checked, words read, time. */
 export const MAX_CLAIMS = 25;
 export const MAX_ANSWER_WORDS = 800;
@@ -39,6 +44,7 @@ export const SPLIT_SYSTEM = [
   "A claim is one statement of fact: a definition, a number, a cause, a step, a name, a comparison.",
   "For each claim give quote: the student's exact words, copied character for character from the answer (a whole sentence or part of one),",
   "and claim: the statement in plain words, complete on its own (replace \"it\" or \"this\" with what it refers to).",
+  "Never correct the student: keep exactly what the student says, including any mistake, the direction of cause and effect, increases and decreases, numbers and names, even when you know it is wrong.",
   "Leave out headings, opinions, and sentences that state no fact. Keep the answer's order. At most 25 claims.",
 ].join(" ");
 
@@ -55,7 +61,8 @@ export const ClaimCheckSchema = z.object({
 });
 export const CLAIM_CHECK_SYSTEM = [
   "You check a student's claims against pages of the student's own textbook.",
-  "You get the pages, each starting with its label in square brackets, then numbered claims, each with the labels of the pages to check it against.",
+  "You get the pages, each starting with its label in square brackets, then numbered claims, each with the student's own words and the labels of the pages to check it against.",
+  "Judge what the student wrote: if the claim and the student's words differ, the student's words count.",
   "For each claim, first give a short reason: what those pages say about it. Then the verdict:",
   "\"supported\" if the pages state it or it follows directly from them;",
   "\"contradicts\" if the pages say something different: another number, the opposite effect, a different name or cause;",
@@ -170,12 +177,13 @@ export function groupForCheck(claims: { n: number; pages: FoundPage[] }[]): { cl
   return groups;
 }
 
-export function checkContent(group: { claims: number[]; pages: FoundPage[] }, claims: Map<number, { claim: string; pages: FoundPage[] }>): string {
+export function checkContent(group: { claims: number[]; pages: FoundPage[] }, claims: Map<number, { claim: string; quote?: string; pages: FoundPage[] }>): string {
   const pages = group.pages.map((p) => `[${p.label}]\n${p.text.slice(0, CLAIM_PAGE_CHARS)}`).join("\n\n---\n\n");
   const list = group.claims
     .map((n) => {
       const c = claims.get(n)!;
-      return `${n}. ${c.claim}\n   Check against: ${c.pages.map((p) => `[${p.label}]`).join(", ")}`;
+      const own = c.quote ? `\n   Student's words: ${c.quote}` : "";
+      return `${n}. ${c.claim}${own}\n   Check against: ${c.pages.map((p) => `[${p.label}]`).join(", ")}`;
     })
     .join("\n");
   return `Pages:\n\n${pages}\n\nClaims to check:\n${list}`;
