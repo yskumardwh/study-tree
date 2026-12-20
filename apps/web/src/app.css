@@ -9783,3 +9783,8 @@ ol.book-cited li::marker,
 .plan-change label {
   flex: 1 1 320px;
 }
+
+.plan-free {
+  color: var(--hint);
+  font-style: italic;
+}

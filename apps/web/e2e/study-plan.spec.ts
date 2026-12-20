@@ -17,17 +17,18 @@ const PLAN = {
   days: [
     { date: day(0), minutes: 40, items: [{ kind: "new", topicId: "a", title: "Heart anatomy", minutes: 40 }] },
     { date: day(1), minutes: 50, items: [{ kind: "revise", topicId: "a", title: "Heart anatomy", minutes: 10, round: 1 }, { kind: "new", topicId: "b", title: "Cardiac cycle", minutes: 40 }] },
-    { date: day(2), minutes: 40, items: [{ kind: "buffer", minutes: 40, topicIds: [] }] },
+    { date: day(2), minutes: 0, items: [] },
+    { date: day(3), minutes: 40, items: [{ kind: "buffer", minutes: 40, topicIds: [] }] },
   ],
   dropped: [{ id: "c", title: "Blood pressure" }],
-  bufferFrom: day(2),
+  bufferFrom: day(3),
   notes: [],
 };
 
 async function standIn(page: Page, opts: { missed?: boolean } = {}) {
   let on = false;
   let saved: Record<string, unknown> | null = opts.missed
-    ? { examDate: day(3), minutesPerDay: 40, daysOff: [0], plan: PLAN, summary: "Old plan.", approvedAt: new Date().toISOString(), missed: [{ id: "b", title: "Cardiac cycle", date: day(-1) }] }
+    ? { examDate: day(4), minutesPerDay: 40, daysOff: [0], plan: PLAN, summary: "Old plan.", approvedAt: new Date().toISOString(), missed: [{ id: "b", title: "Cardiac cycle", date: day(-1) }] }
     : null;
   let asked: Record<string, unknown> = {};
   const bodies: Record<string, unknown>[] = [];
@@ -82,12 +83,12 @@ test("Plan my study: switched on, the coach's plan, a change, approved, today's 
 
   await section.getByRole("button", { name: "Plan my study for Plan physiology" }).click();
   const dialog = page.getByRole("dialog", { name: "Plan my study: Plan physiology" });
-  await dialog.getByLabel("Exam date").fill(day(3));
+  await dialog.getByLabel("Exam date").fill(day(4));
   await dialog.getByLabel("Minutes a day").fill("40");
   await dialog.getByRole("checkbox", { name: "Sun" }).check();
   await dialog.getByLabel("Anything the coach should know (optional)").fill("The heart is half the exam.");
   await dialog.getByRole("button", { name: "Make my plan" }).click();
-  expect(bodies[0]).toEqual({ examDate: day(3), minutesPerDay: 40, daysOff: [0], note: "The heart is half the exam." });
+  expect(bodies[0]).toEqual({ examDate: day(4), minutesPerDay: 40, daysOff: [0], note: "The heart is half the exam." });
 
   // The plan waits for a yes: the coach's words, what did not fit and the minutes that would fit it, the days.
   await expect(dialog.getByLabel("The coach says")).toHaveText("Heart anatomy first, then the cardiac cycle. Blood pressure did not fit.");
@@ -96,6 +97,7 @@ test("Plan my study: switched on, the coach's plan, a change, approved, today's 
   const days = dialog.getByRole("list", { name: "Plan by day" });
   await expect(days.getByRole("listitem").filter({ hasText: "Learn Heart anatomy" }).first()).toBeVisible();
   await expect(days).toContainText("Past papers and your weakest topics");
+  await expect(days).toContainText("Nothing due: a free day, or catch up.");
   await expect(dialog).toContainText("Nothing is saved until you approve.");
 
   // A change comes back as a new plan, still waiting.
@@ -108,7 +110,7 @@ test("Plan my study: switched on, the coach's plan, a change, approved, today's 
   await expect(section).toContainText("40 minutes a day, not on Sun.");
   await expect(section.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(section.locator(".plan-now")).toContainText("Learn Heart anatomy");
-  await section.getByRole("button", { name: "See the whole plan (3 days)" }).click();
+  await section.getByRole("button", { name: "See the whole plan (4 days)" }).click();
   await expect(section.locator(".plan-day.plan-today")).toContainText("Today");
   await expect(section).toContainText("Changed: fewer topics on Monday");
   await expect(subject.getByRole("button", { name: "Make a new study plan for Plan physiology" })).toBeVisible();
@@ -122,7 +124,7 @@ test("Plan my study: missed planned topics, replanned from today", async ({ page
   await expect(section.getByRole("alert")).toContainText("You missed 1 planned topic: Cardiac cycle.");
   await section.getByRole("button", { name: "Replan from today" }).click();
   const dialog = page.getByRole("dialog", { name: "Plan my study: Missed physiology" });
-  await expect(dialog.getByLabel("Exam date")).toHaveValue(day(3));
+  await expect(dialog.getByLabel("Exam date")).toHaveValue(day(4));
   await expect(dialog.getByLabel("Minutes a day")).toHaveValue("40");
   await expect(dialog.getByRole("checkbox", { name: "Sun" })).toBeChecked();
   await expect(dialog.getByLabel("Anything the coach should know (optional)")).toHaveValue("I missed some planned days. Please replan from today.");

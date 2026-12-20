@@ -78,6 +78,7 @@ export function PlanDays(props: { plan: StudyPlanOut; today?: string }) {
             {d.items.map((x, i) => (
               <li key={i}><ItemText item={x} /></li>
             ))}
+            {d.items.length === 0 && <li className="plan-free">Nothing due: a free day, or catch up.</li>}
           </ul>
         </li>
       ))}
@@ -152,6 +153,7 @@ export function PlanSection(props: { subject: Subject }) {
                   {(todayDay ?? next)!.items.map((x, i) => (
                     <li key={i}><ItemText item={x} /></li>
                   ))}
+                  {(todayDay ?? next)!.items.length === 0 && <li className="plan-free">Nothing due: a free day, or catch up.</li>}
                 </ul>
               )}
             </div>
