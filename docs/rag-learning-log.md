@@ -366,3 +366,76 @@ question asks to compare or link. Moving either into the app needs its own propo
 With one book per subject (the pilot's case) routing does nothing, so this matters when students add books.
 
 Spend: **$0.07** (budget $0.15).
+
+## R6: exam coach, MCP, Google (20 Dec)
+
+Proposal: C:\dev\proposals\2026-12-20-study-tree-r6-exam-coach.md (Q1–Q6 answered as recommended). "Plan my study"
+is a small agent (`createAgent`, Haiku 5.5, thinking off) with three tools: `read_progress`, `make_plan`,
+`save_plan`. The dates and rules are worked out in plain code (`study-plan.ts`). The model only chooses the order and
+writes the words. It pauses before `save_plan` (`humanInTheLoopMiddleware`), and the student approves or asks for a
+change. It is behind a setting, off by default.
+
+**Plan eval** (10 student situations: exam in 7 days, 3 weak topics, missed days, 40 topics in 20 days, weekends
+only…; graded in code for pause, rules, request kept, honest words, cost):
+
+| Coach | Situations passed | Cost a plan | Time |
+|---|---|---|---|
+| Haiku 5.5, prompt v1 | 8 / 10 | $0.0013 | 6 s |
+| Sonnet 5.5, prompt v1 | 9 / 10 | $0.025 | 10.5 s |
+| **Haiku 5.5, prompt v2** | **10 / 10** | **$0.0012** | 6 s |
+
+**Tool loadout** (step 8; 30 tools: study tree's 6 MCP tools, the coach's 3, Google Calendar's 9 and Drive's 12, as
+Google's servers list them; 25 requests; are the needed tools among the 4 chosen?):
+
+| Choose the 4 by | Needed tools among the 4 (target 23) |
+|---|---|
+| words (BM25) | 14 / 25 |
+| meaning, Voyage, whole description | 16 / 25 |
+| **meaning, Voyage, first 300 characters** | **18 / 25** |
+
+All 30 tool definitions cost **22,702 input tokens on every model call**; the 4 chosen, about 2,200.
+
+**What it showed:**
+- **Code for the sums, the model for the words.** Dates, spaced revision and minutes a day are exact in code and
+  checked by a grader (`checkPlan`). Haiku only orders the topics and explains. That is why the cheapest model
+  passes every situation: the hard part is not left to it.
+- **The prompt fixed more than the bigger model did.** Sonnet's lead over Haiku (9 against 8) came from two failures
+  that were really the prompt's fault. One situation asked for two things that cannot both be met. After the prompt
+  was fixed (v2), Haiku passed 10 of 10 at a twentieth of Sonnet's price.
+- **An approval pause needs its own guard.** Once, Haiku asked to save a plan it had never made. Now, a pause
+  with no plan made is sent back with "call make_plan first", up to twice. The pause makes a model's mistake
+  visible; it does not stop the mistake being made.
+- **The limit is a message too.** When the 8-call limit stopped a run, LangChain added its own "Model call limits
+  exceeded" text. That would have reached the student, and it was counted as a model call. Both are now handled.
+- **Using MCP from both ends.** As a server (step 6), study tree offers 6 read-only tools to the Claude desktop
+  app over stdio. As a client (step 7), it calls Google's own Calendar and Drive MCP servers. Both were tested with
+  the official SDK's in-memory transport, against a fake Google that has Google's real tool names and fields.
+- **Writes to Google are code, not the model.** The student's click is the approval, and the button first says
+  exactly what will be added. No model decides to write to someone's calendar.
+- **Tool definitions are the hidden cost of MCP.** Google's tools are long. `create_event` alone is 4,136 tokens,
+  more than a page of a book. Connecting whole MCP servers to an agent multiplies the cost of every call.
+- **A loadout finds the main tool but not the unspoken first step.** "Move my session to Friday" finds
+  `update_event`, but not `search_events`, which must find the event first. 6 of the 7 misses with Voyage are this
+  kind. Cutting long descriptions to their first 300 characters helped (16 → 18). Most of their length is about
+  how to fill in fields, not what the tool is for.
+
+**Decisions:**
+- **The coach is in the app, on Haiku**, behind its setting.
+- **The loadout is not in the app.** It is below its target, and no agent in study tree holds more than 3 tools
+  today. To try next, on a new set of requests (these 25 were written by the same person as the answers): add, with
+  each chosen tool, the tool that finds its target.
+- **Still to do:** the real Google run on the founder's account (waits on the Google Cloud setup, docs/google.md),
+  and trying the MCP server from the Claude desktop app (docs/mcp.md). R6's "done when" needs both.
+
+**Open:** what to do with the spare time on light days near the exam, after every topic is learned.
+
+Spend: **$0.29** (budget about $0.55): plan eval $0.29 with Sonnet; the real try $0.0012; loadout $0.0003.
+
+**CV lines:**
+- Built an exam-planning agent (LangChain.js `createAgent`, Claude Haiku) with human approval before any write;
+  deterministic scheduling in code, graded by an automatic checker on 10 scenarios (10/10, $0.0012 a plan, a
+  twentieth of the larger model's cost).
+- Exposed the app as an MCP server to the Claude desktop app, and consumed Google's official Calendar and Drive MCP
+  servers as an MCP client with OAuth; tested against an in-memory fake server.
+- Measured tool loadout (embedding-based tool selection) on 30 real MCP tools: 90% fewer tool-definition tokens, the
+  right tools chosen in 18 of 25 requests; kept out of production until it meets its target.
