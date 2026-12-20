@@ -1,6 +1,6 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
-import { CLAIMS_PER_CALL, ClaimCheckSchema, checkContent, groupForCheck, realQuote, type FoundPage } from "./check-my-answer.ts";
+import { CLAIMS_PER_CALL, ClaimCheckSchema, PAGES_PER_CLAIM, checkContent, groupForCheck, realQuote, type FoundPage } from "./check-my-answer.ts";
 import { traced } from "./tracing.ts";
 
 /**
@@ -229,3 +229,57 @@ export const buildTopicMap = traced(
   },
   { inputs: (_deps, input) => ({ topic: input.topic, pages: input.pages.length }) },
 );
+
+// ---------- A student's link ----------
+
+export interface LinkToCheck {
+  n: number;
+  from: string;
+  type: LinkType;
+  to: string;
+}
+export interface CheckedLink extends LinkToCheck {
+  verdict: ClaimCheck["verdict"];
+  reason: string;
+  page: string;
+  bookWords: string;
+}
+
+/**
+ * The pages to check a link against: the pages that explain its two ideas, then the topic's pages that share the
+ * most words with the sentence, up to PAGES_PER_CLAIM.
+ */
+export function linkPages(link: { from: string; type: LinkType; to: string }, ideas: MapIdea[], pages: FoundPage[]): FoundPage[] {
+  const out: FoundPage[] = [];
+  const add = (p: FoundPage | undefined) => {
+    if (p && !out.includes(p) && out.length < PAGES_PER_CLAIM) out.push(p);
+  };
+  for (const name of [link.from, link.to]) {
+    const idea = ideas.find((i) => flat(i.name) === flat(name) || i.aka.some((a) => flat(a) === flat(name)));
+    add(pages.find((p) => p.label === idea?.page));
+  }
+  const words = [...new Set(flat(`${link.from} ${link.to}`).split(" ").filter((w) => w.length >= 4))];
+  const score = (p: FoundPage) => words.filter((w) => p.text.toLowerCase().includes(w)).length;
+  for (const p of [...pages].sort((a, b) => score(b) - score(a))) if (score(p) > 0) add(p);
+  return out;
+}
+
+/** Checks links as sentences, CLAIMS_PER_CALL to a call, all at once (R2's check). A link with no verdict counts as not in the book. */
+export async function checkLinks(
+  checkClaims: MapDeps["checkClaims"],
+  links: LinkToCheck[],
+  pagesOf: (l: LinkToCheck) => FoundPage[],
+): Promise<{ links: CheckedLink[]; inputTokens: number; outputTokens: number }> {
+  const claims = new Map(links.map((l) => [l.n, { claim: linkSentence(l), quote: "", pages: pagesOf(l) }]));
+  const groups = groupForCheck(links.map((l) => ({ n: l.n, pages: claims.get(l.n)!.pages })), CLAIMS_PER_CALL);
+  const results = await Promise.all(groups.map((g) => checkClaims({ content: checkContent(g, claims) })));
+  const byN = new Map(results.flatMap((r) => r.checks).map((c) => [c.n, c]));
+  return {
+    links: links.map((l) => {
+      const c = byN.get(l.n);
+      return { ...l, verdict: c?.verdict ?? "not in book", reason: c?.reason ?? "no pages to check it against", page: cleanLabel(c?.page ?? ""), bookWords: c?.book_words ?? "" };
+    }),
+    inputTokens: results.reduce((s, r) => s + r.inputTokens, 0),
+    outputTokens: results.reduce((s, r) => s + r.outputTokens, 0),
+  };
+}
