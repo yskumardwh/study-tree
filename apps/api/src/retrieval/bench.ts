@@ -56,6 +56,13 @@ export interface Bench {
   /** Saved answers from Step 5 (answers-v1.json), by question id. */
   answers: Record<string, { answer: string; refs: string[] }>;
   spent(): { voyageTokens: number; claudeUsd: number };
+  /** R3: what other retrievers (LangChain's) need: each book's teaching pages and saved vectors, the cached tools. */
+  lab: {
+    pages: Record<string, { ref: PageRef; text: string }[]>;
+    vectors: Record<string, { item: string; vector: Float32Array }[]>;
+    embedder: Embedder;
+    reranker: Reranker;
+  };
 }
 
 export function openBench(opts: { paid: boolean }): Bench {
@@ -201,5 +208,11 @@ export function openBench(opts: { paid: boolean }): Bench {
     check,
     answers,
     spent: () => ({ voyageTokens, claudeUsd }),
+    lab: {
+      pages: Object.fromEntries([...books, "both"].map((b) => [b, teaching[b]!.map((p) => ({ ref: `${p.materialId}:${p.pdfPage}`, text: p.text }))])),
+      vectors,
+      embedder,
+      reranker,
+    },
   };
 }

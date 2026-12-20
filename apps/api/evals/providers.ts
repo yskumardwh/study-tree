@@ -1,5 +1,6 @@
 import { layer1, mutate } from "../src/answer-check.ts";
 import { judge, lessonRules, readLessons } from "./judge.ts";
+import { langchainLab, type LcMethod } from "./langchain-retrievers.ts";
 import { answerFor, checkCase, fromSentence, readAnswerCases, type MistakeKind } from "./my-answer.ts";
 import { NotCached, openBench, type Bench, type Method } from "../src/retrieval/bench.ts";
 
@@ -25,7 +26,7 @@ async function safely(run: () => Promise<unknown>): Promise<Result> {
 
 /** Search suite: the pages a method would send Claude for one test question. config.method: words or smart. */
 export class SearchProvider {
-  constructor(private readonly options: { id?: string; config?: { method?: Method } } = {}) {}
+  constructor(private readonly options: { id?: string; config?: { method?: Method | LcMethod } } = {}) {}
   id(): string {
     return this.options.id ?? `study-tree-search-${this.options.config?.method ?? "words"}`;
   }
@@ -34,10 +35,19 @@ export class SearchProvider {
       const b = getBench();
       const q = b.questions.find((x) => x.id === context.vars.qid)!;
       const method = this.options.config?.method ?? "words";
-      return { method, ...(await b.find(q, method)) };
+      // R3: LangChain's retrievers, on the same bench.
+      if (method.startsWith("lc-")) {
+        lab ??= langchainLab(b, process.env.EVAL_PAID === "yes");
+        return { method, ...(await lab.find(q, method as LcMethod)) };
+      }
+      const started = performance.now();
+      const found = await b.find(q, method as Method);
+      return { method, ...found, ms: performance.now() - started };
     });
   }
 }
+
+let lab: ReturnType<typeof langchainLab> | null = null;
 
 /** R2 check my answer: one answer (correct, or with one planted mistake), checked; the claims and their verdicts. */
 export class MyAnswerProvider {

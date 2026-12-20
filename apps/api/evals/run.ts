@@ -18,10 +18,10 @@ import { TOPIC_IDS, makeAnswerCases, readAnswerCases } from "./my-answer.ts";
 const args = process.argv.slice(2);
 const paid = args.includes("--yes");
 const which = args.find((a) => !a.startsWith("--")) ?? "all";
-const SUITES = ["search", "answer-check", "teaching", "check-my-answer"] as const;
+const SUITES = ["search", "answer-check", "teaching", "check-my-answer", "langchain"] as const;
 const suites = which === "all" ? [...SUITES] : SUITES.filter((s) => s === which);
 if (!suites.length) {
-  console.log(`Unknown suite "${which}". Use search, answer-check, teaching, check-my-answer or all.`);
+  console.log(`Unknown suite "${which}". Use search, answer-check, teaching, check-my-answer, langchain or all.`);
   process.exit(1);
 }
 
@@ -34,7 +34,7 @@ const pfBin = (JSON.parse(readFileSync(`${PF_DIR}package.json`, "utf8")) as { bi
 const bin = PF_DIR + (typeof pfBin === "string" ? pfBin : (pfBin.promptfoo ?? Object.values(pfBin)[0]!));
 
 /** Rough cost of one unsaved step: a rerank reads about 20 pages (≈ 20,000 tokens); a Haiku check about 6,000 in, 600 out. */
-const ESTIMATE = { rerank: 20_000 * (0.02 / 1e6), check: 6_000 * (0.1 / 1e6) + 600 * (0.5 / 1e6), judge: 12_000 * (0.1 / 1e6) + 900 * (0.5 / 1e6), myAnswer: 40_000 * (0.1 / 1e6) + 3_000 * (0.5 / 1e6), writeAnswers: 0.035 };
+const ESTIMATE = { rerank: 20_000 * (0.02 / 1e6), check: 6_000 * (0.1 / 1e6) + 600 * (0.5 / 1e6), judge: 12_000 * (0.1 / 1e6) + 900 * (0.5 / 1e6), myAnswer: 40_000 * (0.1 / 1e6) + 3_000 * (0.5 / 1e6), writeAnswers: 0.035, rewrite: 300 * (0.1 / 1e6) + 250 * (0.5 / 1e6) };
 
 interface Row { description: string; provider: string; pass: boolean; error: string | null; scores: Record<string, number> }
 interface Summary { date: string; totals: Record<string, Record<string, { sum: number; n: number }>>; cases: Record<string, boolean> }
@@ -58,6 +58,9 @@ for (const suite of suites) {
     env: {
       ...process.env,
       EVAL_PAID: paid ? "yes" : "no",
+      // R3: LangChain traces every retriever call by itself when tracing is on; off here, so 488 runs don't flood
+      // LangSmith or slow the timings.
+      ...(suite === "langchain" ? { LANGSMITH_TRACING: "false", LANGCHAIN_TRACING_V2: "false" } : {}),
       PROMPTFOO_DISABLE_TELEMETRY: "1",
       PROMPTFOO_DISABLE_UPDATE: "1",
       PROMPTFOO_DISABLE_SHARING: "1",
@@ -90,11 +93,12 @@ for (const suite of suites) {
   if (failed.length) console.log(`${failed.length} cases failed to run, e.g. ${failed[0]!.description}: ${failed[0]!.error}`);
   if (unsaved.length) {
     const reranks = unsaved.filter((r) => r.error!.startsWith("A rerank") || r.error!.startsWith("A question vector")).length;
+    const rewrites = unsaved.filter((r) => r.error!.startsWith("A Haiku rewrite")).length;
     const checks = unsaved.filter((r) => r.error!.startsWith("A Haiku check")).length;
     const judged = unsaved.filter((r) => r.error!.startsWith("A judge verdict")).length;
     const mine = unsaved.filter((r) => r.error!.startsWith("A my-answer check")).length;
-    const usd = reranks * ESTIMATE.rerank + checks * ESTIMATE.check + judged * ESTIMATE.judge + mine * ESTIMATE.myAnswer;
-    console.log(`${unsaved.length} cases need steps not saved yet (${reranks} Voyage reranks, ${checks} Haiku checks, ${judged} judge verdicts, ${mine} answer checks): about $${usd.toFixed(2)}.`);
+    const usd = reranks * ESTIMATE.rerank + checks * ESTIMATE.check + judged * ESTIMATE.judge + mine * ESTIMATE.myAnswer + rewrites * ESTIMATE.rewrite;
+    console.log(`${unsaved.length} cases need steps not saved yet (${reranks} Voyage reranks, ${checks} Haiku checks, ${judged} judge verdicts, ${mine} answer checks, ${rewrites} Haiku rewrites): about $${usd.toFixed(2)}.`);
     console.log(paid ? "Some steps were still not bought; see the errors above." : "Run again with --yes to buy them. The scores below leave those cases out.");
   }
 

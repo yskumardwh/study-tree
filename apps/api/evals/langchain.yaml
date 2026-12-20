@@ -1,0 +1,34 @@
+# R3: LangChain.js retrievers against ours (E, smarter search as the app runs it), on the same 61 questions,
+# books and saved vectors. Run with: pnpm eval langchain   (free if everything is saved; --yes buys what isn't)
+description: study tree langchain retrievers
+prompts: ["{{qid}}"]
+providers:
+  - id: file://search-provider.ts
+    label: "ours: E (the app)"
+    config: { method: smart-no-terms }
+  - id: file://search-provider.ts
+    label: "L1 BM25Retriever"
+    config: { method: lc-bm25 }
+  - id: file://search-provider.ts
+    label: "L2 EnsembleRetriever"
+    config: { method: lc-ensemble }
+  - id: file://search-provider.ts
+    label: "L3 Ensemble + rerank"
+    config: { method: lc-ensemble-rerank }
+  - id: file://search-provider.ts
+    label: "L4 MultiQuery"
+    config: { method: lc-multiquery }
+  - id: file://search-provider.ts
+    label: "L4r MultiQuery + rerank"
+    config: { method: lc-multiquery-rerank }
+  - id: file://search-provider.ts
+    label: "L5 HyDE"
+    config: { method: lc-hyde }
+  - id: file://search-provider.ts
+    label: "L5r HyDE + rerank"
+    config: { method: lc-hyde-rerank }
+tests: file://cases.ts:searchCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:searchGrade
