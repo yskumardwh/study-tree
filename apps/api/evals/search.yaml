@@ -9,6 +9,9 @@ providers:
   - id: file://search-provider.ts
     label: smart
     config: { method: smart }
+  - id: file://search-provider.ts
+    label: smart, no Haiku terms
+    config: { method: smart-no-terms }
 tests: file://cases.ts:searchCases
 defaultTest:
   assert:

@@ -1,5 +1,5 @@
 import { layer1, mutate } from "../src/answer-check.ts";
-import { NotCached, openBench, type Bench } from "../src/retrieval/bench.ts";
+import { NotCached, openBench, type Bench, type Method } from "../src/retrieval/bench.ts";
 
 /**
  * R1c (19 Dec 2026): promptfoo providers that run study tree's own code on the test bench, so the evals test the real
@@ -23,7 +23,7 @@ async function safely(run: () => Promise<unknown>): Promise<Result> {
 
 /** Search suite: the pages a method would send Claude for one test question. config.method: words or smart. */
 export class SearchProvider {
-  constructor(private readonly options: { id?: string; config?: { method?: "words" | "smart" } } = {}) {}
+  constructor(private readonly options: { id?: string; config?: { method?: Method } } = {}) {}
   id(): string {
     return this.options.id ?? `study-tree-search-${this.options.config?.method ?? "words"}`;
   }

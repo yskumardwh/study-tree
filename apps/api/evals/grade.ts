@@ -11,7 +11,7 @@ export function searchGrade(output: string, context: Ctx): Grade {
   const groups = JSON.parse(context.vars.groups!) as string[][];
   if (groups.length === 0) {
     // Not in the book: nothing can be "right"; smarter search should call it a weak match (word search has no such signal).
-    if (method !== "smart") return { pass: true, score: 1, reason: "not in the book (word search gives no weak-match signal)" };
+    if (!method.startsWith("smart")) return { pass: true, score: 1, reason: "not in the book (word search gives no weak-match signal)" };
     return { pass: true, score: 1, reason: weak ? "not in the book: marked weak" : "not in the book: not marked weak", namedScores: { "off-topic marked weak": weak ? 1 : 0 } };
   }
   const right = new Set(groups.flat());

@@ -31,11 +31,14 @@ const sha = (...parts: string[]): string => {
   return h.digest("hex");
 };
 
+/** words: today's default; smart: Part B; smart-no-terms: Part B without Haiku's textbook terms (no Haiku call first). */
+export type Method = "words" | "smart" | "smart-no-terms";
+
 export interface Bench {
   set: TestSet;
   questions: Question[];
   /** The pages each method would send Claude for a question, best first. */
-  find(q: Question, method: "words" | "smart"): Promise<{ refs: PageRef[]; weak: boolean }>;
+  find(q: Question, method: Method): Promise<{ refs: PageRef[]; weak: boolean }>;
   /** The pages as Claude sees them (labels and text cut to PAGE_CHARS). */
   sentPages(refs: PageRef[]): SentPage[];
   /** The Haiku check of an answer against its pages, from the saved checks (the same file the Step 5 runner uses). */
@@ -128,8 +131,9 @@ export function openBench(opts: { paid: boolean }): Bench {
     },
   };
 
-  const find = async (q: Question, method: "words" | "smart"): Promise<{ refs: PageRef[]; weak: boolean }> => {
-    const hits = indexFor(q.book).search(q.q, (terms[q.id]?.terms ?? []).join(", "), method === "words" ? SEARCH_PAGES : 30, EXTRA_WEIGHT);
+  const find = async (q: Question, method: Method): Promise<{ refs: PageRef[]; weak: boolean }> => {
+    const useTerms = method !== "smart-no-terms";
+    const hits = indexFor(q.book).search(q.q, useTerms ? (terms[q.id]?.terms ?? []).join(", ") : "", method === "words" ? SEARCH_PAGES : 30, EXTRA_WEIGHT);
     if (method === "words") {
       const best = hits[0]?.score ?? 0;
       return { refs: hits.filter((h) => h.score >= best * SEARCH_SHARE).map((h) => `${h.page.materialId}:${h.page.pdfPage}`), weak: false };
