@@ -706,6 +706,12 @@ function BookPages(props: { book: NonNullable<ContextInfo["book"]>; id: string }
       <p className="sources-title" id={`book-${props.id}`}>
         From your books <span className="book-why">{why}, answered by {model}</span>
       </p>
+      {book.search === "smart" && (
+        <p className="book-search">{book.weak ? "Found by smarter search, but only weak matches: your books may not cover this." : "Found by smarter search (words and meaning)."}</p>
+      )}
+      {book.search === "words" && book.fallback && (
+        <p className="book-search">Found by word search: smarter search was not used ({book.fallback}).</p>
+      )}
       {book.pages.length === 0 ? (
         <p className="book-none">No page in your books matched, so this answer is not from your material.</p>
       ) : (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExamKind, Material, MaterialPage, Subject } from "@study-tree/contracts";
 import { api, bookPageUrl, uploadBook } from "./api.ts";
 import { FindInBooks } from "./FindInBooks.tsx";
+import { SmartSearchPanel } from "./SmartSearchPanel.tsx";
 import { SyllabusPanel } from "./SyllabusPanel.tsx";
 
 /**
@@ -61,6 +62,7 @@ export function LibraryPage(props: { onTeach?: (topicId: string) => void }) {
           {subjects.map((s) => (
             <SubjectCard key={s.id} subject={s} onChanged={refresh} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
           ))}
+          {subjects.length > 0 && <SmartSearchPanel subjects={subjects} />}
           {adding ? (
             <SubjectForm
               title="Add a subject"

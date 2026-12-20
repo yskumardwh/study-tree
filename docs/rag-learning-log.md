@@ -202,3 +202,16 @@ them when they fit. In structured output, field order is thinking order: put the
 **CV line (draft):** Found and fixed two production issues in a RAG answer checker by running real sessions — a
 prompt example copied into citations, and verdict-before-reason ordering in structured output; reordering raised
 the checker's detection of planted wrong numbers from 2/8 to 5/8 and cut noisy "partly" verdicts by two thirds (30 to 10).
+
+
+## Part B: smarter search in the app, 19 Dec 2026
+
+Method E (word search with Haiku's terms + voyage-4 meaning search, merged by rank, then rerank-2.5-lite on the top 20) now runs in the app, behind a setting in My books. **Off by default**, as agreed: E gained 5 questions and lost 2 (a21, a29) on the test set, and the rule was "lose none". The two losses look like gaps in the answer key, but they were found by reading E's results, so the key wasn't changed.
+
+- **Storage:** migration 17 adds `page_vectors` (book, page, model, dims, vector as bytes). The model is part of the key, so a new model adds vectors instead of mixing. PGlite has no vector extension bundled, so similarity is worked out in TypeScript, as in the test runner; a subject's vectors are loaded once and kept in memory.
+- **Preparing books:** My books shows each subject's teaching pages, how many are prepared, and the rough tokens and cost before anything is sent. "Prepare" sends only pages without a vector, 48 at a time, saving after each batch. With the setting on, a new book is prepared as soon as it is read.
+- **A question never waits long on Voyage:** the question's vector and the rerank share one 3-second limit, with no retries. If the question can't be embedded, or a subject isn't prepared, the app uses word search, and the answer says why under "From your books". If only the rerank fails, the merged order is used (method D).
+- **Weak match:** when the best page's meaning similarity is under 0.45 and no word score reaches 15, Claude is told the pages may not cover the question, and the answer check expects "Not in your material".
+- **What the student sees:** "Found by smarter search (words and meaning)" under an answer's book pages, or the weak-match note, or why it fell back.
+- **Tests (free):** 13 server tests with stand-in embedders (storage, merging, timeouts, fallbacks, the setting, preparing once, a removed book's vectors going with it, the weak-match line), and a browser test of the My books panel. Search *quality* is what the test set measured; these tests check the plumbing.
+- **Privacy:** with it on, book pages go to Voyage (MongoDB, US). The panel says so. Before the pilot this goes in the consent page (pilot proposal P6).

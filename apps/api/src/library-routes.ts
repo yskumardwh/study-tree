@@ -11,6 +11,9 @@ import {
   SubjectResponse,
   BookSearchBody,
   BookSearchResponse,
+  PrepareResponse,
+  SmartSearchBody,
+  SmartSearchResponse,
   SyllabusBody,
   SyllabusTextResponse,
   TopicPagesBody,
@@ -74,6 +77,46 @@ export async function libraryRoutes(app: FastifyInstance, opts: { library: Libra
   app.addContentTypeParser("application/pdf", (_req, payload, done) => done(null, payload));
 
   app.get("/api/library", async () => LibraryResponse.parse({ subjects: await library.subjects() }));
+
+  // ---------- Part B (19 Dec): smarter search ----------
+
+  const smartReply = async () => {
+    const s = await library.smartSearch();
+    const subjects = [];
+    if (s.available) {
+      for (const subject of await library.subjects()) {
+        const state = await library.prepareState(subject.id);
+        if (state) subjects.push({ subjectId: subject.id, ...state });
+      }
+    }
+    return SmartSearchResponse.parse({ ...s, subjects });
+  };
+
+  app.get("/api/smart-search", smartReply);
+
+  app.put("/api/smart-search", async (req, reply) => {
+    const parsed = SmartSearchBody.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Say whether smarter search is on." });
+    if (parsed.data.on && !(await library.smartSearch()).available) {
+      return reply.code(409).send({ error: "Smarter search needs a Voyage key (VOYAGE_API_KEY in the .env file)." });
+    }
+    await library.setSmartSearch(parsed.data.on);
+    return smartReply();
+  });
+
+  /** Sends a subject's unprepared pages to Voyage once. The page shows the estimate first; this is the paid step. */
+  app.post<{ Params: { id: string } }>("/api/subjects/:id/prepare-search", async (req, reply) => {
+    if (!(await library.smartSearch()).available) return reply.code(409).send({ error: "Smarter search needs a Voyage key (VOYAGE_API_KEY in the .env file)." });
+    let done;
+    try {
+      done = await library.prepare(req.params.id);
+    } catch (err) {
+      console.error("preparing for smarter search failed", err);
+      return reply.code(502).send({ error: "Voyage did not answer. Pages prepared so far are kept; try again later." });
+    }
+    if (!done) return reply.code(404).send({ error: "This subject is not there any more." });
+    return PrepareResponse.parse({ ...done, state: await library.prepareState(req.params.id) });
+  });
 
   app.post("/api/subjects", async (req, reply) => {
     const parsed = SubjectBody.safeParse(req.body);

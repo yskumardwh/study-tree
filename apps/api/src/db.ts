@@ -279,6 +279,22 @@ const MIGRATIONS: { id: number; sql: string }[] = [
     id: 16,
     sql: `ALTER TABLE syllabus_topics ADD COLUMN checks_right INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // Part B (19 Dec): smarter search. One vector per teaching page and model (voyage-4: 1024 numbers as 4-byte
+    // floats). The model is part of the key, so a new model adds its own vectors instead of mixing with the old ones.
+    // PGlite has no vector extension bundled, so similarity is worked out in TypeScript (smart-search.ts).
+    id: 17,
+    sql: `
+      CREATE TABLE page_vectors (
+        material_id  TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+        pdf_page     INTEGER NOT NULL,
+        model        TEXT NOT NULL,
+        dims         INTEGER NOT NULL,
+        vector       BYTEA NOT NULL,
+        PRIMARY KEY (material_id, pdf_page, model)
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;

@@ -1,4 +1,6 @@
 import {
+  PrepareResponse,
+  SmartSearchResponse,
   SuggestTopicsResponse,
   RenameTopicResponse,
   MessageResponse,
@@ -158,6 +160,10 @@ export const api = {
   // Phase 1a slice 3 (16 Dec): search a subject's books.
   searchBooks: (subjectId: string, body: BookSearchBody) =>
     getJson(`/api/subjects/${subjectId}/search`, BookSearchResponse, jsonBody("POST", body)),
+  // Part B (19 Dec): smarter search: the setting, and preparing a subject's books (the paid step).
+  smartSearch: () => getJson("/api/smart-search", SmartSearchResponse),
+  setSmartSearch: (on: boolean) => getJson("/api/smart-search", SmartSearchResponse, jsonBody("PUT", { on })),
+  prepareSearch: (subjectId: string) => getJson(`/api/subjects/${subjectId}/prepare-search`, PrepareResponse, { method: "POST" }),
   deletePersona: async (id: string) => {
     const res = await fetch(`/api/personas/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);

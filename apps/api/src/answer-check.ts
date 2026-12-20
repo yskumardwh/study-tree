@@ -274,10 +274,10 @@ export const CHECKED_HOWS: readonly string[] = ["topic", "exam", "better"];
  * sentences. Never throws: a failed check comes back as "failed" with no marks, and the answer stays as it was.
  * Pages are cut to PAGE_CHARS, as Claude saw them.
  */
-export async function runAnswerCheck(provider: Pick<ChatProvider, "checkAnswer">, answer: string, pages: { label: string; text: string }[]): Promise<AnswerCheck> {
+export async function runAnswerCheck(provider: Pick<ChatProvider, "checkAnswer">, answer: string, pages: { label: string; text: string }[], weakMatch = false): Promise<AnswerCheck> {
   try {
     const sent = pages.map((p) => ({ label: p.label, text: p.text.slice(0, PAGE_CHARS).trim() }));
-    const l1 = layer1({ answer, sent, weakMatch: false });
+    const l1 = layer1({ answer, sent, weakMatch });
     const content = checkContent(l1.sentences, sent);
     const r = content ? await provider.checkAnswer({ content }) : { checks: [], model: null, inputTokens: 0, outputTokens: 0 };
     return {

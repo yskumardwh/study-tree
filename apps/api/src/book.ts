@@ -44,13 +44,18 @@ export const BOOK_RULES = [
 ].join(" ");
 
 /** The system prompt with the book rules and the pages added after it. */
-export function withBook(system: string, input: { subject: string; topic?: string | null; pages: BookPage[] }): string {
+/** Part B: said to Claude when smarter search found only weak matches (the books may not cover the question). */
+export const WEAK_MATCH_NOTE =
+  "Search found only weak matches for this question: these pages may not cover it. If they don't, say so first and mark your answer \"Not in your material\".";
+
+export function withBook(system: string, input: { subject: string; topic?: string | null; pages: BookPage[]; weak?: boolean }): string {
   const about = input.topic ? `Subject: ${input.subject}. Syllabus topic: ${input.topic}.` : `Subject: ${input.subject}.`;
   const pages = input.pages.length
     ? input.pages.map((p) => `[${p.label}]\n${p.text.slice(0, PAGE_CHARS).trim()}`).join("\n\n---\n\n")
     : "(No pages from the learner's books were found for this. Say so, and mark anything you add \"Not in your material\".)";
   const example = input.pages[0] ? ` For example: [${input.pages[0].label}].` : "";
-  return `${system}\n\n${BOOK_RULES}${example}\n${about}\n\nPages from the learner's books:\n\n${pages}`;
+  const weak = input.weak && input.pages.length ? `\n${WEAK_MATCH_NOTE}` : "";
+  return `${system}\n\n${BOOK_RULES}${example}\n${about}${weak}\n\nPages from the learner's books:\n\n${pages}`;
 }
 
 /** The first question in a "Teach me this topic" chat. */

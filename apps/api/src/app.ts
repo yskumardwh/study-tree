@@ -54,7 +54,7 @@ import { AnswerRefusedError, ProviderSetupError, ShownError, deeperText, type Ch
 import { checkExact } from "./notecheck.ts";
 import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
-import type { Library } from "./library.ts";
+import type { FoundPages, Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
 import { CHECKED_HOWS, runAnswerCheck } from "./answer-check.ts";
@@ -696,6 +696,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
     let book: ContextInfo["book"] | undefined;
     // Answer check (19 Dec): the pages as sent, for checking the answer against them afterwards.
     let bookPages: BookPage[] = [];
+    let weakMatch = false;
     let exam: { kind: "university" | "competitive"; numericals: boolean } | undefined;
     let teaching: string | null = null;
     if (library && subject) {
@@ -704,13 +705,19 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       let pages: BookPage[];
       let bookHow: NonNullable<ContextInfo["book"]>["how"];
       let terms: string[] | undefined;
+      // Part B: what found the pages when they were searched for (word or smarter search).
+      let found: FoundPages | undefined;
+      const find = async (q: string, t: string[] = []): Promise<BookPage[]> => {
+        found = await library.findPages(subject.id, q, t);
+        return found.pages;
+      };
       // Phase 1a slice 5: exam practice (asked for, or Answer again on exam practice): the topic's pages, or the best
       // pages for the question outside a topic, on the main model, shaped by the subject's exam.
       const examAsked = ("exam" in parsed.data && parsed.data.exam === true) || replaced?.contextInfo?.book?.how === "exam";
       if (examAsked) {
         bookHow = "exam";
-        pages = topic ? await library.topicPages(topic.id) : await library.searchPages(subject.id, question);
-        if (topic && pages.length === 0) pages = await library.searchPages(subject.id, topic.title);
+        pages = topic ? await library.topicPages(topic.id) : await find(question);
+        if (topic && pages.length === 0) pages = await find(topic.title);
         exam = { kind: subject.examKind, numericals: subject.numericals };
       } else if (better && replaced?.contextInfo?.book) {
         bookHow = "better";
@@ -720,7 +727,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
         teaching = topic.id;
         pages = await library.topicPages(topic.id);
         // A topic not linked to any page yet: the best pages for its name instead.
-        if (pages.length === 0) pages = await library.searchPages(subject.id, topic.title);
+        if (pages.length === 0) pages = await find(topic.title);
       } else {
         bookHow = "search";
         try {
@@ -729,16 +736,19 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
           if (!(err instanceof ShownError)) throw err;
           terms = [];
         }
-        pages = await library.searchPages(subject.id, question, terms);
+        pages = await find(question, terms);
       }
       const tier = bookHow === "search" && !better ? "fast" : "main";
-      system = withBook(system, { subject: subject.name, topic: topic?.title ?? null, pages });
+      const weak = found?.weak === true;
+      system = withBook(system, { subject: subject.name, topic: topic?.title ?? null, pages, weak });
       bookPages = pages;
+      weakMatch = weak;
       if (exam) system = `${system}\n\n${examRules({ ...exam, name: subject.examName })}`;
       book = {
         subjectId: subject.id, how: bookHow, tier,
         pages: pages.map(({ label, materialId, pdfPage, printedPage, bookName }) => ({ label, materialId, pdfPage, printedPage, bookName })),
         ...(terms ? { terms } : {}),
+        ...(found ? { search: found.search, ...(found.weak ? { weak: true } : {}), ...(found.fallback ? { fallback: found.fallback } : {}) } : {}),
       };
     }
     // What Claude saw (12 Dec): a short record kept with the answer.
@@ -834,7 +844,7 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
       maybeFold(thread.id);
       // The answer is already shown; the check follows on the same stream and is saved even if the learner has left.
       if (checking) {
-        const check = await runAnswerCheck(provider, text, bookPages);
+        const check = await runAnswerCheck(provider, text, bookPages, weakMatch);
         const checked = await store.setAnswerCheck(answer.id, check);
         if (checked) send({ type: "check", message: checked });
       }

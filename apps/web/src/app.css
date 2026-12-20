@@ -9057,3 +9057,59 @@ button.head-exam:disabled {
   margin: 0 0 0.3em;
   font-weight: 600;
 }
+
+/* ---------- Smarter search (Part B, 19 Dec) ---------- */
+.lib-smart {
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+}
+
+.lib-smart h2 {
+  margin: 0;
+  font: 700 var(--size-title) var(--font-read);
+}
+
+.lib-smart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.lib-smart .t-sub {
+  margin: 6px 0;
+}
+
+.lib-smart .lib-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.lib-smart-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-smart-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--size-s);
+}
+
+.book-search {
+  margin: 2px 0 6px;
+  font-size: var(--size-s);
+  color: var(--muted);
+}

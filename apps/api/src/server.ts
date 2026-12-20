@@ -5,6 +5,7 @@ import { createProvider } from "./provider.ts";
 import { Store } from "./store.ts";
 import { Backups, backupDirFrom } from "./backup.ts";
 import { Library, materialDirFrom } from "./library.ts";
+import { meaningToolsFrom } from "./smart-search.ts";
 
 const port = Number(process.env.API_PORT ?? 4310);
 const dataDir = process.env.DATA_DIR ?? "../../data/pglite";
@@ -15,6 +16,8 @@ const backups = new Backups(db, store, backupDirFrom(process.env, dataDir));
 // Phase 1a slice 1 (16 Dec): subjects and books; each book PDF is kept in MATERIAL_DIR (data/material by default).
 const library = new Library(db, materialDirFrom(process.env, dataDir));
 await library.recover();
+// Part B (19 Dec): smarter search when there is a Voyage key (or EMBEDDER=fake for the browser tests); off until turned on.
+library.useMeaning(meaningToolsFrom(process.env));
 const app = buildApp({ provider, store, backups, library });
 
 // Backup (13 Dec): the daily copy when the app starts, and every hour after (the app may stay open past midnight).

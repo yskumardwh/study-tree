@@ -9,6 +9,20 @@ import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPag
 import type { LinkInput, LinkResult, SyllabusResult } from "./provider.ts";
 import { PageIndex } from "./search.ts";
 import { pageLabel, SEARCH_PAGES, SEARCH_SHARE, TOPIC_PAGES, type BookPage } from "./book.ts";
+import {
+  loadPageVectors, prepareState, preparePages, setSmartSearch, smartRank, smartSearchOn,
+  type MeaningTools, type PageRef, type PrepareState,
+} from "./smart-search.ts";
+
+/** What found a question's pages: word search, or smarter search (Part B) with its weak-match signal. */
+export interface FoundPages {
+  pages: BookPage[];
+  search: "words" | "smart";
+  /** Smarter search only: the best page is a weak match (the books may not cover the question). */
+  weak: boolean;
+  /** Smarter search only: why it fell back to word search, when it did. */
+  fallback?: string;
+}
 
 /**
  * Phase 1a slice 1 (16 Dec): subjects, the books added to them, and their pages.
@@ -69,12 +83,102 @@ export class Library {
   /** Books being read now, so tests (and shutdown) can wait for them. */
   private readonly reading = new Map<string, Promise<void>>();
 
+  /** Part B: the embedder and reranker for smarter search; null when there is no Voyage key (word search only). */
+  private meaning: MeaningTools | null = null;
+  /** Each subject's page vectors, kept until its books or vectors change. */
+  private readonly vectorCache = new Map<string, { key: string; items: { item: PageRef; vector: Float32Array }[] }>();
+  /** Subjects being prepared now, so a second request waits for the same run instead of paying twice. */
+  private readonly preparing = new Map<string, Promise<{ embedded: number; tokens: number }>>();
+
   constructor(
     private readonly db: Db,
     readonly dir: string,
     private readonly pdftotext: string = findPdftotext(),
   ) {
     mkdirSync(dir, { recursive: true });
+  }
+
+  // ---------- Part B (19 Dec): smarter search ----------
+
+  useMeaning(tools: MeaningTools | null): void {
+    this.meaning = tools;
+    this.vectorCache.clear();
+  }
+
+  /** Whether smarter search can run (a Voyage key), whether it is on, and the model its vectors come from. */
+  async smartSearch(): Promise<{ available: boolean; on: boolean; model: string | null }> {
+    return { available: this.meaning !== null, on: await smartSearchOn(this.db), model: this.meaning?.embedder.model ?? null };
+  }
+
+  async setSmartSearch(on: boolean): Promise<void> {
+    await setSmartSearch(this.db, on);
+  }
+
+  /** How much of a subject is prepared. Free. Null when the subject is not there or smarter search can't run. */
+  async prepareState(subjectId: string): Promise<PrepareState | null> {
+    if (!this.meaning || !(await this.subject(subjectId))) return null;
+    return prepareState(this.db, subjectId, this.meaning.embedder.model);
+  }
+
+  /** Sends a subject's unprepared pages to the embedder (billed by Voyage; free inside its free tokens). */
+  async prepare(subjectId: string): Promise<{ embedded: number; tokens: number } | null> {
+    const tools = this.meaning;
+    if (!tools || !(await this.subject(subjectId))) return null;
+    const running = this.preparing.get(subjectId);
+    if (running) return running;
+    const run = preparePages(this.db, subjectId, tools.embedder).finally(() => {
+      this.preparing.delete(subjectId);
+      this.vectorCache.delete(subjectId);
+    });
+    this.preparing.set(subjectId, run);
+    return run;
+  }
+
+  /** Waits for a subject being prepared (tests). */
+  prepared(subjectId: string): Promise<unknown> {
+    return this.preparing.get(subjectId) ?? Promise.resolve();
+  }
+
+  private async vectorsOf(subjectId: string, model: string, bookKey: string): Promise<{ item: PageRef; vector: Float32Array }[]> {
+    const key = `${model}|${bookKey}`;
+    const cached = this.vectorCache.get(subjectId);
+    if (cached && cached.key === key) return cached.items;
+    const items = await loadPageVectors(this.db, subjectId, model);
+    this.vectorCache.set(subjectId, { key, items });
+    return items;
+  }
+
+  /**
+   * The best pages for a question. With smarter search on and the subject's books prepared: method E (word and
+   * meaning search merged, then reranked). Otherwise, or when Voyage fails or is slow: word search, as before.
+   */
+  async findPages(subjectId: string, question: string, terms: string[] = [], limit = SEARCH_PAGES): Promise<FoundPages> {
+    const words = async (fallback?: string): Promise<FoundPages> => ({
+      pages: await this.searchPages(subjectId, question, terms, limit),
+      search: "words",
+      weak: false,
+      ...(fallback ? { fallback } : {}),
+    });
+    const tools = this.meaning;
+    if (!tools || !(await smartSearchOn(this.db))) return words();
+    const found = await this.searchIndex(subjectId);
+    if (!found) return words();
+    const vectors = await this.vectorsOf(subjectId, tools.embedder.model, [...found.books.keys()].join(","));
+    if (vectors.length === 0) return words("books not prepared");
+    const byRef = new Map(found.index.pages.map((p) => [`${p.materialId}:${p.pdfPage}`, p]));
+    const wordHits = found.index.search(question, terms.join(", "), 30).map(({ page, score }) => ({ ref: `${page.materialId}:${page.pdfPage}`, score }));
+    let r;
+    try {
+      r = await smartRank({ question, wordHits, vectors, textOf: (ref) => byRef.get(ref)?.text ?? "", tools, limit });
+    } catch (err) {
+      return words(err instanceof Error && err.name === "TimeoutError" ? "Voyage took too long" : "Voyage did not answer");
+    }
+    const pages = r.refs.flatMap((ref) => {
+      const page = byRef.get(ref);
+      const book = page && found.books.get(page.materialId);
+      return page && book ? [{ materialId: page.materialId, pdfPage: page.pdfPage, text: page.text, bookName: book.name, printedPage: printedPage(page.pdfPage, book.pageOffset) }] : [];
+    });
+    return { pages: labelled(pages), search: "smart", weak: r.weak };
   }
 
   /** The PDF of a book. The id is checked to be one of ours before any path is made from it. */
@@ -454,7 +558,9 @@ export class Library {
   /** Step 2: the PDF is saved; read its pages in the background. */
   async saved(id: string, bytes: number): Promise<Material> {
     await this.db.query("UPDATE materials SET bytes = $2, status = 'reading' WHERE id = $1", [id, bytes]);
-    const run = this.read(id).finally(() => this.reading.delete(id));
+    const run = this.read(id)
+      .then(() => this.prepareIfOn(id))
+      .finally(() => this.reading.delete(id));
     this.reading.set(id, run);
     return (await this.material(id))!;
   }
@@ -468,6 +574,14 @@ export class Library {
   /** Resolves when the book has been read (or failed). */
   settled(id: string): Promise<void> {
     return this.reading.get(id) ?? Promise.resolve();
+  }
+
+  /** Part B: with smarter search on, a newly read book is prepared at once. A failure leaves it for the Prepare button. */
+  private async prepareIfOn(id: string): Promise<void> {
+    if (!this.meaning || !(await smartSearchOn(this.db))) return;
+    const m = await this.material(id);
+    if (m?.status !== "ready") return;
+    await this.prepare(m.subjectId)?.catch((err: unknown) => console.error("preparing for smarter search failed", err));
   }
 
   private async read(id: string): Promise<void> {

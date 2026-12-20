@@ -19,7 +19,7 @@ export default defineConfig({
     {
       command: "pnpm --filter @study-tree/api start",
       url: `http://127.0.0.1:${API_PORT}/api/health`,
-      env: { PROVIDER: "fake", API_PORT, DATA_DIR: "memory", BACKUP_DIR: "off", FAKE_DELAY_MS: "20" },
+      env: { PROVIDER: "fake", EMBEDDER: "fake", API_PORT, DATA_DIR: "memory", BACKUP_DIR: "off", FAKE_DELAY_MS: "20" },
       reuseExistingServer: false,
       timeout: 60_000,
     },

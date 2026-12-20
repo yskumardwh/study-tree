@@ -207,6 +207,13 @@ export const ContextInfo = z.object({
     })),
     /** Claude Haiku's textbook terms used to find the pages, when it searched. */
     terms: z.array(z.string()).optional(),
+    /**
+     * Part B (19 Dec): when pages were searched for, what found them: word search, or smarter search (words + meaning
+     * + reranker). weak: smarter search found only weak matches. fallback: why smarter search fell back to words.
+     */
+    search: z.enum(["words", "smart"]).optional(),
+    weak: z.boolean().optional(),
+    fallback: z.string().optional(),
   }).optional(),
   /**
    * Answer check (19 Dec): on lessons, exam practice and Explain better, the sentences a page doesn't support.
@@ -633,6 +640,24 @@ export const Subject = z.object({
 export type Subject = z.infer<typeof Subject>;
 export const LibraryResponse = z.object({ subjects: z.array(Subject) });
 export type LibraryResponse = z.infer<typeof LibraryResponse>;
+
+/**
+ * Part B (19 Dec): smarter search. available: the server has a Voyage key. Per subject: its teaching pages, how many
+ * are prepared (have a vector), and the rough tokens still to send.
+ */
+export const PrepareState = z.object({ pages: z.number().int(), embedded: z.number().int(), todo: z.number().int(), tokens: z.number().int() });
+export type PrepareState = z.infer<typeof PrepareState>;
+export const SmartSearchResponse = z.object({
+  available: z.boolean(),
+  on: z.boolean(),
+  model: z.string().nullable(),
+  subjects: z.array(PrepareState.extend({ subjectId: z.string() })),
+});
+export type SmartSearchResponse = z.infer<typeof SmartSearchResponse>;
+export const SmartSearchBody = z.object({ on: z.boolean() });
+export type SmartSearchBody = z.infer<typeof SmartSearchBody>;
+export const PrepareResponse = z.object({ embedded: z.number().int(), tokens: z.number().int(), state: PrepareState });
+export type PrepareResponse = z.infer<typeof PrepareResponse>;
 export const SubjectBody = z.object({
   name: z.string().trim().min(1).max(80),
   examKind: ExamKind,

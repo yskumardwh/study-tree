@@ -13,6 +13,7 @@ Built in December 2026 by vibe coding with Claude Code: every feature was propos
 - **Teaching answers:** diagrams (Mermaid), charts (Vega-Lite), maths (KaTeX), tables, "Key idea" and "Check yourself" blocks.
 - **Answer as:** choose who answers (a persona), and tell the app about yourself once.
 - **Answer again** keeps every version; switch between them or delete one.
+- **Smarter search (optional):** with a Voyage key (`VOYAGE_API_KEY` in `.env`), questions find book pages by meaning as well as words, and a reranker picks the best. Off until you turn it on in My books; each book is prepared once.
 - **Your data stays yours:** stored on your own computer; daily backup, Markdown export, restore.
 
 ## Run
