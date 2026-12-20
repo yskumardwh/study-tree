@@ -16,6 +16,7 @@ import { TOPIC_IDS } from "./my-answer.ts";
  * Topics of one subject run in order, so later ones merge into ideas the earlier ones found.
  *   npx tsx --env-file-if-exists=../../.env evals/subject-map-bench.ts          (free: saved maps, or the estimate)
  *   npx tsx --env-file-if-exists=../../.env evals/subject-map-bench.ts --yes    (buys the maps not saved yet)
+ *   add --only=cs or --only=anatomy for one subject's topics
  */
 
 export interface BenchTopic {
@@ -61,9 +62,19 @@ export function estimate(t: BenchTopic): number {
 
 const VECTORS_FILE = `${RETRIEVAL_DIR}/evals/map-idea-vectors.json`;
 
-export async function runMaps(paid: boolean): Promise<void> {
+export async function runMaps(paid: boolean, only?: string, recheck: string[] = []): Promise<void> {
   const maps = readMaps();
-  const todo = benchTopics().filter((t) => !maps[t.id]);
+  // Rechecking: Sonnet's saved ideas and links go through the pipeline again (label matching, check, merge);
+  // only the Haiku checks are bought again. For topics without merges, the saved map holds everything Sonnet wrote.
+  const reuse = new Map<string, TopicMap>();
+  for (const id of recheck) {
+    const m = maps[id];
+    if (!m || m.merged.length) throw new Error(`${id}: nothing saved, or it had merges, so Sonnet's output isn't all there`);
+    reuse.set(id, m);
+    delete maps[id];
+  }
+  const chosen = benchTopics().filter((t) => !only || t.subject === only);
+  const todo = chosen.filter((t) => !maps[t.id]);
   if (!todo.length) return;
   if (!paid) throw new NotCached(`${todo.length} topic maps (about $${todo.reduce((s, t) => s + estimate(t), 0).toFixed(2)})`);
   const claude = new ClaudeProvider({ model: "claude-sonnet-5-5", effort: "low" });
@@ -79,13 +90,24 @@ export async function runMaps(paid: boolean): Promise<void> {
     }
     return texts.map((t) => Float32Array.from(saved[sha(t)]!));
   };
-  for (const t of benchTopics()) {
+  for (const t of chosen) {
     if (maps[t.id]) continue;
-    const existing: MapIdea[] = Object.values(maps).filter((m) => m.subject === t.subject).flatMap((m) => m.ideas);
+    const order = benchTopics().map((x) => x.id);
+    const existing: MapIdea[] = Object.entries(maps)
+      .filter(([id, m]) => m.subject === t.subject && order.indexOf(id) < order.indexOf(t.id))
+      .flatMap(([, m]) => m.ideas);
+    const old = reuse.get(t.id);
     const started = performance.now();
     const map = await buildTopicMap(
       {
-        extract: (i) => claude.topicMap(i),
+        extract: old
+          ? async () => ({
+              ideas: old.ideas.map((i) => ({ name: i.name, meaning: i.meaning, page: i.page })),
+              links: old.links.map((l) => ({ from: l.from, type: l.type, to: l.to, book_words: l.bookWords, page: l.page })),
+              inputTokens: 0,
+              outputTokens: 0,
+            })
+          : (i) => claude.topicMap(i),
         checkClaims: (i) => claude.checkClaims(i),
         existing,
         embed,
@@ -116,7 +138,9 @@ export function showMaps(): void {
 if (import.meta.url === `file:///${process.argv[1]!.replace(/\\/g, "/")}`) {
   const paid = process.argv.includes("--yes");
   try {
-    await runMaps(paid);
+    const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+    const recheck = process.argv.find((a) => a.startsWith("--recheck="))?.slice(10).split(",") ?? [];
+    await runMaps(paid, only, recheck);
     showMaps();
   } catch (err) {
     if (err instanceof NotCached) console.log(err.message);

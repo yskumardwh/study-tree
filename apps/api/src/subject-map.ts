@@ -134,6 +134,8 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** A page label as the model wrote it, sometimes with the square brackets the pages are shown in. */
+export const cleanLabel = (s: string) => s.trim().replace(/^\[/, "").replace(/\]$/, "").trim();
 
 const State = Annotation.Root({
   topic: Annotation<string>(),
@@ -159,14 +161,14 @@ function mapGraph(deps: MapDeps) {
       const content = `Topic: ${s.topic}\n\nPages:\n\n${s.pages.map((p) => `[${p.label}]\n${p.text}`).join("\n\n---\n\n")}`;
       const out = await deps.extract({ content });
       const ideas: MapIdea[] = [];
-      for (const i of out.ideas) if (!ideas.some((x) => flat(x.name) === flat(i.name))) ideas.push({ ...i, aka: [] });
+      for (const i of out.ideas) if (!ideas.some((x) => flat(x.name) === flat(i.name))) ideas.push({ ...i, page: cleanLabel(i.page), aka: [] });
       const known = new Set(ideas.map((i) => flat(i.name)));
       const byLabel = new Map(s.pages.map((p) => [p.label, p]));
       const links: MapLink[] = out.links.map((l) => {
-        const base = { from: l.from, type: l.type, to: l.to, bookWords: l.book_words, page: l.page, verdict: "not checked" as const, reason: "" };
+        const base = { from: l.from, type: l.type, to: l.to, bookWords: l.book_words, page: cleanLabel(l.page), verdict: "not checked" as const, reason: "" };
         if (!known.has(flat(l.from)) || !known.has(flat(l.to))) return { ...base, dropped: "names an idea that isn't in the list" };
         if (flat(l.from) === flat(l.to)) return { ...base, dropped: "links an idea to itself" };
-        const page = byLabel.get(l.page);
+        const page = byLabel.get(base.page);
         if (!page || !realQuote(page.text, l.book_words)) return { ...base, dropped: "its book words aren't on its page" };
         return base;
       });

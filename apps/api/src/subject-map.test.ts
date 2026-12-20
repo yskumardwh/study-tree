@@ -17,7 +17,8 @@ const out: TopicMapOut = {
     { name: "Unit testing", meaning: "a repeat", page: "CS p. 470" },
   ],
   links: [
-    { from: "Unit testing", type: "is a type of", to: "Software testing", book_words: "Unit testing is a type of software testing.", page: "CS p. 470" },
+    // Labels sometimes come back in the square brackets the pages were shown in.
+    { from: "Unit testing", type: "is a type of", to: "Software testing", book_words: "Unit testing is a type of software testing.", page: "[CS p. 470]" },
     { from: "Early defect finding", type: "decreases", to: "Cost of fixing", book_words: "Finding defects early reduces the cost of fixing them.", page: "CS p. 470" },
     { from: "Unit testing", type: "needs", to: "Mocking", book_words: "Unit testing is a type of software testing.", page: "CS p. 470" },
     { from: "Software testing", type: "causes", to: "Unit testing", book_words: "Testing causes units.", page: "CS p. 470" },
