@@ -1,0 +1,24 @@
+# R4: agentic RAG. Today (E over both books) against a book filter (Haiku picks the book) and an agent
+# (createAgent, one search tool per book, may split the question); E's search underneath all three. The ceiling,
+# perfect routing, is E on the question's own book (the search suite's "smart, no Haiku terms").
+# Run with: pnpm eval agentic   (free if everything is saved; --yes buys what isn't)
+description: study tree agentic rag
+prompts: ["{{qid}}"]
+providers:
+  - id: file://search-provider.ts
+    label: "ceiling: E on the right book"
+    config: { method: smart-no-terms }
+  - id: file://search-provider.ts
+    label: "E today: both books"
+    config: { method: r4-all }
+  - id: file://search-provider.ts
+    label: "F filter"
+    config: { method: r4-filter }
+  - id: file://search-provider.ts
+    label: "A agent"
+    config: { method: r4-agent }
+tests: file://cases.ts:searchCases
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.ts:searchGrade

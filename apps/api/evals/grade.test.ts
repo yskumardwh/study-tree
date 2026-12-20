@@ -6,14 +6,19 @@ import { fromSentence } from "./my-answer.ts";
 describe("eval grading", () => {
   const groups = JSON.stringify([["anatomy:10", "anatomy:11"], ["anatomy:40"]]);
   it("search: first, top 3 and sent, from the pages a method would send", () => {
-    expect(searchGrade(JSON.stringify({ method: "words", refs: ["anatomy:11", "x:1"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 1, "top 3": 1, sent: 1 });
-    expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1", "x:2", "x:3", "anatomy:40"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 0, "top 3": 0, sent: 1 });
+    expect(searchGrade(JSON.stringify({ method: "words", refs: ["anatomy:11", "x:1"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 1, "top 3": 1, sent: 1, "every part sent": 0 });
+    expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1", "x:2", "x:3", "anatomy:40"], weak: false }), { vars: { groups } }).namedScores).toEqual({ first: 0, "top 3": 0, sent: 1, "every part sent": 0 });
+    // R4: every part, the right book, and how many pages the routing sent.
+    const both = searchGrade(JSON.stringify({ method: "r4-agent", refs: ["anatomy:11", "anatomy:40"], weak: false, books: ["anatomy"] }), { vars: { groups } }).namedScores;
+    expect(both).toMatchObject({ "every part sent": 1, "right book": 1, "pages sent": 2 });
+    expect(searchGrade(JSON.stringify({ method: "r4-filter", refs: ["x:1"], weak: false, books: ["biology"] }), { vars: { groups } }).namedScores).toMatchObject({ "right book": 0 });
     expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1"], weak: false }), { vars: { groups } }).pass).toBe(false);
   });
   it("search: off-topic questions score the weak-match signal for smarter search only", () => {
     const none = { vars: { groups: "[]" } };
     expect(searchGrade(JSON.stringify({ method: "smart", refs: ["x:1"], weak: true }), none).namedScores).toEqual({ "off-topic marked weak": 1 });
     expect(searchGrade(JSON.stringify({ method: "words", refs: ["x:1"], weak: false }), none).namedScores).toBeUndefined();
+    expect(searchGrade(JSON.stringify({ method: "r4-agent", refs: [], weak: true, books: [] }), none).namedScores).toEqual({ "off-topic marked weak": 1 });
   });
   it("answer check: a planted mistake is caught by the rules or by Haiku's no or partly on its sentence", () => {
     const planted = (rules: number[], verdict: string) =>

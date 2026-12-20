@@ -1,6 +1,7 @@
 import { layer1, mutate } from "../src/answer-check.ts";
 import { judge, lessonRules, readLessons } from "./judge.ts";
 import { langchainLab, type LcMethod } from "./langchain-retrievers.ts";
+import { agenticLab, type R4Method } from "./agentic.ts";
 import { answerFor, checkCase, fromSentence, readAnswerCases, type MistakeKind } from "./my-answer.ts";
 import { NotCached, openBench, type Bench, type Method } from "../src/retrieval/bench.ts";
 
@@ -26,7 +27,7 @@ async function safely(run: () => Promise<unknown>): Promise<Result> {
 
 /** Search suite: the pages a method would send Claude for one test question. config.method: words or smart. */
 export class SearchProvider {
-  constructor(private readonly options: { id?: string; config?: { method?: Method | LcMethod } } = {}) {}
+  constructor(private readonly options: { id?: string; config?: { method?: Method | LcMethod | R4Method } } = {}) {}
   id(): string {
     return this.options.id ?? `study-tree-search-${this.options.config?.method ?? "words"}`;
   }
@@ -35,6 +36,12 @@ export class SearchProvider {
       const b = getBench();
       const q = b.questions.find((x) => x.id === context.vars.qid)!;
       const method = this.options.config?.method ?? "words";
+      // R4: today (both books), the book filter, the agent.
+      if (method.startsWith("r4-")) {
+        r4 ??= agenticLab(b, process.env.EVAL_PAID === "yes");
+        const run = await r4.find(q, method as R4Method);
+        return { method, refs: run.refs, weak: run.weak, books: run.books, searches: run.searches, ms: run.ms, usd: run.inputTokens * 0.1e-6 + run.outputTokens * 0.5e-6 };
+      }
       // R3: LangChain's retrievers, on the same bench.
       if (method.startsWith("lc-")) {
         lab ??= langchainLab(b, process.env.EVAL_PAID === "yes");
@@ -48,6 +55,7 @@ export class SearchProvider {
 }
 
 let lab: ReturnType<typeof langchainLab> | null = null;
+let r4: ReturnType<typeof agenticLab> | null = null;
 
 /** R2 check my answer: one answer (correct, or with one planted mistake), checked; the claims and their verdicts. */
 export class MyAnswerProvider {

@@ -87,11 +87,12 @@ export class FileCache extends BaseCache {
 }
 
 /** Haiku through LangChain: answers from the cache; a real call only when paid, and its cost goes in the spend log. */
-class PaidHaiku extends ChatAnthropic {
-  constructor(private readonly paid: boolean) {
+export class PaidHaiku extends ChatAnthropic {
+  /** fileCache: LangChain's text cache (R3). Off for R4: it keeps only the reply's text, not its tool calls. */
+  constructor(private readonly paid: boolean, fileCache = true) {
     // Thinking off on purpose: LangChain sends no thinking setting unless one is given, Haiku 5.5 then thinks by
     // default, and on long questions its thinking used all 800 tokens and the reply text came back empty (36 of 57).
-    super({ model: "claude-haiku-5-5", maxTokens: 800, thinking: { type: "disabled" }, cache: new FileCache(`${RETRIEVAL_DIR}/evals/lc-haiku-cache.json`) });
+    super({ model: "claude-haiku-5-5", maxTokens: 800, thinking: { type: "disabled" }, ...(fileCache ? { cache: new FileCache(`${RETRIEVAL_DIR}/evals/lc-haiku-cache.json`) } : {}) });
   }
   override async _generate(messages: BaseMessage[], options: this["ParsedCallOptions"], runManager?: CallbackManagerForLLMRun): Promise<ChatResult> {
     if (!this.paid) throw new NotCached("A Haiku rewrite");

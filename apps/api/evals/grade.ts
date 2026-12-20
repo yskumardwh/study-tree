@@ -8,11 +8,11 @@ interface Ctx { vars: Record<string, string> }
 type Grade = { pass: boolean; score: number; reason: string; namedScores?: Record<string, number> };
 
 export function searchGrade(output: string, context: Ctx): Grade {
-  const { refs, weak, method } = JSON.parse(output) as { refs: string[]; weak: boolean; method: string };
+  const { refs, weak, method, books } = JSON.parse(output) as { refs: string[]; weak: boolean; method: string; books?: string[] };
   const groups = JSON.parse(context.vars.groups!) as string[][];
   if (groups.length === 0) {
     // Not in the book: nothing can be "right"; smarter search should call it a weak match (word search has no such signal).
-    if (!method.startsWith("smart")) return { pass: true, score: 1, reason: "not in the book (word search gives no weak-match signal)" };
+    if (!method.startsWith("smart") && !method.startsWith("r4")) return { pass: true, score: 1, reason: "not in the book (word search gives no weak-match signal)" };
     return { pass: true, score: 1, reason: weak ? "not in the book: marked weak" : "not in the book: not marked weak", namedScores: { "off-topic marked weak": weak ? 1 : 0 } };
   }
   const right = new Set(groups.flat());
@@ -20,11 +20,20 @@ export function searchGrade(output: string, context: Ctx): Grade {
   const first = at === 1 ? 1 : 0;
   const top3 = at >= 1 && at <= 3 ? 1 : 0;
   const sent = at >= 1 ? 1 : 0;
+  const named: Record<string, number> = { first, "top 3": top3, sent };
+  // R4: a question taught in two places needs a right page for every part, not just one.
+  if (groups.length > 1) named["every part sent"] = groups.every((g) => g.some((r) => refs.includes(r))) ? 1 : 0;
+  // R4: did the routing pick the book(s) the right pages are in? (Both-book questions need both.)
+  if (books) {
+    const need = new Set(groups.flat().map((r) => r.split(":")[0]!));
+    named["right book"] = [...need].every((b) => books.includes(b)) ? 1 : 0;
+    named["pages sent"] = refs.length;
+  }
   return {
     pass: sent === 1,
     score: sent,
     reason: at ? `right page sent, at place ${at} (${refs.join(", ")})` : `right page not sent (${refs.join(", ") || "nothing"})`,
-    namedScores: { first, "top 3": top3, sent },
+    namedScores: named,
   };
 }
 

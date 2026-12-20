@@ -28,6 +28,7 @@
     "@langchain/classic": "1.0.67",
     "@langchain/community": "1.1.29",
     "@types/node": "24.19.2",
+    "langchain": "1.6.13",
     "promptfoo": "0.128.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
