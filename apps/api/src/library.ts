@@ -99,6 +99,20 @@ export class Library {
     mkdirSync(dir, { recursive: true });
   }
 
+  // ---------- R2 (19 Dec): the Check my answer switch, off until its evals pass ----------
+
+  async myAnswerOn(): Promise<boolean> {
+    const res = await this.db.query<{ value: string }>("SELECT value FROM settings WHERE key = 'check_my_answer'");
+    return res.rows[0]?.value === "on";
+  }
+
+  async setMyAnswer(on: boolean): Promise<void> {
+    await this.db.query(
+      "INSERT INTO settings (key, value) VALUES ('check_my_answer', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+      [on ? "on" : "off"],
+    );
+  }
+
   // ---------- Part B (19 Dec): smarter search ----------
 
   useMeaning(tools: MeaningTools | null): void {

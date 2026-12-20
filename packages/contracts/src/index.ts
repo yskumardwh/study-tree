@@ -161,6 +161,45 @@ export const Thread = z.object({
 });
 export type Thread = z.infer<typeof Thread>;
 
+/**
+ * R2 Check my answer (19 Dec 2026): a student's answer, checked claim by claim against their books. Saved on the reply
+ * message, so the card can be shown again. verdict: supported (green), not in book (grey), contradicts (red).
+ */
+const PageRef = z.object({ label: z.string(), materialId: z.string(), pdfPage: z.number().int() });
+export const MyAnswerResult = z.object({
+  version: z.string(),
+  status: z.enum(["done", "not covered", "no claims"]),
+  question: z.string(),
+  claims: z.array(z.object({
+    n: z.number().int(),
+    quote: z.string(),
+    claim: z.string(),
+    verdict: z.enum(["supported", "not in book", "contradicts"]),
+    reason: z.string(),
+    page: PageRef.nullable(),
+    bookWords: z.string(),
+    rule: z.string().optional(),
+  })),
+  shape: z.array(z.string()),
+  readAgain: z.array(PageRef),
+  unchecked: z.number().int(),
+  usage: z.object({ model: z.string().nullable(), inputTokens: z.number().int(), outputTokens: z.number().int() }),
+  ms: z.number().int(),
+});
+export type MyAnswerResult = z.infer<typeof MyAnswerResult>;
+/** R2: the answer to check, in a book chat. */
+export const MAX_ANSWER_CHARS = 8000;
+export const CheckAnswerBody = z.object({
+  myAnswer: z.object({
+    question: z.string().trim().min(1).max(500),
+    answer: z.string().trim().min(20, "Write a little more: at least a sentence or two.").max(MAX_ANSWER_CHARS),
+  }),
+});
+export type CheckAnswerBody = z.infer<typeof CheckAnswerBody>;
+/** R2: the Check my answer switch (My books). */
+export const MyAnswerSetting = z.object({ on: z.boolean() });
+export type MyAnswerSetting = z.infer<typeof MyAnswerSetting>;
+
 /** What Claude saw (12 Dec): a short record of what went into an answer. Ids only, not the text. */
 export const ContextInfo = z.object({
   personaId: z.string(),
@@ -226,6 +265,8 @@ export const ContextInfo = z.object({
     verdicts: z.array(z.object({ n: z.number().int(), verdict: z.enum(["yes", "partly", "no"]), reason: z.string() })).optional(),
     usage: z.object({ model: z.string().nullable(), inputTokens: z.number().int(), outputTokens: z.number().int() }).optional(),
   }).optional(),
+  /** R2 (19 Dec): on the reply to Check my answer, the check itself. */
+  myAnswer: MyAnswerResult.optional(),
 });
 export type ContextInfo = z.infer<typeof ContextInfo>;
 export type AnswerCheck = NonNullable<ContextInfo["answerCheck"]>;
@@ -444,6 +485,8 @@ export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("done"), message: Message, conversation: Conversation }),
   /** Answer check (19 Dec): after "done" when the answer's check was "checking"; the answer with its check. Always last. */
   z.object({ type: z.literal("check"), message: Message }),
+  /** R2 (19 Dec): Check my answer's progress ("Finding your points in the book… 3 of 9"). */
+  z.object({ type: z.literal("step"), text: z.string() }),
   z.object({ type: z.literal("error"), error: z.string(), message: Message.nullable() }),
 ]);
 export type StreamEvent = z.infer<typeof StreamEvent>;

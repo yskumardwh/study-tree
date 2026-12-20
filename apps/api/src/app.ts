@@ -56,6 +56,7 @@ import type { Store } from "./store.ts";
 import type { Backups } from "./backup.ts";
 import type { FoundPages, Library } from "./library.ts";
 import { libraryRoutes } from "./library-routes.ts";
+import { myAnswerRoutes } from "./my-answer-routes.ts";
 import { traced } from "./tracing.ts";
 import { examRules, teachQuestion, withBook, type BookPage } from "./book.ts";
 import { CHECKED_HOWS, runAnswerCheck } from "./answer-check.ts";
@@ -891,6 +892,8 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
 
   // Phase 1a slice 1 (16 Dec): subjects and books, when the server has a library (tests that need none leave it out).
   if (library) void app.register(libraryRoutes, { library, provider });
+  // R2 (19 Dec): Check my answer, in book chats.
+  if (library) myAnswerRoutes(app, { store, library, provider });
 
   /**
    * Phase 1a slice 5 (16 Dec): the syllabus topic a thread's chat teaches moves forward (never back).
