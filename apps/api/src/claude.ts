@@ -36,6 +36,8 @@ import {
   MAX_TOPICS,
 } from "./provider.ts";
 import { CHECK_SYSTEM, CheckSchema as AnswerCheckSchema } from "./answer-check.ts";
+import type { ExamShape } from "./book.ts";
+import { CLAIM_CHECK_SYSTEM, ClaimCheckSchema, SPLIT_SYSTEM, ShapeSchema, SplitSchema, shapeSystem } from "./check-my-answer.ts";
 
 /**
  * Claude through the official SDK. Credentials come from the environment:
@@ -381,6 +383,35 @@ export class ClaudeProvider implements ChatProvider {
       }
     }
     throw last;
+  }
+
+  /** R2 Check my answer: the answer's claims, with the student's own words for each. */
+  async splitClaims(input: { question: string; answer: string }) {
+    const { out, usage } = await this.parseWith(this.fastModel, 6000, SplitSchema, SPLIT_SYSTEM,
+      `Exam question: ${input.question.slice(0, 1000)}\n\nThe student's answer:\n${input.answer}`, "Couldn't check your answer just now. Try again.");
+    return { ...out, ...usage };
+  }
+
+  /** R2: each claim against its pages (reason before verdict, as in the answer check). One retry. */
+  async checkClaims(input: { content: string }) {
+    let last: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { out, usage } = await this.parseWith(this.fastModel, 8000, ClaimCheckSchema, CLAIM_CHECK_SYSTEM, input.content, "Couldn't check your answer just now. Try again.");
+        return { ...out, ...usage };
+      } catch (err) {
+        if (err instanceof ProviderSetupError) throw err;
+        last = err;
+      }
+    }
+    throw last;
+  }
+
+  /** R2: short feedback on the answer's shape for the subject's exam. */
+  async answerShape(input: { question: string; answer: string; exam: ExamShape }) {
+    const { out, usage } = await this.parseWith(this.fastModel, 1500, ShapeSchema, shapeSystem(input.exam),
+      `Exam question: ${input.question.slice(0, 1000)}\n\nThe student's answer:\n${input.answer}`, "Couldn't check your answer just now. Try again.");
+    return { ...out, ...usage };
   }
 
   /** Phase 1a slice 3: the textbook terms for a question, in any language, on the fast model. */

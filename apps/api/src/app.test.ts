@@ -131,6 +131,9 @@ describe("POST /api/threads/:id/messages", () => {
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
       searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
       checkAnswer: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      splitClaims: async () => ({ claims: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      checkClaims: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      answerShape: async () => ({ points: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: failing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -161,6 +164,9 @@ describe("POST /api/threads/:id/messages", () => {
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
       searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
       checkAnswer: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      splitClaims: async () => ({ claims: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      checkClaims: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      answerShape: async () => ({ points: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const app = buildApp({ provider: refusing, store });
     const { mainThread } = (await app.inject({ method: "POST", url: "/api/conversations" })).json();
@@ -498,6 +504,9 @@ describe("try again (fix 5)", () => {
       linkTopics: async () => ({ links: [], model: null, inputTokens: 0, outputTokens: 0 }),
       searchTerms: async () => ({ terms: [], model: null, inputTokens: 0, outputTokens: 0 }),
       checkAnswer: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      splitClaims: async () => ({ claims: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      checkClaims: async () => ({ checks: [], model: null, inputTokens: 0, outputTokens: 0 }),
+      answerShape: async () => ({ points: [], model: null, inputTokens: 0, outputTokens: 0 }),
     };
     const broken = buildApp({ provider: failing, store });
     const { mainThread } = (await broken.inject({ method: "POST", url: "/api/conversations" })).json();

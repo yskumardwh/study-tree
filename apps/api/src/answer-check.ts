@@ -78,7 +78,7 @@ function inWords(n: number): string | null {
   return TENS[Math.floor(n / 10)]! + (n % 10 ? `[- ]${UNITS[n % 10]}` : "");
 }
 
-function numberOnPage(n: string, page: string): boolean {
+export function numberOnPage(n: string, page: string): boolean {
   const flat = page.replace(/(\d),(\d{3})/g, "$1$2");
   if (new RegExp(`(?<![\\d.])${n.replace(".", "\\.")}(?![\\d])`).test(flat)) return true;
   const words = inWords(Number(n));

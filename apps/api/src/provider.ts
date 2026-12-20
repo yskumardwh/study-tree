@@ -1,3 +1,5 @@
+import type { MyAnswerModel } from "./check-my-answer.ts";
+import type { ExamShape } from "./book.ts";
 import type { ProviderName } from "@study-tree/contracts";
 
 /**
@@ -174,6 +176,10 @@ export interface ChatProvider {
   searchTerms(input: TermsInput): Promise<TermsResult>;
   /** Answer check (19 Dec): does each numbered sentence's cited page support it? On the fast model. */
   checkAnswer(input: CheckInput): Promise<CheckResult>;
+  /** R2 Check my answer (19 Dec): the answer's claims, each claim against its pages, and the answer's shape. Fast model. */
+  splitClaims: MyAnswerModel["splitClaims"];
+  checkClaims: MyAnswerModel["checkClaims"];
+  answerShape: MyAnswerModel["answerShape"];
 }
 
 /** Answer check (19 Dec): the pages and numbered sentences, as checkContent in answer-check.ts writes them. */
@@ -362,6 +368,29 @@ export class FakeProvider implements ChatProvider {
       return { n, verdict: no ? ("no" as const) : ("yes" as const), reason: no ? "The cited page doesn't say this." : "Supported." };
     });
     return { checks, model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
+  /** Fake R2 split: each sentence is a claim, its own quote. "[split-fails]" fails. */
+  async splitClaims(input: { question: string; answer: string }) {
+    if (input.answer.includes("[split-fails]")) throw new ShownError("Couldn't check your answer just now. Try again.");
+    const claims = input.answer.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => /[a-z]/i.test(s) && !s.startsWith("#")).map((s) => ({ quote: s, claim: s.replace(/\.$/, "") }));
+    return { claims, model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
+  /** Fake R2 check: "[contradicts]" contradicts, "[outside]" is not in the book, anything else is supported by its first page. */
+  async checkClaims(input: { content: string }) {
+    const list = input.content.split("Claims to check:\n")[1] ?? "";
+    const checks = [...list.matchAll(/^(\d+)\. (.*)\n {3}Check against: \[([^\]]+)\]/gm)].map((m) => {
+      const claim = m[2]!;
+      const verdict = claim.includes("[contradicts]") ? ("contradicts" as const) : claim.includes("[outside]") ? ("not in book" as const) : ("supported" as const);
+      return { n: Number(m[1]), reason: `Fake: ${verdict}.`, verdict, page: verdict === "not in book" ? "" : m[3]!, book_words: verdict === "not in book" ? "" : "Fake book words." };
+    });
+    return { checks, model: null, inputTokens: 0, outputTokens: 0 };
+  }
+
+  /** Fake R2 shape feedback, naming the exam kind. */
+  async answerShape(input: { question: string; answer: string; exam: ExamShape }) {
+    return { points: [`Fake shape feedback for a ${input.exam.kind} exam.`, "Add a conclusion."], model: null, inputTokens: 0, outputTokens: 0 };
   }
 
   async searchTerms(input: TermsInput): Promise<TermsResult> {
