@@ -732,13 +732,29 @@ export function buildApp(deps: { provider: ChatProvider; store: Store; backups?:
         if (pages.length === 0) pages = await find(topic.title);
       } else {
         bookHow = "search";
-        try {
-          terms = (await provider.searchTerms({ subject: subject.name, question })).terms;
-        } catch (err) {
-          if (!(err instanceof ShownError)) throw err;
-          terms = [];
+        const askTerms = async (): Promise<string[]> => {
+          try {
+            return (await provider.searchTerms({ subject: subject.name, question })).terms;
+          } catch (err) {
+            if (!(err instanceof ShownError)) throw err;
+            return [];
+          }
+        };
+        const smart = await library.smartSearch();
+        if (smart.available && smart.on) {
+          // 19 Dec (R1c eval): smarter search without Haiku's textbook terms scored the same (first 44, top 3 53, sent
+          // 54 vs 55 of 57) and saves the 1.5 to 3.4 s the terms call took before every follow-up. Word search still
+          // needs them: if smarter search falls back to words, the terms are asked for then.
+          pages = await find(question);
+          if (found?.search === "words") {
+            terms = await askTerms();
+            pages = await library.searchPages(subject.id, question, terms);
+            found = { ...found, pages };
+          }
+        } else {
+          terms = await askTerms();
+          pages = await find(question, terms);
         }
-        pages = await find(question, terms);
       }
       const tier = bookHow === "search" && !better ? "fast" : "main";
       const weak = found?.weak === true;

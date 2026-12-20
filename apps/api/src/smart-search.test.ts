@@ -19,6 +19,11 @@ import { makePdf } from "./testPdf.ts";
 
 class Recording extends FakeProvider {
   sent: ChatContext[] = [];
+  termsAsked = 0;
+  override async searchTerms(input: Parameters<FakeProvider["searchTerms"]>[0]) {
+    this.termsAsked++;
+    return super.searchTerms(input);
+  }
   override streamAnswer(context: ChatContext, signal: AbortSignal) {
     this.sent.push(context);
     return super.streamAnswer(context, signal);
@@ -218,6 +223,28 @@ describe("answers with smarter search", () => {
     expect(answer.contextInfo?.book?.pages[0]?.pdfPage).toBe(4);
     expect(answer.contextInfo!.book!.pages.length).toBeLessThanOrEqual(4);
     expect(answer.contextInfo!.book!.pages.map((p) => p.pdfPage)).not.toContain(15);
+  });
+
+  it("on: no Haiku terms call before the search; off: the terms are asked for, as before", async () => {
+    const { subjectId } = await subjectWithBook();
+    await prepare(subjectId);
+    const thread = await chatIn(subjectId);
+    await ask(thread, { content: "What is the dicrotic notch?" });
+    expect(provider.termsAsked).toBe(1);
+    await turn(true);
+    const on = await ask(thread, { content: "What is the dicrotic notch?" });
+    expect(provider.termsAsked).toBe(1);
+    expect(on.contextInfo?.book).toMatchObject({ search: "smart" });
+    expect(on.contextInfo?.book?.terms).toBeUndefined();
+  });
+
+  it("on but falling back to words: the terms are asked for then, so word search still gets them", async () => {
+    const { subjectId } = await subjectWithBook();
+    await turn(true);
+    const answer = await ask(await chatIn(subjectId), { content: "What makes the heartbeat start on its own?" });
+    expect(provider.termsAsked).toBe(1);
+    expect(answer.contextInfo?.book).toMatchObject({ search: "words", fallback: "books not prepared", terms: ["sinoatrial node", "pacemaker cells", "autorhythmicity"] });
+    expect(answer.contextInfo?.book?.pages[0]?.pdfPage).toBe(2);
   });
 
   it("on but not prepared, or Voyage failing: falls back to word search and says why", async () => {
