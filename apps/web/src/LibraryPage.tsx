@@ -5,6 +5,7 @@ import { FindInBooks } from "./FindInBooks.tsx";
 import { SmartSearchPanel } from "./SmartSearchPanel.tsx";
 import { MyAnswerPanel } from "./MyAnswer.tsx";
 import { MapPanel } from "./SubjectMap.tsx";
+import { CoachPanel, PlanSection } from "./StudyPlan.tsx";
 import { SyllabusPanel } from "./SyllabusPanel.tsx";
 
 /**
@@ -30,8 +31,11 @@ export function LibraryPage(props: { onTeach?: (topicId: string) => void }) {
   const [adding, setAdding] = useState(false);
   /** R5: Connect the ideas is on (the topics show their button). */
   const [mapOn, setMapOn] = useState(false);
+  /** R6: Plan my study is on (subject cards show their plan). */
+  const [coachOn, setCoachOn] = useState(false);
   useEffect(() => {
     api.subjectMap().then((s) => setMapOn(s.on), () => undefined);
+    api.coach().then((s) => setCoachOn(s.on), () => undefined);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -67,11 +71,12 @@ export function LibraryPage(props: { onTeach?: (topicId: string) => void }) {
             <p className="t-empty">No subjects yet. Add a subject, then add its textbook as a PDF.</p>
           )}
           {subjects.map((s) => (
-            <SubjectCard key={s.id} subject={s} onChanged={refresh} mapOn={mapOn} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
+            <SubjectCard key={s.id} subject={s} onChanged={refresh} mapOn={mapOn} coachOn={coachOn} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
           ))}
           {subjects.length > 0 && <SmartSearchPanel subjects={subjects} />}
           {subjects.length > 0 && <MyAnswerPanel />}
           {subjects.length > 0 && <MapPanel onChange={setMapOn} />}
+          {subjects.length > 0 && <CoachPanel onChange={setCoachOn} />}
           {adding ? (
             <SubjectForm
               title="Add a subject"
@@ -161,7 +166,7 @@ function SubjectForm(props: {
   );
 }
 
-function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void>; mapOn: boolean; onTeach?: (topicId: string) => void }) {
+function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void>; mapOn: boolean; coachOn: boolean; onTeach?: (topicId: string) => void }) {
   const s = props.subject;
   const [editing, setEditing] = useState(false);
   const [addingBook, setAddingBook] = useState(false);
@@ -220,6 +225,7 @@ function SubjectCard(props: { subject: Subject; onChanged: () => Promise<void>; 
       </header>
       {error && <p className="lib-error" role="alert">{error}</p>}
       <SyllabusPanel subject={s} onChanged={props.onChanged} mapOn={props.mapOn} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
+      {props.coachOn && <PlanSection subject={s} />}
       {s.materials.some((m) => m.status === "ready") && <FindInBooks subject={s} />}
       <h3 className="lib-books-head">Books</h3>
       {s.materials.length === 0 && !addingBook && <p className="t-empty">No books yet.</p>}

@@ -4,7 +4,7 @@ import { MemorySaver } from "@langchain/langgraph";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { BaseMessage } from "@langchain/core/messages";
 import { Command } from "@langchain/langgraph";
-import { createAgent, humanInTheLoopMiddleware, modelCallLimitMiddleware, tool } from "langchain";
+import { createAgent, FakeToolCallingModel, humanInTheLoopMiddleware, modelCallLimitMiddleware, tool } from "langchain";
 import { z } from "zod";
 import { CoachStore, localDay, type TopicProgress } from "./coach-store.ts";
 import { makePlan, type PlanInput, type StudyPlan } from "./study-plan.ts";
@@ -68,6 +68,24 @@ export interface CoachTurn {
 }
 
 export class CoachLimitError extends Error {}
+
+/**
+ * The coach with no Claude (PROVIDER=fake, tests and e2e): syllabus order, the student's own numbers, a fixed note.
+ * Asked for a change, it makes the same plan again and says so.
+ */
+export function fakeCoachModel(request: PlanRequest): BaseChatModel {
+  const make = { examDate: request.examDate, minutesPerDay: request.minutesPerDay, daysOff: request.daysOff, order: [] };
+  return new FakeToolCallingModel({
+    toolCalls: [
+      [{ name: "read_progress", args: {}, id: "p" }],
+      [{ name: "make_plan", args: make, id: "m1" }],
+      [{ name: "save_plan", args: { summary: "Here is your plan, in syllabus order." }, id: "s1" }],
+      [{ name: "make_plan", args: make, id: "m2" }],
+      [{ name: "save_plan", args: { summary: "I made the plan again as you asked." }, id: "s2" }],
+      [],
+    ],
+  }) as unknown as BaseChatModel;
+}
 export class CoachRunGone extends Error {}
 
 interface Run {
@@ -79,8 +97,8 @@ interface Run {
 
 export interface CoachDeps {
   store: CoachStore;
-  /** Made on first use: the Anthropic client wants a key even if nothing is called. */
-  model: () => BaseChatModel;
+  /** Made for each plan (the fake coach scripts its steps from the request). */
+  model: (request: PlanRequest) => BaseChatModel;
   modelName: string;
   /** Dollars per input and output token. */
   prices: [number, number];
@@ -127,7 +145,6 @@ function coachMiddleware(): unknown[] {
 export class Coach {
   private readonly runs = new Map<string, Run>();
   private readonly checkpointer = new MemorySaver();
-  private model: BaseChatModel | null = null;
 
   constructor(private readonly deps: CoachDeps) {}
 
@@ -140,7 +157,7 @@ export class Coach {
     if ((await this.deps.store.spent(this.today())) >= limit) throw new CoachLimitError(`The coach has used today's limit ($${limit.toFixed(2)}). Try again tomorrow.`);
   }
 
-  private build(subjectId: string, run: Partial<Run>): Run["agent"] {
+  private build(subjectId: string, run: Partial<Run>, request: PlanRequest): Run["agent"] {
     const { store } = this.deps;
     const readProgress = tool(
       async () => {
@@ -196,9 +213,8 @@ export class Coach {
         schema: z.object({ summary: z.string().describe("Your words to the student: plain short sentences, under 120 words.") }),
       },
     );
-    this.model ??= this.deps.model();
     return createAgent({
-      model: this.model,
+      model: this.deps.model(request),
       tools: [readProgress, plan, save],
       systemPrompt: COACH_SYSTEM,
       checkpointer: this.checkpointer,
@@ -211,7 +227,7 @@ export class Coach {
     await this.checkLimit();
     const runId = randomUUID();
     const run: Partial<Run> = { subjectId, draft: null, counted: new Set() };
-    run.agent = this.build(subjectId, run);
+    run.agent = this.build(subjectId, run, request);
     this.runs.set(runId, run as Run);
     const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const ask = [

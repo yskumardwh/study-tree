@@ -1,4 +1,5 @@
 import { CheckAnswerBody, MyAnswerSetting, MapSetting, TopicMapResponse, type MapLinkBody,
+  CoachSetting, CoachTurnOut, SavedPlanResponse, type PlanAnswerBody, type PlanBody,
   PrepareResponse,
   SmartSearchResponse,
   SuggestTopicsResponse,
@@ -173,6 +174,12 @@ export const api = {
   addMapLink: (topicId: string, body: MapLinkBody) => getJson(`/api/topics/${topicId}/map/links`, TopicMapResponse, jsonBody("POST", body)),
   deleteMapLink: (linkId: string) => getJson(`/api/map-links/${linkId}`, TopicMapResponse, { method: "DELETE" }),
   revealMapLink: (topicId: string) => getJson(`/api/topics/${topicId}/map/reveal`, TopicMapResponse, { method: "POST" }),
+  // R6: Plan my study.
+  coach: () => getJson("/api/coach", CoachSetting),
+  setCoach: (on: boolean) => getJson("/api/coach", CoachSetting, jsonBody("PUT", { on })),
+  studyPlan: (subjectId: string) => getJson(`/api/subjects/${subjectId}/plan`, SavedPlanResponse),
+  makeStudyPlan: (subjectId: string, body: PlanBody) => getJson(`/api/subjects/${subjectId}/plan`, CoachTurnOut, jsonBody("POST", body)),
+  answerStudyPlan: (runId: string, body: PlanAnswerBody) => getJson(`/api/coach/runs/${runId}`, CoachTurnOut, jsonBody("POST", body)),
   setSmartSearch: (on: boolean) => getJson("/api/smart-search", SmartSearchResponse, jsonBody("PUT", { on })),
   prepareSearch: (subjectId: string) => getJson(`/api/subjects/${subjectId}/prepare-search`, PrepareResponse, { method: "POST" }),
   deletePersona: async (id: string) => {

@@ -178,6 +178,14 @@ export function makePlan(input: PlanInput): StudyPlan {
   return { days, dropped, bufferFrom: buffer ? dates[dates.length - buffer]! : null, notes };
 }
 
+/** The fewest minutes a day (in steps of 10, up to 10 hours) that fit every new topic; null if none does. */
+export function minutesToFitAll(input: PlanInput): number | null {
+  for (let m = Math.max(10, Math.ceil(input.minutesPerDay / 10) * 10); m <= 600; m += 10) {
+    if (makePlan({ ...input, minutesPerDay: m }).dropped.length === 0) return m;
+  }
+  return null;
+}
+
 /** The plan's rules, checked from the outside (the eval's free grader). Returns what is wrong; empty if nothing. */
 export function checkPlan(input: PlanInput, plan: StudyPlan): string[] {
   const wrong: string[] = [];

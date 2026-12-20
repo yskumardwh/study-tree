@@ -30,6 +30,20 @@ const localDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() 
 export class CoachStore {
   constructor(private readonly db: Db) {}
 
+  /** "Plan my study" is off until the student turns it on. */
+  async on(): Promise<boolean> {
+    const res = await this.db.query<{ value: string }>("SELECT value FROM settings WHERE key = 'coach'");
+    return res.rows[0]?.value === "on";
+  }
+
+  async setOn(on: boolean): Promise<void> {
+    await this.db.query("INSERT INTO settings (key, value) VALUES ('coach', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [on ? "on" : "off"]);
+  }
+
+  async subjectExists(subjectId: string): Promise<boolean> {
+    return (await this.db.query("SELECT 1 FROM subjects WHERE id = $1", [subjectId])).rows.length > 0;
+  }
+
   /** The subject's topics in syllabus order, with status, learned date and why each is weak. */
   async progress(subjectId: string): Promise<TopicProgress[]> {
     const topics = await this.db.query<{ id: string; title: string; unit: string | null; status: PlanTopic["status"]; checks_right: number; taught_at: Date | null }>(

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { CHECKS_TO_PASS } from "@study-tree/contracts";
 import type { BookPageRef, CallUsage, Material, MaterialPage, PageNumbersBody, Subject, SubjectBody, SyllabusTopic, TopicPage, TopicPagesBody, TopicsBody } from "@study-tree/contracts";
 import type { Db } from "./db.ts";
+import { CoachStore } from "./coach-store.ts";
 import { findPageOffset, findPdftotext, isPracticePage, looksScanned, printedPage, readPdf } from "./material.ts";
 import type { LinkInput, LinkResult, SyllabusResult } from "./provider.ts";
 import { PageIndex } from "./search.ts";
@@ -94,6 +95,8 @@ export class Library {
 
   /** R5: the subject map's ideas and links. */
   readonly maps: MapStore;
+  /** R6: the exam coach's setting, progress, plans and spend. */
+  readonly coach: CoachStore;
 
   constructor(
     private readonly db: Db,
@@ -102,6 +105,7 @@ export class Library {
   ) {
     mkdirSync(dir, { recursive: true });
     this.maps = new MapStore(db);
+    this.coach = new CoachStore(db);
   }
 
   // ---------- R2 (19 Dec): the Check my answer switch, off until its evals pass ----------

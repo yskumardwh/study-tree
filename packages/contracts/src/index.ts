@@ -856,3 +856,60 @@ export const TopicMapResponse = z.object({ map: TopicMapOut.nullable() });
 export type TopicMapResponse = z.infer<typeof TopicMapResponse>;
 export const MapLinkBody = z.object({ fromId: z.string().min(1), type: MapLinkType, toId: z.string().min(1) });
 export type MapLinkBody = z.infer<typeof MapLinkBody>;
+
+/**
+ * R6 the exam coach (20 Dec 2026): "Plan my study" on a subject. The coach (Claude Haiku) picks the order, the app
+ * lays out the days, and the student approves the plan or asks for a change before it is saved.
+ */
+export const CoachSetting = z.object({ on: z.boolean() });
+export type CoachSetting = z.infer<typeof CoachSetting>;
+const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give the date as YYYY-MM-DD.");
+export const PlanBody = z.object({
+  examDate: IsoDay,
+  minutesPerDay: z.number().int().min(10, "Plan at least 10 minutes a day.").max(600, "Plan at most 10 hours a day."),
+  /** Weekdays with no study: 0 Sunday … 6 Saturday. */
+  daysOff: z.array(z.number().int().min(0).max(6)).max(6),
+  note: z.string().trim().max(500).optional(),
+});
+export type PlanBody = z.infer<typeof PlanBody>;
+export const PlanAnswerBody = z.union([z.object({ approve: z.literal(true) }), z.object({ change: z.string().trim().min(3, "Say what to change.").max(500) })]);
+export type PlanAnswerBody = z.infer<typeof PlanAnswerBody>;
+export const PlanItemOut = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("new"), topicId: z.string(), title: z.string(), minutes: z.number().int() }),
+  z.object({ kind: z.literal("revise"), topicId: z.string(), title: z.string(), minutes: z.number().int(), round: z.number().int() }),
+  z.object({ kind: z.literal("buffer"), minutes: z.number().int(), topicIds: z.array(z.string()) }),
+]);
+export type PlanItemOut = z.infer<typeof PlanItemOut>;
+export const StudyPlanOut = z.object({
+  days: z.array(z.object({ date: IsoDay, items: z.array(PlanItemOut), minutes: z.number().int() })),
+  dropped: z.array(z.object({ id: z.string(), title: z.string() })),
+  bufferFrom: IsoDay.nullable(),
+  notes: z.array(z.string()),
+});
+export type StudyPlanOut = z.infer<typeof StudyPlanOut>;
+/** The coach's turn: a plan waiting for approval, saved, or ended without a plan (with the coach's words). */
+export const CoachTurnOut = z.object({
+  runId: z.string(),
+  status: z.enum(["waiting", "saved", "ended"]),
+  plan: StudyPlanOut.nullable(),
+  examDate: IsoDay.nullable(),
+  minutesPerDay: z.number().int().nullable(),
+  /** If topics were left out: the fewest minutes a day that fit them all (null if no amount up to 10 hours does). */
+  minutesToFitAll: z.number().int().nullable(),
+  message: z.string(),
+  usage: z.object({ inputTokens: z.number().int(), outputTokens: z.number().int(), usd: z.number(), modelCalls: z.number().int() }),
+});
+export type CoachTurnOut = z.infer<typeof CoachTurnOut>;
+export const SavedPlanOut = z.object({
+  examDate: IsoDay,
+  minutesPerDay: z.number().int(),
+  daysOff: z.array(z.number().int()),
+  plan: StudyPlanOut,
+  summary: z.string(),
+  approvedAt: z.string(),
+  /** New topics planned before today that are still not started: time to replan. */
+  missed: z.array(z.object({ id: z.string(), title: z.string(), date: IsoDay })),
+});
+export type SavedPlanOut = z.infer<typeof SavedPlanOut>;
+export const SavedPlanResponse = z.object({ plan: SavedPlanOut.nullable(), today: IsoDay });
+export type SavedPlanResponse = z.infer<typeof SavedPlanResponse>;

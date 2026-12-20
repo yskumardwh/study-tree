@@ -9545,3 +9545,241 @@ ol.book-cited li::marker,
 .cite-unknown {
   color: var(--ink-soft);
 }
+
+/* R6 Plan my study (20 Dec 2026): the plan on a subject card and the coach's dialog. */
+.plan {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--r-m);
+  background: var(--teal-soft);
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-head h3 {
+  margin: 0;
+  font: 700 var(--size-body) var(--font-ui);
+  color: var(--ink);
+}
+
+.plan .t-sub {
+  margin: 6px 0;
+}
+
+.plan-now h4 {
+  margin: 8px 0 4px;
+  font: 700 var(--size-m) var(--font-ui);
+  color: var(--teal);
+}
+
+.plan-now ul,
+.plan-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-now li,
+.plan-day li {
+  padding: 2px 0;
+  font: var(--size-m)/1.45 var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-kind {
+  display: inline-block;
+  min-width: 58px;
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font: 700 var(--size-s)/1.6 var(--font-ui);
+  text-align: center;
+}
+
+.plan-new {
+  background: var(--teal);
+  color: #fff;
+}
+
+.plan-revise {
+  background: var(--card);
+  border: 1px solid var(--teal-line);
+  color: var(--teal);
+}
+
+.plan-buffer {
+  background: var(--hl-soft);
+  border: 1px solid var(--hl-edge);
+  color: var(--warn);
+}
+
+.plan-missed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-edge);
+  border-radius: var(--r-s);
+  background: var(--warn-soft);
+  font: var(--size-m)/1.45 var(--font-ui);
+  color: var(--warn);
+}
+
+.plan-missed p {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
+.library-page button.plan-link {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  text-decoration: underline;
+}
+
+.plan-said {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--teal);
+  background: var(--card);
+  font: var(--size-body)/1.55 var(--font-read);
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.plan-dropped {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-edge);
+  border-radius: var(--r-s);
+  background: var(--warn-soft);
+  font: var(--size-m)/1.45 var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-dropped p {
+  margin: 2px 0;
+}
+
+.plan-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-day {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--card);
+}
+
+.plan-day.plan-today {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+
+.plan-date {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font: 700 var(--size-m) var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-today-tag {
+  color: var(--teal);
+}
+
+.plan-min {
+  font-weight: 400;
+  color: var(--hint);
+}
+
+.plan-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.plan-form label,
+.plan-change label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.plan-form input,
+.plan-form textarea,
+.plan-change input {
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  background: var(--card);
+  font: var(--size-body) var(--font-ui);
+  color: var(--ink);
+}
+
+.plan-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+}
+
+.plan-form legend {
+  padding: 0 4px;
+  font: 600 var(--size-m) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.plan-form label.plan-dayoff {
+  flex-direction: row;
+  align-items: center;
+  font-weight: 400;
+}
+
+.plan-note,
+.plan-form fieldset,
+.plan-form .plan-actions {
+  grid-column: 1 / -1;
+}
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+
+.plan-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.plan-change label {
+  flex: 1 1 320px;
+}
