@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { Conversation, Message, SendMessageBody, Thread } from "@study-tree/contracts";
+import type { CheckAnswerBody, Conversation, Message, SendMessageBody, Thread } from "@study-tree/contracts";
 import { sendMessage } from "./api.ts";
 
 export interface StreamHandlers {
@@ -37,7 +37,7 @@ export function useStreams() {
   const [searches, setSearches] = useState<Record<string, string[]>>({});
   const aborts = useRef(new Map<string, AbortController>());
 
-  const run = useCallback(async (threadId: string, body: SendMessageBody, on: StreamHandlers) => {
+  const run = useCallback(async (threadId: string, body: SendMessageBody | CheckAnswerBody, on: StreamHandlers) => {
     if (aborts.current.has(threadId)) return; // one answer at a time per thread
     const controller = new AbortController();
     aborts.current.set(threadId, controller);
@@ -62,6 +62,9 @@ export function useStreams() {
         } else if (event.type === "done") {
           ended = true;
           on.onAnswer(event.message, event.conversation);
+        } else if (event.type === "step") {
+          // R2: Check my answer's progress, shown where the answer would stream.
+          setTexts((t) => ({ ...t, [threadId]: `*${event.text}…*`.replace("……", "…") }));
         } else if (event.type === "check") {
           on.onCheck?.(event.message);
         } else {

@@ -1,4 +1,4 @@
-import {
+import { CheckAnswerBody, MyAnswerSetting,
   PrepareResponse,
   SmartSearchResponse,
   SuggestTopicsResponse,
@@ -162,6 +162,9 @@ export const api = {
     getJson(`/api/subjects/${subjectId}/search`, BookSearchResponse, jsonBody("POST", body)),
   // Part B (19 Dec): smarter search: the setting, and preparing a subject's books (the paid step).
   smartSearch: () => getJson("/api/smart-search", SmartSearchResponse),
+  /** R2: the Check my answer switch. */
+  myAnswer: () => getJson("/api/check-my-answer", MyAnswerSetting),
+  setMyAnswer: (on: boolean) => getJson("/api/check-my-answer", MyAnswerSetting, jsonBody("PUT", { on })),
   setSmartSearch: (on: boolean) => getJson("/api/smart-search", SmartSearchResponse, jsonBody("PUT", { on })),
   prepareSearch: (subjectId: string) => getJson(`/api/subjects/${subjectId}/prepare-search`, PrepareResponse, { method: "POST" }),
   deletePersona: async (id: string) => {
@@ -177,11 +180,12 @@ export const api = {
  */
 export async function sendMessage(
   threadId: string,
-  body: SendMessageBody,
+  body: SendMessageBody | CheckAnswerBody,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`/api/threads/${threadId}/messages`, {
+  // R2: Check my answer has its own route; it streams the same events, with its steps.
+  const res = await fetch(`/api/threads/${threadId}/${"myAnswer" in body ? "check-answer" : "messages"}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),

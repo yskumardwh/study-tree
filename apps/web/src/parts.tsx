@@ -1,3 +1,4 @@
+import { MyAnswerCard } from "./MyAnswer.tsx";
 import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { DEFAULT_PERSONA_ID, DRAW_IT_QUESTION, isSmallTalk, type ContextInfo, type Message, type Note, type RedoHow, type Thread } from "@study-tree/contracts";
 import { offerAsRequest, offerOf, replyContext } from "./replies.ts";
@@ -354,7 +355,8 @@ export function MessageList(props: {
           (m.status === "complete" || (latest && m.status === "interrupted"))
           ? answerTools(latest, prev?.role === "user" ? prev.content : undefined, m.content)
           : null;
-        const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !m.id.startsWith("local-");
+        // R2: a Check my answer card is checked again by writing the answer again, not by Answer again.
+        const canRedo = latest && props.onRedo !== undefined && prev?.role === "user" && !m.id.startsWith("local-") && !m.contextInfo?.myAnswer;
         const switched = switchAt.has(m.id) && props.personaOf ? props.personaOf(switchAt.get(m.id) ?? null) : null;
         return (
           <Fragment key={m.id}>
@@ -449,6 +451,7 @@ export function MessageList(props: {
                     </div>
                   )}
                   {m.contextInfo?.book && <BookPages book={m.contextInfo.book} id={m.id} />}
+                  {m.contextInfo?.myAnswer && <MyAnswerCard result={m.contextInfo.myAnswer} id={m.id} />}
                   {m.status === "interrupted" && <p className="note">This answer was cut off.</p>}
                   {m.role === "assistant" && m.version && props.onShowVersion && (() => {
                     // 13 Dec: numbers don't shift when a version is deleted, so step through the ones that exist.
@@ -548,7 +551,7 @@ export function MessageList(props: {
                         Save as PDF
                       </button>
                       {sawButton(m)}
-                      {m.status === "complete" && props.onReply && (
+                      {m.status === "complete" && props.onReply && !m.contextInfo?.myAnswer && (
                         <>
                           <button type="button" className="ask" data-tip={`Ask: ${tools.simpler}`} onClick={() => props.onReply?.(tools.simpler)}>
                             Explain more simply

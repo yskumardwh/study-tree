@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Subject } from "@study-tree/contracts";
 import { api } from "./api.ts";
+import { WriteAnswer } from "./MyAnswer.tsx";
 
 /** Phase 1a slice 5: what exam practice gives, for each kind of exam. */
 function examTip(s: Subject): string {
@@ -15,10 +16,17 @@ function examTip(s: Subject): string {
  * Shown where the web search switch is in other chats: book chats answer from the books and don't search the web.
  * Slice 5: in a topic's chat, Exam practice asks for practice in the shape of the subject's exam.
  */
-export function BookChatTag(props: { subjectId: string; topicId: string | null; busy: boolean; onExam: (title: string) => void }) {
+export function BookChatTag(props: {
+  subjectId: string; topicId: string | null; busy: boolean; onExam: (title: string) => void;
+  /** R2 (19 Dec): Check my answer, when its switch is on. */
+  onCheckAnswer?: (question: string, answer: string) => void;
+}) {
   const [found, setFound] = useState<{ subject: Subject; topic: string | null } | null>(null);
+  const [myAnswer, setMyAnswer] = useState(false);
+  const [writing, setWriting] = useState(false);
   useEffect(() => {
     let live = true;
+    api.myAnswer().then((s) => live && setMyAnswer(s.on), () => undefined);
     api.library().then(
       (r) => {
         const s = r.subjects.find((x) => x.id === props.subjectId);
@@ -47,6 +55,18 @@ export function BookChatTag(props: { subjectId: string; topicId: string | null; 
           Exam practice
         </button>
       )}
+      {topic && myAnswer && props.onCheckAnswer && (
+        <button
+          type="button"
+          className="head-exam"
+          disabled={props.busy}
+          data-tip="Write an exam answer; each point is checked against your books, with the page (Claude Haiku, about a third of a cent)."
+          onClick={() => setWriting(true)}
+        >
+          Write an answer
+        </button>
+      )}
+      {writing && topic && props.onCheckAnswer && <WriteAnswer topic={topic} onCheck={props.onCheckAnswer} onClose={() => setWriting(false)} />}
     </>
   );
 }

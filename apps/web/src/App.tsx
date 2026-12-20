@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RunningNote, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
+import { CheckAnswerBody, DEFAULT_PERSONA_ID, MAX_BRANCH_DEPTH, type Anchor, type Conversation as Chat, type Persona, type PersonaBody, type Profile, type Note, type NoteItem, type Usage, type Conversation, type HealthResponse, type KeyPoints, type Message, type RunningNote, type RedoHow, type RevisionItem, type SearchHit, type SendMessageBody, type SourceVersion, type Thread } from "@study-tree/contracts";
 import { api } from "./api.ts";
 import { BookChatTag } from "./BookChatTag.tsx";
 import { TopicCheck } from "./TeachingBlocks.tsx";
@@ -899,7 +899,7 @@ export function App() {
     [checkTopicId],
   );
 
-  async function sendMain(body: SendMessageBody, given?: Open) {
+  async function sendMain(body: SendMessageBody | CheckAnswerBody, given?: Open) {
     let target = given ?? (creatingRef.current ? await creatingRef.current : open ?? (await startChat(setup)));
     if (target.messages.length === 0 && "content" in body) target = await applySetup(target);
     const tid = target.mainThread.id;
@@ -1607,6 +1607,7 @@ export function App() {
                     topicId={open.conversation.topicId}
                     busy={mainStreaming !== null}
                     onExam={(title) => void sendMain({ content: `Exam practice: ${title}`, exam: true })}
+                    onCheckAnswer={(question, answer) => void sendMain({ myAnswer: { question, answer } })}
                   />
                 )}
                 {open && !open.conversation.subjectId && (

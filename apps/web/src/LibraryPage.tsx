@@ -3,6 +3,7 @@ import type { ExamKind, Material, MaterialPage, Subject } from "@study-tree/cont
 import { api, bookPageUrl, uploadBook } from "./api.ts";
 import { FindInBooks } from "./FindInBooks.tsx";
 import { SmartSearchPanel } from "./SmartSearchPanel.tsx";
+import { MyAnswerPanel } from "./MyAnswer.tsx";
 import { SyllabusPanel } from "./SyllabusPanel.tsx";
 
 /**
@@ -63,6 +64,7 @@ export function LibraryPage(props: { onTeach?: (topicId: string) => void }) {
             <SubjectCard key={s.id} subject={s} onChanged={refresh} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
           ))}
           {subjects.length > 0 && <SmartSearchPanel subjects={subjects} />}
+          {subjects.length > 0 && <MyAnswerPanel />}
           {adding ? (
             <SubjectForm
               title="Add a subject"

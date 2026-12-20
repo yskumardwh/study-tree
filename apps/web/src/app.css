@@ -9113,3 +9113,157 @@ button.head-exam:disabled {
   font-size: var(--size-s);
   color: var(--muted);
 }
+
+/* R2 Check my answer (19 Dec 2026): the answer box, and the check as a card in the chat. */
+.ma-form .ma-count {
+  margin: 6px 0 0;
+}
+
+.ma-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ma-card {
+  margin: 4px 0 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--card);
+  font: var(--size-body)/1.5 var(--font-ui);
+}
+
+.ma-card h3 {
+  margin: 0;
+  font: 700 var(--size-body) var(--font-ui);
+  color: var(--ink);
+}
+
+.ma-card h4 {
+  margin: 14px 0 4px;
+  font: 700 var(--size-m) var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.ma-q {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: var(--size-m);
+}
+
+.ma-note {
+  margin: 8px 0;
+  color: var(--ink-soft);
+}
+
+.ma-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.ma-chip {
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  font: 600 var(--size-s) var(--font-ui);
+}
+
+.ma-chip.ok { background: var(--ok-soft); color: #1f6b43; }
+.ma-chip.none { background: var(--code-bg); color: var(--ink-soft); }
+.ma-chip.bad { background: var(--error-soft); color: var(--error); }
+
+.ma-claims {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ma-claim {
+  border-left: 3px solid var(--line-strong);
+  margin: 0 0 6px;
+  padding: 2px 0 2px 10px;
+}
+
+.ma-claim.ok { border-left-color: var(--ok); }
+.ma-claim.bad { border-left-color: var(--error); }
+.ma-claim.none { border-left-color: var(--edge); border-left-style: dashed; }
+
+.ma-claim summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ma-claim summary::-webkit-details-marker { display: none; }
+
+.ma-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--edge);
+}
+
+.ma-claim.ok .ma-dot { background: var(--ok); }
+.ma-claim.bad .ma-dot { background: var(--error); }
+
+.ma-words {
+  flex: 1 1 260px;
+  font: var(--size-body)/1.5 var(--font-read);
+  color: var(--ink);
+}
+
+.ma-verdict {
+  font: 600 var(--size-s) var(--font-ui);
+  color: var(--muted);
+}
+
+.ma-claim.ok .ma-verdict { color: #1f6b43; }
+.ma-claim.bad .ma-verdict { color: var(--error); }
+
+.ma-claim summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.ma-why {
+  margin: 6px 0 4px 18px;
+  font-size: var(--size-m);
+  color: var(--ink-soft);
+}
+
+.ma-why p { margin: 0 0 6px; }
+
+.ma-why blockquote {
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--paper);
+  font: var(--size-m)/1.5 var(--font-read);
+  color: var(--ink);
+}
+
+.ma-shape ul,
+.ma-again ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ma-again ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.ma-small {
+  margin: 12px 0 0;
+}

@@ -94,7 +94,7 @@ export function ChatSetup(p: {
 }
 
 /** A small modal: Esc or the shade closes it. */
-function Dialog(p: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog(p: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const first = ref.current?.querySelector<HTMLElement>("input, textarea, select, button");
