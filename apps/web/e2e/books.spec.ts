@@ -17,7 +17,7 @@ test("My books: add subjects and a book, see its pages, open a page, fix page nu
   await form.getByRole("textbox", { name: "Subject", exact: true }).fill("Physiology");
   await form.getByLabel("Exam name").fill("First MBBS");
   await form.getByRole("button", { name: "Add subject" }).click();
-  const physiology = page.getByRole("region", { name: "Physiology" });
+  const physiology = page.getByRole("region", { name: "Physiology", exact: true });
   await expect(physiology.getByText("University exams: First MBBS")).toBeVisible();
 
   // A second subject: several are allowed (B1).

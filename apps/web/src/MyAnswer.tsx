@@ -8,7 +8,7 @@ import { Dialog } from "./persona.tsx";
  * Proposal: C:\dev\proposals\2026-12-19-study-tree-r2-check-my-answer.md.
  */
 
-const VERDICT = {
+export const VERDICT = {
   supported: { name: "Supported", cls: "ok", tip: "Your books say this." },
   "not in book": { name: "Not in your book", cls: "none", tip: "Your books don't say this either way. It may still be true." },
   contradicts: { name: "Contradicts your book", cls: "bad", tip: "Your book says something different." },

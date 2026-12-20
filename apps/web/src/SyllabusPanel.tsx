@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CHECKS_TO_PASS, SYLLABUS_MAX, type CallUsage, type Material, type Subject, type SyllabusTopic, type TopicPage } from "@study-tree/contracts";
 import { api, bookPageUrl } from "./api.ts";
 import { dollarsOf, dollarsText, priceOf } from "./cost.ts";
+import { MapDialog } from "./SubjectMap.tsx";
 
 /**
  * Phase 1a slice 2 (16 Dec): a subject's syllabus as topics, and the pages that teach each topic.
@@ -28,7 +29,7 @@ export function linkEstimate(subject: Subject): number {
   return (input * p.input + output * p.output) / 1_000_000;
 }
 
-export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promise<void>; onTeach?: (topicId: string) => void }) {
+export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promise<void>; mapOn?: boolean; onTeach?: (topicId: string) => void }) {
   const s = props.subject;
   const [mode, setMode] = useState<"view" | "syllabus" | "edit">("view");
   const [asking, setAsking] = useState(false);
@@ -130,7 +131,7 @@ export function SyllabusPanel(props: { subject: Subject; onChanged: () => Promis
           {/* Numbered straight through the syllabus, as in Edit topics. */}
           <ol className="syl-topics" start={units.slice(0, g).reduce((n, [, ts]) => n + ts.length, 0) + 1}>
             {topics.map((t) => (
-              <TopicRow key={t.id} topic={t} subject={s} onChanged={props.onChanged} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
+              <TopicRow key={t.id} topic={t} subject={s} onChanged={props.onChanged} mapOn={props.mapOn ?? false} {...(props.onTeach ? { onTeach: props.onTeach } : {})} />
             ))}
           </ol>
         </section>
@@ -197,9 +198,10 @@ function pageChip(p: TopicPage, books: Material[]): string {
   return book ? `${book.name}, ${page}` : page;
 }
 
-function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: () => Promise<void>; onTeach?: (topicId: string) => void }) {
+function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: () => Promise<void>; mapOn: boolean; onTeach?: (topicId: string) => void }) {
   const t = props.topic;
   const [editing, setEditing] = useState(false);
+  const [mapping, setMapping] = useState(false);
   return (
     <li className="syl-topic" aria-label={t.title}>
       <div className="syl-topic-line">
@@ -221,6 +223,18 @@ function TopicRow(props: { topic: SyllabusTopic; subject: Subject; onChanged: ()
             Teach me
           </button>
         )}
+        {props.mapOn && t.pages.length > 0 && (
+          <button
+            type="button"
+            className="syl-teach"
+            aria-label={`Connect the ideas of ${t.title}`}
+            data-tip="See this topic's main ideas and link them; each link is checked against your book"
+            onClick={() => setMapping(true)}
+          >
+            Connect ideas
+          </button>
+        )}
+        {mapping && <MapDialog topicId={t.id} title={t.title} onClose={() => setMapping(false)} />}
       </div>
       <div className="syl-pages">
         {t.pages.length === 0 ? (

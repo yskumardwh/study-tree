@@ -1,4 +1,4 @@
-import { CheckAnswerBody, MyAnswerSetting,
+import { CheckAnswerBody, MyAnswerSetting, MapSetting, TopicMapResponse, type MapLinkBody,
   PrepareResponse,
   SmartSearchResponse,
   SuggestTopicsResponse,
@@ -165,6 +165,14 @@ export const api = {
   /** R2: the Check my answer switch. */
   myAnswer: () => getJson("/api/check-my-answer", MyAnswerSetting),
   setMyAnswer: (on: boolean) => getJson("/api/check-my-answer", MyAnswerSetting, jsonBody("PUT", { on })),
+  // R5: Connect the ideas.
+  subjectMap: () => getJson("/api/subject-map", MapSetting),
+  setSubjectMap: (on: boolean) => getJson("/api/subject-map", MapSetting, jsonBody("PUT", { on })),
+  topicMap: (topicId: string) => getJson(`/api/topics/${topicId}/map`, TopicMapResponse),
+  makeTopicMap: (topicId: string) => getJson(`/api/topics/${topicId}/map`, TopicMapResponse, { method: "POST" }),
+  addMapLink: (topicId: string, body: MapLinkBody) => getJson(`/api/topics/${topicId}/map/links`, TopicMapResponse, jsonBody("POST", body)),
+  deleteMapLink: (linkId: string) => getJson(`/api/map-links/${linkId}`, TopicMapResponse, { method: "DELETE" }),
+  revealMapLink: (topicId: string) => getJson(`/api/topics/${topicId}/map/reveal`, TopicMapResponse, { method: "POST" }),
   setSmartSearch: (on: boolean) => getJson("/api/smart-search", SmartSearchResponse, jsonBody("PUT", { on })),
   prepareSearch: (subjectId: string) => getJson(`/api/subjects/${subjectId}/prepare-search`, PrepareResponse, { method: "POST" }),
   deletePersona: async (id: string) => {
