@@ -15,8 +15,12 @@ export const TOPIC_PAGES = 6;
 export const SEARCH_PAGES = 4;
 /** A search hit counts when it scores at least this share of the best hit; weak matches only add noise. */
 export const SEARCH_SHARE = 0.35;
-/** Each page's text is cut to this many characters (a dense textbook page is about 3,000 to 4,000). */
-export const PAGE_CHARS = 4000;
+/**
+ * Each page's text is cut to this many characters. 19 Dec (R1c): was 4000, which cut the end off 13% of textbook pages
+ * (about 500 characters each, sometimes the part that answers: "dicrotic notch" sits at character 4,168 of its page).
+ * 6000 sends every page of the test books whole (the longest has 5,713); an answer grows by about 70 tokens on average.
+ */
+export const PAGE_CHARS = 6000;
 
 export interface BookPage extends BookPageRef {
   text: string;

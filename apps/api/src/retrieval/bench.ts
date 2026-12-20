@@ -158,7 +158,10 @@ export function openBench(opts: { paid: boolean }): Bench {
   const checks: Record<string, Layer2Result> = existsSync(CHECKS_FILE) ? JSON.parse(readFileSync(CHECKS_FILE, "utf8")) : {};
   let client: Anthropic | null = null;
   const check = async (sentences: Sentence[], answer: string, sent: SentPage[]): Promise<Layer2Result> => {
-    const k = createHash("sha1").update(answer).update(sent.map((p) => p.label).join("|")).digest("hex");
+    // The Step 5 runner's key (answer + labels), plus the page text when a page is longer than the old 4,000-character
+    // cut: a check made on a cut page must not be reused for the whole page.
+    const base = createHash("sha1").update(answer).update(sent.map((p) => p.label).join("|")).digest("hex");
+    const k = sent.some((p) => p.text.length > 4000) ? `${base}:${createHash("sha1").update(sent.map((p) => p.text).join("\u0000")).digest("hex")}` : base;
     if (checks[k]) return checks[k]!;
     if (!opts.paid) throw new NotCached("A Haiku check");
     client ??= new Anthropic();
