@@ -361,7 +361,9 @@ export class Library {
   async advance(topicId: string, status: SyllabusTopic["status"]): Promise<SyllabusTopic["status"] | null> {
     const rank = TOPIC_RANK.indexOf(status);
     const res = await this.db.query<{ status: SyllabusTopic["status"] }>(
-      `UPDATE syllabus_topics SET status = CASE WHEN array_position($3::text[], status) < $2 + 1 THEN $4 ELSE status END
+      // R6: the first time a topic is learned (taught, or checked/revised first) is kept for spaced revision.
+      `UPDATE syllabus_topics SET status = CASE WHEN array_position($3::text[], status) < $2 + 1 THEN $4 ELSE status END,
+          taught_at = CASE WHEN taught_at IS NULL AND $2 >= 1 THEN now() ELSE taught_at END
         WHERE id = $1 RETURNING status`,
       [topicId, rank, TOPIC_RANK, status],
     );

@@ -84,6 +84,11 @@ describe("study plan", () => {
     expect(() => makePlan({ today: "21/12/2026", examDate: addDays(MON, 9), minutesPerDay: 60, topics: [] })).toThrow("Not a date");
   });
 
+  it("a topic learned 2 days ago keeps its spacing: revised 3, 7 and 14 days after it was learned", () => {
+    const p = plan({ today: MON, examDate: addDays(MON, 20), minutesPerDay: 60, topics: [{ id: "x", title: "Learned", status: "checked", learnedOn: addDays(MON, -2) }, ...topics(3)] });
+    expect(reviseDates(p, "x")).toEqual([addDays(MON, 1), addDays(MON, 5), addDays(MON, 12)]);
+  });
+
   it("a busy fortnight with carried-over revision never revises a topic twice in a day", () => {
     const t = [{ id: "w1", title: "Blood cells", status: "taught" as const, weak: true }, { id: "w2", title: "Heart anatomy", status: "checked" as const, weak: true }, ...topics(8)];
     plan({ today: MON, examDate: addDays(MON, 14), minutesPerDay: 60, daysOff: [0], topics: t });

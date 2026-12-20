@@ -13,8 +13,8 @@
  *   - one revision of a topic a day at most
  *   - a new topic is revised 1, 3, 7 and 14 days after it is learned (on the next study day if that is a day off),
  *     while there are study days left
- *   - topics already learned get revision too: weak ones on the first days (and again 3 and 7 days later), the rest
- *     once, spread out
+ *   - topics already learned get revision too: weak ones on the first days (and again 3 and 7 days later); the rest on
+ *     their remaining spaced days if the learned date is known and one is still ahead, otherwise once, spread out
  *   - new topics that don't fit before the buffer are dropped, last ones first, and listed
  */
 
@@ -26,6 +26,8 @@ export interface PlanTopic {
   status: TopicStatus;
   /** Wrong answers, red claims or red map links: revise early and often. */
   weak?: boolean;
+  /** YYYY-MM-DD, when it was first learned (if known): its revision keeps the 1, 3, 7, 14-day spacing. */
+  learnedOn?: string;
 }
 
 export interface PlanInput {
@@ -118,9 +120,16 @@ export function makePlan(input: PlanInput): StudyPlan {
       if (d >= 0) due.push({ day: d, topic: t, round: round + 1 });
     }
   });
-  // Strong topics: once, spread over the learning days (the buffer is for the weakest).
+  // Strong topics: their spaced days still ahead, if the learned date is known; else once, spread over the learning
+  // days (the buffer is for the weakest).
+  const spaced = (t: PlanTopic) => (t.learnedOn ? SPACING.map((gap, r) => ({ date: addDays(t.learnedOn!, gap), round: r + 1 })).filter((x) => x.date >= input.today) : []);
+  const unspaced = strong.filter((t) => spaced(t).length === 0);
+  for (const t of strong) for (const x of spaced(t)) {
+    const d = onOrAfter(x.date);
+    if (d >= 0) due.push({ day: d, topic: t, round: x.round });
+  }
   const spread = Math.max(1, learnDays.length);
-  strong.forEach((t, i) => due.push({ day: Math.min(Math.floor(((i + 0.5) * spread) / Math.max(1, strong.length)), dates.length - 1), topic: t, round: 1 }));
+  unspaced.forEach((t, i) => due.push({ day: Math.min(Math.floor(((i + 0.5) * spread) / Math.max(1, unspaced.length)), dates.length - 1), topic: t, round: 1 }));
 
   const fresh = input.topics.filter((t) => t.status === "not_started");
   let next = 0;

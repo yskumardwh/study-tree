@@ -337,6 +337,31 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // R6 (20 Dec): the exam coach. When a topic was first learned (spaced revision counts from it; topics learned
+    // before this are left without a date), the student's approved plan per subject, and the coach's spend per day
+    // (its daily limit).
+    id: 19,
+    sql: `
+      ALTER TABLE syllabus_topics ADD COLUMN taught_at TIMESTAMPTZ;
+      CREATE TABLE study_plans (
+        subject_id      TEXT PRIMARY KEY REFERENCES subjects(id) ON DELETE CASCADE,
+        exam_date       TEXT NOT NULL,
+        minutes_per_day INTEGER NOT NULL,
+        days_off        JSONB NOT NULL,
+        plan            JSONB NOT NULL,
+        summary         TEXT NOT NULL,
+        model           TEXT,
+        approved_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE coach_usage (
+        day           TEXT PRIMARY KEY,
+        input_tokens  INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        usd           DOUBLE PRECISION NOT NULL DEFAULT 0
+      );
+    `,
+  },
 ];
 
 export type Db = PGlite;
