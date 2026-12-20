@@ -22,10 +22,12 @@ import { traced } from "./tracing.ts";
  * triggered by"), so the check passed it. The split now keeps the student's meaning, mistakes included, and the
  * check sees the student's own words next to each claim.
  */
-export const MY_ANSWER_VERSION = "v3";
+export const MY_ANSWER_VERSION = "v4";
 /**
  * v3 (19 Dec): speed. Traces showed one check call for all claims took 8–12 s of a 14–18 s check, as Haiku wrote a
  * reason for every claim in turn. Claims are now checked in small groups, all at once.
+ * v4 (19 Dec): v3 passed a reversed cause whose own reason quoted the book the right way round, so the check prompt
+ * now says to check the direction.
  */
 export const CLAIMS_PER_CALL = 3;
 /** Limits from the proposal: claims checked, words read, time. */
@@ -72,6 +74,7 @@ export const CLAIM_CHECK_SYSTEM = [
   "\"supported\" if the pages state it or it follows directly from them;",
   "\"contradicts\" if the pages say something different: another number, the opposite effect, a different name or cause;",
   "\"not in book\" if the pages say nothing either way.",
+  "Check the direction: if the pages say A causes or leads to B and the student says B causes or leads to A, or says an increase where the pages say a decrease, that contradicts, even though the same words appear.",
   "page: the label of the page you relied on, exactly as written, or an empty string for \"not in book\".",
   "book_words: the page's own words, copied exactly, that support or contradict the claim (one sentence at most), or an empty string.",
   "Judge only against the pages, not your own knowledge: a true fact the pages don't contain is \"not in book\". The verdict must agree with the reason.",

@@ -258,3 +258,26 @@ planted mistake each; `pnpm eval check-my-answer`):
   parallel tasks need a reducer on the state they write (`found` concatenates); a join waits with
   `addEdge(["check", "give shape"], "combine")`.
 - Eval spend: $0.24 (v1, incl. Sonnet writing the answers once) + $0.11 (v2).
+
+**R2 speed (v3, v4).** LangSmith traces of the eval's checks showed where the time went: split about 4 s, shape
+feedback 1.5 s (alongside), finding pages almost nothing, and **one check call for all claims 8–12 s**: Haiku writes
+a reason, a verdict and the book's words for every claim in turn. v3 checks claims in groups of 3, all at once,
+and the screen counts up as each group finishes. v4 adds one line to the check prompt: check the direction of a
+cause or a change.
+
+| | v2 | v3 (groups of 3) | v4 (+ direction line) |
+|---|---|---|---|
+| median time | 16.0 s | 8.5 s | **8.2 s** |
+| slowest | 21.9 s | 12.9 s | **11.5 s** |
+| cost a check | $0.0031 | $0.0046 | $0.0047 |
+| planted mistakes caught | 30/30 | 29/30 | **29/30** |
+| correct claims marked red | 1/79 | 1/76 | **0/74** |
+
+- **Kept: v4.** Twice as fast, both targets met with room, no false alarms.
+- **Known weakness:** a fully reversed cause that uses the page's own words ("remodeling leads to injury, exercise"
+  when the page says injury and exercise lead to remodeling). v4's reason even quoted the page correctly and then
+  said "the claim is stated as the pages say it". v2 caught it once; v3 and v4 missed it. One case, so it can be
+  run-to-run variation; stopped tuning here rather than chase it with more prompt changes.
+- **Lesson:** the trace said which step to fix, and the eval said what the fix cost in quality. Parallel calls
+  trade a little money (pages sent to more than one call) for half the wait.
+- Eval spend for speed: $0.17 (v3) + $0.17 (v4). R2 so far: about $0.86.

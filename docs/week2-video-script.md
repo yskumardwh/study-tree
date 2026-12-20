@@ -59,8 +59,9 @@ the question, 1.4 to 3.4 seconds before every answer. The eval showed it only ga
 hybrid search, so I dropped it — follow-ups now start in 1.3 to 3 seconds.
 The evals run with one command, from saved results, so a rerun is free. For Check my answer, I planted mistakes in
 correct answers — wrong numbers, swapped causes, wrong terms, outside facts. The first version missed two swapped
-causes: the split step was quietly correcting the student. After the fix: 30 of 30 caught, and 1 false alarm in 79
-correct claims."
+causes: the split step was quietly correcting the student. After the fix, and after the traces showed one slow
+check call — now split into small groups that run at the same time — it catches 29 of 30, with no false alarms,
+in about 8 seconds instead of 16."
 
 ## 3:30–4:15 — What the numbers say
 

@@ -9,7 +9,7 @@ questions, in English, Telugu or Hinglish,** from **their own textbooks (here tw
 in **a local study web app** with **the right page sent to the model for 95% of test questions (54 of 57),
 98% of cited sentences not contradicted by their page, and first words in 1.3–3 seconds on follow-ups** — and it
 says "Not in your material" when the books don't cover a question. Students can also **write an exam answer and
-have each point checked against their book** (30 of 30 planted mistakes caught).
+have each point checked against their book** (29 of 30 planted mistakes caught, no false alarms, in about 8 seconds).
 
 ## What I built
 
@@ -72,15 +72,19 @@ test set, and kept only if it wins:
 **Check my answer (new, LangGraph), planted mistakes in student-style answers** — 6 anatomy topics; Sonnet wrote
 a correct answer per topic, then five copies with one planted mistake each:
 
-| | Target | v1 | v2 |
-|---|---|---|---|
-| Planted mistakes caught | ≥ 80% | 28 of 30 | **30 of 30** |
-| Right colour (red = contradicts, grey = not in your book) | – | 28 of 30 | **30 of 30** |
-| Correct claims wrongly marked red | ≤ 1 in 20 | 0 of 73 | **1 of 79** |
+| | Target | v1 | v2 | v4 (in the app) |
+|---|---|---|---|---|
+| Planted mistakes caught | ≥ 80% | 28 of 30 | 30 of 30 | **29 of 30** |
+| Correct claims wrongly marked red | ≤ 1 in 20 | 0 of 73 | 1 of 79 | **0 of 74** |
+| Time for a check (median) | – | 16 s | 16 s | **8.2 s** |
 
 v1 missed two swapped causes, and the results showed why: the step that splits the answer into claims had quietly
 *corrected* the student ("remodeling leads to injury" became "is triggered by injury"), so the check saw a correct
 claim. v2 tells the split never to correct the student, and shows the check the student's own words.
+Traces then showed one check call for all claims took 8–12 s of the 16, so v3/v4 check claims in groups of 3, all
+at once: half the time, for $0.0047 a check instead of $0.0031. The one remaining miss is a fully reversed cause
+written in the page's own words — Haiku's reason quoted the page correctly and still called it supported. Noted as
+a known weakness rather than chased with more prompt changes.
 
 ## Prompts
 
@@ -169,8 +173,9 @@ correct) before freezing it.
 | Full answer (≈ 3,100–3,700 characters) | 11.6 s | 12.9 s | 11.7 s | streams, so read as it comes |
 | Answer check, after the answer | 4.6 s | 5.6 s | 4.7 s | ≤ 10 s, never blocks the answer |
 
-**Check my answer:** about 16 s for a 6–8 sentence answer (median), with the steps shown as it works; about
-$0.003 a check. Slower than the 5–10 s I guessed; showing each point as soon as it is checked is the next change.
+**Check my answer:** 16 s at first (median); the traces showed one check call for all claims took 8–12 s of it.
+Checking claims in groups of 3, all at once, brought it to **8.2 s** (slowest 11.5 s), about half a cent a check,
+with the steps counted on screen as each group finishes.
 
 ## Links
 
