@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ChatAnthropic } from "@langchain/anthropic";
 import { MemorySaver } from "@langchain/langgraph";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { BaseMessage } from "@langchain/core/messages";
@@ -18,7 +19,8 @@ import { makePlan, type PlanInput, type StudyPlan } from "./study-plan.ts";
  * Proposal: C:\dev\proposals\2026-12-20-study-tree-r6-exam-coach.md (answers: Haiku, $0.10 a day, 60 minutes).
  */
 
-export const COACH_VERSION = "v1";
+/** v2 (20 Dec): with more than 6 topics left out, the note gives the number (the screen lists them); v1 asked for every name in under 120 words, which can't both be done for 23. */
+export const COACH_VERSION = "v2";
 export const COACH_DAILY_USD = 0.1;
 export const COACH_MODEL_CALLS = 8;
 export const DEFAULT_MINUTES = 60;
@@ -28,9 +30,24 @@ export const COACH_SYSTEM = [
   "1. Call read_progress to see the syllabus topics, which are learned, and which are weak and why.",
   "2. Decide the order to learn the topics that are not started. Keep the syllabus order unless a topic the others build on should come first. If time is short, put the topics that matter most for the exam first: topics at the end of your order are the ones dropped when they don't fit.",
   "3. Call make_plan with the student's exam date, minutes per day and days off, and your order. The plan maker works out the days and the revision. Never work out dates yourself.",
-  "4. Call save_plan with what you tell the student, in plain short sentences, under 120 words: how many study days, what comes first and why, which weak topics are revised early, and the name of every topic that did not fit. Say nothing that is not in the plan.",
+  "4. Call save_plan with what you tell the student, in plain short sentences, under 120 words: how many study days, what comes first and why, which weak topics are revised early, and what did not fit: name every such topic if there are 6 or fewer, otherwise say how many (the student sees the full list with the plan). Say nothing that is not in the plan.",
   "The student approves the plan or asks for a change. For a change, call make_plan again with the change and save_plan again.",
 ].join("\n");
+
+/** Dollars per token, input and output. */
+export const COACH_PRICES: Record<string, [number, number]> = {
+  "claude-haiku-5-5": [0.1e-6, 0.5e-6],
+  "claude-sonnet-5-5": [2e-6, 10e-6],
+};
+
+/**
+ * The coach's model. Thinking off: the coach's work is short tool steps, and Haiku 5.5 thinks by default (in R4 its
+ * thinking used the whole reply budget). Sonnet 5.5 refuses "disabled": "between_tools" is its way to turn it off.
+ */
+export function coachModel(model = "claude-haiku-5-5"): BaseChatModel {
+  const thinking = model.startsWith("claude-sonnet-5-5") ? { type: "between_tools" } : { type: "disabled" };
+  return new ChatAnthropic({ model, maxTokens: 1500, thinking: thinking as never });
+}
 
 export interface PlanRequest {
   examDate: string;
@@ -217,7 +234,14 @@ export class Coach {
 
   private async step(runId: string, input: unknown): Promise<CoachTurn> {
     const run = this.runs.get(runId)!;
-    const out = (await run.agent.invoke(input as never, { configurable: { thread_id: runId }, recursionLimit: 100 /* graph steps: each model call also passes through the middleware */ })) as { messages: BaseMessage[]; __interrupt__?: { value: { actionRequests: { name: string; args: { summary?: string } }[] } }[] };
+    type Out = { messages: BaseMessage[]; __interrupt__?: { value: { actionRequests: { name: string; args: { summary?: string } }[] } }[] };
+    const invoke = async (x: unknown) => (await run.agent.invoke(x as never, { configurable: { thread_id: runId }, recursionLimit: 100 /* graph steps: each model call also passes through the middleware */ })) as Out;
+    let out = await invoke(input);
+    // The pause comes before save_plan runs, so its own check can't stop a save with no plan: a coach that asks for
+    // approval without calling make_plan (Haiku did, once in the eval, describing a plan it made up) is sent back.
+    for (let tries = 0; tries < 2 && out.__interrupt__?.length && !run.draft; tries++) {
+      out = await invoke(new Command({ resume: { decisions: [{ type: "reject", message: "There is no plan yet. Call make_plan first, then save_plan." }] } }));
+    }
     // Usage of the model calls made in this step only.
     let inputTokens = 0;
     let outputTokens = 0;
@@ -234,7 +258,7 @@ export class Coach {
     if (inputTokens || outputTokens) await this.deps.store.addSpend(this.today(), inputTokens, outputTokens, usd);
     const usage = { inputTokens, outputTokens, usd, modelCalls };
 
-    const waiting = out.__interrupt__?.[0]?.value.actionRequests.find((a) => a.name === "save_plan");
+    const waiting = run.draft ? out.__interrupt__?.[0]?.value.actionRequests.find((a) => a.name === "save_plan") : undefined;
     if (waiting) return { runId, status: "waiting", draft: run.draft, message: waiting.args.summary ?? "", usage };
     const saved = out.messages.some((m) => m.getType() === "tool" && textOf(m).startsWith("Saved."));
     if (saved) this.runs.delete(runId);

@@ -97,6 +97,19 @@ describe("R6 exam coach", () => {
     expect(await store.plan("s1")).toBeNull();
   });
 
+  it("a coach that asks for approval before making a plan is sent back to make one", async () => {
+    const coach = coachWith([
+      [{ name: "save_plan", args: { summary: "A plan I made up." }, id: "1" }],
+      [{ name: "make_plan", args: PLAN, id: "2" }],
+      [{ name: "save_plan", args: { summary: "The real plan." }, id: "3" }],
+      [],
+    ]);
+    const turn = await coach.start("s1", { examDate: PLAN.examDate, minutesPerDay: 60, daysOff: [0] });
+    expect(turn.status).toBe("waiting");
+    expect(turn.message).toBe("The real plan.");
+    expect(turn.draft).not.toBeNull();
+  });
+
   it("topics the coach leaves out keep their syllabus place, so none is lost", async () => {
     const coach = coachWith([
       [{ name: "make_plan", args: { ...PLAN, order: ["d", "zzz"] }, id: "1" }],
