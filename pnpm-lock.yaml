@@ -32,6 +32,9 @@ importers:
       '@langchain/langgraph':
         specifier: 1.8.1
         version: 1.8.1(@langchain/core@1.5.6(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.80.0(@aws-sdk/credential-provider-node@3.973.2)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.4.1)(undici@7.30.5)(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+      '@modelcontextprotocol/server':
+        specifier: 2.6.0
+        version: 2.6.0
       '@study-tree/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -54,6 +57,9 @@ importers:
       '@langchain/community':
         specifier: 1.1.29
         version: 1.1.29(5azvfhtznvbxjh4lfdk5ggovue)
+      '@modelcontextprotocol/client':
+        specifier: 2.6.0
+        version: 2.6.0
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -1402,6 +1408,10 @@ packages:
   '@mermaid-js/parser@2.0.1':
     resolution: {integrity: sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA==}
     engines: {node: '>=22.12.0'}
+
+  '@modelcontextprotocol/client@2.6.0':
+    resolution: {integrity: sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==}
+    engines: {node: '>=20'}
 
   '@modelcontextprotocol/core@2.6.0':
     resolution: {integrity: sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==}
@@ -3416,6 +3426,7 @@ packages:
 
   libsql@0.5.29:
     resolution: {integrity: sha512-8lMP8iMgiBzzoNbAPQ59qdVcj6UaE/Vnm+fiwX4doX4Narook0a4GPKWBEv+CR8a1OwbfkgL18uBfBjWdF0Fzg==}
+    cpu: [x64, arm64, wasm32, arm]
     os: [darwin, linux, win32]
 
   light-my-request@6.8.1:
@@ -6192,10 +6203,20 @@ snapshots:
     dependencies:
       '@chevrotain/types': 13.2.0
 
+  '@modelcontextprotocol/client@2.6.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.6.0
+      '@opentelemetry/api': 1.9.1
+      cross-spawn: 7.1.2
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      jose: 6.3.1
+      pkce-challenge: 5.0.2
+      zod: 4.6.7
+
   '@modelcontextprotocol/core@2.6.0':
     dependencies:
       zod: 4.6.7
-    optional: true
 
   '@modelcontextprotocol/node@2.1.3(@modelcontextprotocol/server@2.6.0)':
     dependencies:
@@ -6243,7 +6264,6 @@ snapshots:
       '@modelcontextprotocol/core': 2.6.0
       '@opentelemetry/api': 1.9.1
       zod: 4.6.7
-    optional: true
 
   '@mongodb-js/saslprep@1.6.6':
     dependencies:
@@ -6310,8 +6330,7 @@ snapshots:
 
   '@opentelemetry/api@1.10.0': {}
 
-  '@opentelemetry/api@1.9.1':
-    optional: true
+  '@opentelemetry/api@1.9.1': {}
 
   '@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -7572,7 +7591,6 @@ snapshots:
   eventsource@3.0.7:
     dependencies:
       eventsource-parser: 3.1.1
-    optional: true
 
   expect-type@1.4.0: {}
 
@@ -8021,7 +8039,7 @@ snapshots:
       jsonwebtoken: 9.0.3
       load-esm: 1.0.3
       mime-types: 2.1.35
-      retry-axios: 2.6.0(axios@1.22.0)
+      retry-axios: 2.6.0(axios@1.22.0(debug@4.4.3))
       tough-cookie: 6.1.0
     transitivePeerDependencies:
       - supports-color
@@ -8099,8 +8117,7 @@ snapshots:
 
   isstream@0.1.2: {}
 
-  jose@6.3.1:
-    optional: true
+  jose@6.3.1: {}
 
   js-base64@3.9.11: {}
 
@@ -9126,8 +9143,7 @@ snapshots:
       sonic-boom: 4.2.1
       thread-stream: 4.2.1
 
-  pkce-challenge@5.0.2:
-    optional: true
+  pkce-challenge@5.0.2: {}
 
   playwright-core@1.64.0: {}
 
@@ -9491,7 +9507,7 @@ snapshots:
 
   ret@0.5.1: {}
 
-  retry-axios@2.6.0(axios@1.22.0):
+  retry-axios@2.6.0(axios@1.22.0(debug@4.4.3)):
     dependencies:
       axios: 1.22.0(debug@4.4.3)
 

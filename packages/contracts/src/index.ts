@@ -913,3 +913,23 @@ export const SavedPlanOut = z.object({
 export type SavedPlanOut = z.infer<typeof SavedPlanOut>;
 export const SavedPlanResponse = z.object({ plan: SavedPlanOut.nullable(), today: IsoDay });
 export type SavedPlanResponse = z.infer<typeof SavedPlanResponse>;
+/** R6 step 6: what the MCP server reads. A subject's topics with progress and why each is weak. */
+export const TopicProgressResponse = z.object({
+  topics: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    unit: z.string().nullable(),
+    status: z.enum(["not_started", "taught", "checked", "revised"]),
+    learnedOn: IsoDay.nullable(),
+    weakBecause: z.array(z.string()),
+  })),
+});
+export type TopicProgressResponse = z.infer<typeof TopicProgressResponse>;
+/** A topic's revision cards and a few of its book pages, for making new cards from the book. */
+export const CardMaterialResponse = z.object({
+  topic: z.string(),
+  subject: z.string(),
+  cards: z.array(z.object({ question: z.string(), answer: z.string(), page: z.string().nullable() })),
+  pages: z.array(z.object({ label: z.string(), text: z.string() })),
+});
+export type CardMaterialResponse = z.infer<typeof CardMaterialResponse>;

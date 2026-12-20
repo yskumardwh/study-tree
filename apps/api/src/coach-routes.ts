@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { CoachSetting, CoachTurnOut, PlanAnswerBody, PlanBody, SavedPlanResponse } from "@study-tree/contracts";
+import { CardMaterialResponse, CoachSetting, CoachTurnOut, PlanAnswerBody, PlanBody, SavedPlanResponse, TopicProgressResponse } from "@study-tree/contracts";
 import { Coach, COACH_PRICES, coachModel, CoachLimitError, CoachRunGone, fakeCoachModel, type CoachTurn } from "./coach.ts";
 import { localDay } from "./coach-store.ts";
 import type { Library } from "./library.ts";
@@ -16,6 +16,8 @@ import type { Store } from "./store.ts";
  */
 
 const OFF = "Plan my study is off. Turn it on in My books.";
+/** Pages sent for card making: enough for a topic's core, small enough for a chat. */
+export const CARD_PAGES = 4;
 const firstError = (e: { issues: { message: string }[] }) => e.issues[0]?.message ?? "That request is not right.";
 
 /** A download: the file name in both forms (plain, and UTF-8 for names in other scripts). */
@@ -74,6 +76,27 @@ export function coachRoutes(app: FastifyInstance, deps: { library: Library; prov
     return SavedPlanResponse.parse({
       plan: { examDate: saved.examDate, minutesPerDay: saved.minutesPerDay, daysOff: saved.daysOff, plan: saved.plan, summary: saved.summary, approvedAt: saved.approvedAt, missed },
       today: now,
+    });
+  });
+
+  /** Step 6 (read by the MCP server): a subject's topics with progress and why each is weak. */
+  app.get<{ Params: { id: string } }>("/api/subjects/:id/progress", async (req, reply) => {
+    if (!(await store.subjectExists(req.params.id))) return reply.code(404).send({ error: "This subject is not there any more." });
+    const topics = await store.progress(req.params.id);
+    return TopicProgressResponse.parse({ topics: topics.map((t) => ({ id: t.id, title: t.title, unit: t.unit, status: t.status, learnedOn: t.learnedOn ?? null, weakBecause: t.weakBecause })) });
+  });
+
+  /** Step 6 (read by the MCP server): a topic's revision cards and its first pages, to make cards from the book. */
+  app.get<{ Params: { id: string } }>("/api/topics/:id/card-material", async (req, reply) => {
+    const topic = await deps.library.topicInfo(req.params.id);
+    if (!topic) return reply.code(404).send({ error: "This topic is not there any more." });
+    const map = await deps.library.maps.get(topic.id, topic.title);
+    const pages = await deps.library.topicPages(topic.id, CARD_PAGES);
+    return CardMaterialResponse.parse({
+      topic: topic.title,
+      subject: topic.subjectName,
+      cards: (map?.links ?? []).filter((l) => l.card).map((l) => ({ question: l.card!.question, answer: l.card!.answer, page: l.page?.label ?? null })),
+      pages: pages.map((p) => ({ label: p.label, text: p.text })),
     });
   });
 
